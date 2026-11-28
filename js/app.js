@@ -160,7 +160,7 @@
   function agoText(t) { var s = Math.max(0, Math.round((Date.now() - t) / 1000)); return s < 60 ? s + ' s ago' : Math.round(s / 60) + ' min ago'; }
 
   function saveMeta() {
-    if (testMode || viewer) return;
+    if (testMode) return;
     delete meta.fresh;
     meta.updated = Date.now();
     DB.saveMeta(meta, function (err) { if (err) toast('Could not save. Storage may be full.'); });
@@ -538,7 +538,7 @@
         try { localStorage.setItem('sb-meta-before-sync', JSON.stringify({ at: Date.now(), meta: old })); } catch (e) {}
       }
       meta = nu; meta.schedule = meta.schedule || [];
-      if (!mm.remote || viewer) DB.saveMeta(meta, function () {});
+      if (!mm.remote) DB.saveMeta(meta, function () {});
     }
     if (mm.remote) saveMeta();
     return mm.local;
@@ -649,7 +649,7 @@
       '<button class="btn sm" data-a="go" data-x="#settings">Settings</button>' +
       '<button class="btn sm pri" data-a="go" data-x="#new">New game</button>'));
     h.push('<div class="pg-bd">');
-    if (readOnlyNow()) h.push('<p class="viewer-note"><b>View only</b> This account can see games, stats and reports and print them, but can’t start games or change anything.</p>');
+    if (readOnlyNow() && !viewerNoteHidden()) h.push('<p class="viewer-note"><b>View only</b><span>' + VIEWER_WHAT + '</span><button class="vn-x" data-a="hideViewerNote" aria-label="Close">×</button></p>');
     h.push('<div class="home-top">');
     live.forEach(function (g) {
       var c = C.computeGame(g);
@@ -1314,7 +1314,8 @@
     h.push('</div>');
     if (vo && readOnlyNow()) {
       var vsc = scorerOf(g);
-      h.push('<div class="vo-bar"><span class="vo-dot"></span><span><b>View only</b> · ' + (vsc ? esc(vsc.name || 'Another device') + ' is scoring this game · updated ' + agoText(vsc.at) : 'watching this game live') + '</span></div>');
+      if (ui.voHidden !== g.id) h.push('<div class="vo-bar"><span class="vo-dot"></span><span><b>View only</b> · ' + (vsc ? esc(vsc.name || 'Another device') + ' is scoring this game · updated ' + agoText(vsc.at) : 'watching this game live') + '</span>' +
+        '<button class="vn-x" data-a="hideVoBar" data-x="' + g.id + '" aria-label="Close">×</button></div>');
     } else if (vo) {
       var sc = scorerOf(g), armed = ui.armed === 'takeover';
       h.push('<div class="vo-bar"><span class="vo-dot"></span><span><b>View only</b> · ' + esc(sc.name || 'Another device') + (sc.who ? ' <small>(' + esc(sc.who) + ')</small>' : '') +
@@ -1792,7 +1793,7 @@
     if (syncing) {
       var u = Cloud.currentUser(), word = { synced: 'Everything is synced.', syncing: 'Syncing…', offline: 'Offline. Changes are saved on this tablet and will sync when it’s back online.' }[syncState];
       h.push('<h2>Account and sync</h2><p class="note">Signed in as <b>' + esc(u && u.email) + '</b>. ' + word +
-        (viewer ? ' <b>This account is view only:</b> it can see games, stats and reports and print them, but can’t start games or change anything.' : ' Every change is saved to the cloud, so signing in on another tablet shows the same games.') + '</p>' +
+        (viewer ? ' <b>This account is view only:</b> ' + VIEWER_WHAT : ' Every change is saved to the cloud, so signing in on another tablet shows the same games.') + '</p>' +
         '<div class="form"><div class="fld"><label for="s-dev">This device’s name</label><input id="s-dev" data-devname="1" value="' + esc(deviceName()) +
         '" placeholder="e.g. Fire tablet" autocomplete="off"></div></div><p class="note">Shown on other devices while this one is scoring a game (only one device can score a game at a time).</p>' +
         '<div class="form"><button class="btn danger' + (ui.armed === 'signout' ? ' armed' : '') + '" data-a="signOut">' +
@@ -2979,16 +2980,23 @@
   }
 
   // ---------- View-only accounts (role: 'view' in access/{email}) ----------
-  // They can look at everything and print, but not start games or change anything. The database rules
-  // refuse their writes too; this keeps the buttons out of the way. Test mode still works for them.
+  // They can look at everything and print, and edit the roster and schedule, but not start or score games or
+  // change seasons or settings. The database rules refuse those writes too; this keeps the buttons out of
+  // the way. Test mode still works for them (nothing is saved there).
+  var VIEWER_WHAT = 'You can see games, stats and reports, print them, and edit the roster and schedule. You can’t start or score games or change settings.';
+  function viewerNoteHidden() { try { return localStorage.getItem('sb-viewer-note') === 'hidden'; } catch (e) { return false; } }
+  actions.hideViewerNote = function () { try { localStorage.setItem('sb-viewer-note', 'hidden'); } catch (e) {} render(); };
+  actions.hideVoBar = function (x) { ui.voHidden = x; render(); };
   var VIEWER_OK = { go: 1, goBack: 1, fullscreen: 1, drawer: 1, closeDrawer: 1, side: 1, pick: 1, oppPick: 1, boxTab: 1, reportSide: 1, printReportPick: 1,
     printReport: 1, repNames: 1, print: 1, statView: 1, statSort: 1, sqGo: 1, sqOpen: 1, sqClose: 1, sqClear: 1, printStats: 1, printToggle: 1, printGo: 1,
     dlReport: 1, shareReport: 1, email: 1, checkUpdate: 1, reload: 1, signIn: 1, signInOther: 1, signOut: 1, exportAll: 1, testStart: 1, testExit: 1,
-    loadHistory: 1, askYes: 1, askNo: 1, battStart: 1 };
+    loadHistory: 1, askYes: 1, askNo: 1, battStart: 1, hideViewerNote: 1, hideVoBar: 1,
+    rosterToggle: 1, rmPlayer: 1, copyRoster: 1, schedToggle: 1, schedRead: 1, schedCancel: 1, schedAdd: 1, rmSched: 1 };
   function readOnlyNow() { return viewer && !testMode; }
-  function viewerToast() { toast('View only: this account can look at the scorebook and print, but not start games or change anything.', 4000); }
+  function viewerToast() { toast('View only: this account can edit the roster and schedule, but can’t start or score games or change settings.', 4000); }
   // Fields stay visible but can't be changed (search, stat filters, this device's name and the battery test still work).
   function lockFields() {
+    if (route.name === 'roster' || route.name === 'schedule') return;
     var els = app.querySelectorAll('input, select, textarea');
     for (var i = 0; i < els.length; i++) {
       var e = els[i];
@@ -2999,7 +3007,7 @@
   // ---------- event wiring ----------
   var TWO_TAP = { rmEvent: 1, rmPlayer: 1, removeSample: 1, deleteGame: 1, rmSched: 1, signOut: 1, restoreHistory: 1, takeOver: 1 };
   // What a view-only device may still do on the live screen (look, not change).
-  var VIEW_OK = { go: 1, goBack: 1, fullscreen: 1, takeOver: 1, closeDrawer: 1, drawer: 1, side: 1, pick: 1, oppPick: 1, boxTab: 1, askNo: 1 };
+  var VIEW_OK = { go: 1, goBack: 1, fullscreen: 1, takeOver: 1, closeDrawer: 1, drawer: 1, side: 1, pick: 1, oppPick: 1, boxTab: 1, askNo: 1, hideVoBar: 1 };
   function closest(el, attr) {
     while (el && el !== document) { if (el.getAttribute && el.getAttribute(attr) !== null) return el; el = el.parentNode; }
     return null;
@@ -3029,7 +3037,7 @@
   // Form inputs: edits save immediately; no submit buttons for settings.
   app.addEventListener('change', function (ev) {
     var el = ev.target, k;
-    if (readOnlyNow() && !(el.getAttribute('data-devname') || el.getAttribute('data-statfilter') || el.getAttribute('data-batt'))) { viewerToast(); render(); return; }
+    if (readOnlyNow() && !(el.getAttribute('data-devname') || el.getAttribute('data-statfilter') || el.getAttribute('data-batt') || el.getAttribute('data-edit') || el.getAttribute('data-schedfile'))) { viewerToast(); render(); return; }
     if ((k = el.getAttribute('data-edit'))) {
       var p = player(el.getAttribute('data-x'));
       if (p) { p[k] = el.value.trim(); saveMeta(); }
@@ -3096,8 +3104,8 @@
 
   app.addEventListener('submit', function (ev) {
     ev.preventDefault();
-    if (readOnlyNow()) { viewerToast(); return; }
     var f = ev.target;
+    if (readOnlyNow() && !/^(addSched|addPlayer)$/.test(f.getAttribute('data-form') || '')) { viewerToast(); return; }
     if (f.getAttribute('data-form') === 'addSched') {
       var sOpp = f.opponent.value.trim();
       if (!f.date.value || !sOpp) return;

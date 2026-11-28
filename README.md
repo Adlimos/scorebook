@@ -291,10 +291,12 @@ document there (and a verified email) read or write `books/`, and nobody can cha
 Deploy rule changes with `firebase deploy --only firestore:rules`.
 
 **View-only accounts** (coaches on a laptop): add `role: "view"` (a string field) to their `access` document.
-They can see games (live ones too), stats and reports, print and save them, but can't start or end games,
-score, or change the roster, schedule, seasons or settings: the buttons are hidden, fields are locked, a
-**View only** note shows on Home, and the database rules refuse their writes anyway. Test mode and the
-battery test still work for them, since nothing is saved there. Remove the field to give full access.
+They can see games (live ones too), stats and reports, print and save them, and add, edit and remove players
+and scheduled games. They can't start, score or end games, or change seasons or settings: those buttons are
+hidden, fields are locked, a **View only** note (with × to close it) shows on Home, and the database rules
+refuse those writes anyway (their roster and schedule changes are saved field by field). Test mode and the
+battery test still work for them, with everything unlocked, since nothing is saved there. Remove the field to
+give full access.
 
 **Offline:** once an account has signed in online on a tablet, the app opens there with no internet:
 the sign-in and the "allowed" answer are remembered, and it starts straight from the tablet's copy

@@ -46,7 +46,8 @@
       finish(known ? true : null, knownRole);
     });
   }
-  // A view-only account never writes (the database rules refuse it anyway).
+  // A view-only account writes only the roster and schedule (the database rules refuse anything else):
+  // no games, and the record is updated field by field rather than replaced.
   var readOnly = false;
   function setReadOnly(v) { readOnly = !!v; }
 
@@ -125,10 +126,11 @@
   // Each save also refreshes this hour's snapshot (books/{book}/history/meta-YYYY-MM-DDTHH), so an
   // earlier roster and schedule can always be recovered from the console.
   function pushMeta(meta) {
-    if (!book || readOnly) return;
+    if (!book) return;
     later('meta', function () {
       var doc = { meta: clean(meta), updated: meta.updated || Date.now() };
-      track(book.set(doc));
+      if (readOnly) track(book.update({ 'meta.players': doc.meta.players || [], 'meta.schedule': doc.meta.schedule || [], 'meta.gone': doc.meta.gone || {}, 'meta.updated': doc.updated, updated: doc.updated }));
+      else track(book.set(doc));
       if ((meta.players || []).length || (meta.schedule || []).length) {
         var hist = book.collection('history'), stamp = new Date().toISOString();
         hist.doc('meta-' + stamp.slice(0, 13)).set(doc)['catch'](function () {});

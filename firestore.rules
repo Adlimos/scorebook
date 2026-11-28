@@ -4,7 +4,7 @@ rules_version = '2';
 // one document per allowed Google account in access/, named by the email address in lower case,
 // e.g. access/coach@dalton.org. Only the project owner can add or remove them (from the Firebase
 // console or the admin API); the app itself can only check its own entry. An entry with role: 'view'
-// is view only (coaches on a laptop): it can read everything but change nothing.
+// is view only (coaches on a laptop): it can read everything and edit the roster and schedule, nothing else.
 service cloud.firestore {
   match /databases/{database}/documents {
     function email() { return request.auth.token.email.lower(); }
@@ -33,10 +33,15 @@ service cloud.firestore {
         || gen(request.resource.data) > gen(resource.data)
         || (keeps('players') && keeps('schedule'));
     }
+    // A view-only account may change only the roster and schedule (and their deletion marks).
+    function onlyRosterSchedule() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['meta', 'updated'])
+        && request.resource.data.meta.diff(resource.data.meta).affectedKeys().hasOnly(['players', 'schedule', 'gone', 'updated']);
+    }
     match /books/{book} {
       allow read: if allowed();
       allow create: if canWrite();
-      allow update: if canWrite() && ('meta' in request.resource.data) && keepsRecord();
+      allow update: if allowed() && ('meta' in request.resource.data) && keepsRecord() && (canWrite() || onlyRosterSchedule());
     }
     // Games. A finished game locks an hour after it ends (game.ended, in ms): after that no tablet can
     // change or delete it, except to record its published report link. Only the project owner can
@@ -57,8 +62,7 @@ service cloud.firestore {
     }
     // Automatic backups of the record: tablets can add and refresh them, never delete them.
     match /books/{book}/history/{id} {
-      allow read: if allowed();
-      allow create, update: if canWrite();
+      allow read, create, update: if allowed();
     }
   }
 }
