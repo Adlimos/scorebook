@@ -181,13 +181,15 @@ are ignored meanwhile. An amber frame and a **TEST MODE · nothing is saved · E
 
 ## Battery test
 
-Settings → **Battery test** plays a pretend game in test mode (nothing saved) at a scorer's pace, one play
-every 5 seconds, with the screen kept on, and tells you how much battery a game takes: % an hour, % for a
-90-minute game, and hours on a full charge. Run it unplugged for 30–60 minutes at game brightness, then tap
-**Stop** in the bar at the top. Fire tablets and Chrome report the battery, so it's read by itself; an iPad
-(Safari) doesn't, so you type the % from the status bar at the start and the end (and set Auto-Lock to Never
-for the test). Time with the app in the background isn't counted. Results are kept on that device and listed
-under Battery test, so you can compare devices.
+Settings → **Battery test** plays a pretend game in test mode (nothing saved) for as long as a real game with
+one overtime takes: each period at about 2.4 × its clock minutes, short breaks, a 10-minute halftime and an
+overtime (1 h 41 min with 8-minute quarters), with a play every 8 seconds while the ball is live and the
+screen kept on. It stops by itself and shows the % the whole game used, % an hour and hours on a full charge.
+Tap **Stop** in the bar at the top to end early; it then works out a full game from the rate. Run it unplugged
+at game brightness. Fire tablets and Chrome report the battery, so it's read by itself; an iPad (Safari)
+doesn't, so you type the % from the status bar at the start and the end (and set Auto-Lock to Never for the
+test). Time with the app in the background isn't counted. Results are kept on that device and listed under
+Battery test, so you can compare devices.
 
 ## Confirmations
 

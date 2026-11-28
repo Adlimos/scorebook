@@ -2784,34 +2784,59 @@
   document.addEventListener('keydown', function (ev) { if (ui.ask && ev.key === 'Escape') actions.askNo(); });
 
   // ---------- Battery test ----------
-  // Plays a pretend game in test mode (nothing is saved) at a scorer's pace, one play every 5 seconds, with
-  // the screen kept on, to see how much battery a game takes. Where the browser reports the battery
+  // Plays a pretend game in test mode (nothing is saved) for as long as a real one with one overtime takes:
+  // each period at about 2.4 × its clock minutes (the clock stops a lot), short breaks between periods, a
+  // 10-minute halftime and an overtime, with a play every 8 seconds while the ball is live and the screen
+  // kept on throughout. Then it stops by itself and shows the result. Where the browser reports the battery
   // (Fire tablets, Chrome) it's read by itself; Safari on an iPad doesn't share it, so you type the % from
   // the status bar at the start and the end. Results stay on this device (Settings → Battery test).
-  var BATT_LOG = 'sb-battery-log', batt = null;
+  var BATT_LOG = 'sb-battery-log', batt = null, BATT_CLOCK = 2.4, BATT_EVERY = 8;
   function battLog() { try { return JSON.parse(localStorage.getItem(BATT_LOG) || '[]') || []; } catch (e) { return []; } }
   function battKeep(r) { var l = battLog(); l.push(r); try { localStorage.setItem(BATT_LOG, JSON.stringify(l.slice(-20))); } catch (e) {} }
   function battRead(cb) {
     if (!navigator.getBattery) return cb(null);
     navigator.getBattery().then(function (b) { cb({ level: Math.round(b.level * 100), charging: !!b.charging }); }, function () { cb(null); });
   }
-  function battMins(ms) { var m = Math.floor(ms / 60000), s = Math.floor(ms / 1000) % 60; return m + ':' + (s < 10 ? '0' : '') + s; }
+  function battClock(ms) {
+    var s = Math.floor(ms / 1000), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60;
+    s = s % 60;
+    return (h ? h + ':' + (m < 10 ? '0' : '') : '') + m + ':' + (s < 10 ? '0' : '') + s;
+  }
+  function battDur(ms) { var m = Math.round(ms / 60000), h = Math.floor(m / 60), r = m % 60; return h ? h + ' h' + (r ? ' ' + r + ' min' : '') : r + ' min'; }
   function battActive() { return batt ? Date.now() - batt.start - batt.hidden - (batt.hiddenAt ? Date.now() - batt.hiddenAt : 0) : 0; }
-  // What the numbers mean: % an hour, hours on a full charge, % for a 90-minute game.
+  // The game's timeline from the rules for new games: [{ q, end (ms from the start), live, label }].
+  function battPlan(r) {
+    var per = r.periods || 4, pm = r.periodMinutes || 8, ot = r.otMinutes || 4, segs = [], t = 0;
+    function add(q, mins, live, label) { t += Math.round(mins * 60000); segs.push({ q: q, end: t, live: live, label: label }); }
+    for (var q = 1; q <= per; q++) {
+      add(q, pm * BATT_CLOCK, true, C.periodLabel(q, r));
+      if (q < per) add(q, q * 2 === per ? 10 : 1.5, false, q * 2 === per ? 'Halftime' : 'Break');
+    }
+    add(per, 1.5, false, 'Break');
+    add(per + 1, ot * BATT_CLOCK, true, 'OT');
+    return { segs: segs, total: t, per: per, pm: pm, ot: ot };
+  }
+  function battPlanText(p) {
+    return battDur(p.total) + ' (' + p.per + ' × ' + p.pm + '-minute ' + (p.per === 2 ? 'halves' : 'periods') + ' with breaks and halftime, then a ' + p.ot + '-minute overtime)';
+  }
+  // What the numbers mean: % used, % an hour, hours on a full charge, % for the whole test game.
   function battSummary(r) {
     var used = r.startPct - r.endPct, hrs = r.ms / 3600000, rate = hrs > 0 ? used / hrs : 0;
-    return { used: used, rate: rate, full: rate > 0 ? 100 / rate : 0, game: rate * 1.5 };
+    return { used: used, rate: rate, full: rate > 0 ? 100 / rate : 0, game: rate * (r.planMs || 5400000) / 3600000 };
   }
   function battLine(r) {
     var s = battSummary(r);
-    return Math.round(r.ms / 60000) + ' min · ' + r.startPct + '% → ' + r.endPct + '% · ' +
-      (s.rate > 0 ? '<b>' + s.rate.toFixed(1) + '% an hour</b> · about ' + Math.round(s.game) + '% per 90-min game · ' + s.full.toFixed(1) + ' h on a full charge' : 'no drop measured');
+    if (s.rate <= 0) return battDur(r.ms) + ' · ' + r.startPct + '% → ' + r.endPct + '% · no drop measured';
+    return (r.complete ? 'Full game + OT · ' : 'Stopped after ' + battDur(r.ms) + ' · ') + r.startPct + '% → ' + r.endPct + '% · ' +
+      (r.complete ? '<b>' + s.used + '% used</b> · ' + s.rate.toFixed(1) + '% an hour'
+        : '<b>' + s.rate.toFixed(1) + '% an hour</b> · about ' + Math.round(s.game) + '% for a full game + OT') +
+      ' · ' + s.full.toFixed(1) + ' h on a full charge';
   }
   function battSettings() {
-    var auto = !!navigator.getBattery, log = battLog();
-    return '<h2>Battery test</h2><p class="note">Plays a pretend game (in test mode, so nothing is saved) at a scorer’s pace, one play every 5 seconds, ' +
-      'with the screen kept on, and tells you how much battery a game takes. Run it for at least 30 minutes, an hour if you can, unplugged, ' +
-      'at the brightness you use at games.</p>' +
+    var auto = !!navigator.getBattery, log = battLog(), p = battPlan(meta.settings.rules);
+    return '<h2>Battery test</h2><p class="note">Plays a pretend game (in test mode, so nothing is saved) as long as a real one with an overtime: ' +
+      esc(battPlanText(p)) + ', with a play every ' + BATT_EVERY + ' seconds while the ball is live and the screen kept on. It stops by itself at the end ' +
+      'and shows how much battery the game took. Run it unplugged, at the brightness you use at games.</p>' +
       (auto ? '<p class="note">This device reports its battery, so the test reads it by itself.</p><div class="form">'
         : '<p class="note">This browser doesn’t report the battery (iPads don’t), so type the % shown at the top of the screen now, and again at the end.</p>' +
           '<div class="form"><div class="fld xs"><label for="bt-start">Battery now (%)</label><input id="bt-start" type="number" min="1" max="100" inputmode="numeric" data-batt="1"></div>' +
@@ -2819,17 +2844,19 @@
       '<button class="btn" data-a="battStart">Start battery test</button>' + (auto ? '' : '</div>') + '</div>' +
       (log.length ? '<ul class="games batt-log">' + log.slice().reverse().map(function (r) {
         return '<li class="sch-row"><span class="sch-when"><b>' + esc(R.fmtDate(r.date).replace(/, \d{4}$/, '')) + '</b><small>' + esc(r.device || 'This device') + '</small></span>' +
-          '<span class="op">' + battLine(r) + (r.hidden > 60000 ? ' <small>(app was in the background ' + Math.round(r.hidden / 60000) + ' min)</small>' : '') + '</span></li>';
+          '<span class="op">' + battLine(r) + (r.hidden > 60000 ? ' <small>(app was in the background ' + Math.round(r.hidden / 60000) + ' min, not counted)</small>' : '') + '</span></li>';
       }).join('') + '</ul>' : '');
   }
   actions.battStart = function (x) {
     var auto = !!navigator.getBattery, el = document.getElementById('bt-start'), typed = parseInt(x || (el && el.value), 10);
     if (!auto && !(typed >= 1 && typed <= 100)) { toast('Type the battery % shown at the top of the screen first.'); if (el) el.focus(); return; }
+    var plan = battPlan(meta.settings.rules);
     if (!confirmed) {
-      return ask({ title: 'Start the battery test?', ok: 'Start test', body: '<ol class="ask-steps"><li>Unplug the charger.</li><li>Set the brightness to what you use at games.</li>' +
+      return ask({ title: 'Start the battery test?', ok: 'Start test', body: '<p>It runs for <b>' + esc(battDur(plan.total)) + '</b>, as long as a full game with one overtime, then stops by itself.</p>' +
+        '<ol class="ask-steps"><li>Charge it first if you want the whole game on one battery, then unplug the charger.</li><li>Set the brightness to what you use at games.</li>' +
         '<li>Leave the app open on this screen. Switching apps or locking the screen pauses the test.</li>' +
         (auto ? '' : '<li>On an iPad, set Settings → Display &amp; Brightness → Auto-Lock to Never for the test.</li>') +
-        '<li>After 30–60 minutes, tap <b>Stop</b> at the top.</li></ol><p class="note">It runs in test mode: nothing is saved or synced, and your real games aren’t touched.</p>' }, 'battStart', auto ? '' : String(typed));
+        '<li>You can tap <b>Stop</b> at the top early; it then works out the rest.</li></ol><p class="note">It runs in test mode: nothing is saved or synced, and your real games aren’t touched.</p>' }, 'battStart', auto ? '' : String(typed));
     }
     actions.testStart();
     var ps = seasonPlayers().filter(function (p) { return p.num; }).slice(0, 10);
@@ -2843,7 +2870,7 @@
       roster: ps.map(function (p) { return { id: p.id, num: p.num, first: p.first, last: p.last }; }),
       oppNums: ['1', '3', '4', '10', '12', '15', '21', '23', '24', '33'], created: Date.now(), publishedUrl: '', publishId: '', subLog: true, type: 'game' };
     games.push(g);
-    batt = { start: Date.now(), startPct: auto ? null : typed, plays: 0, hidden: 0, hiddenAt: null, game: g.id, auto: auto, level: null, charging: false, tick: 0 };
+    batt = { start: Date.now(), startPct: auto ? null : typed, plays: 0, hidden: 0, hiddenAt: null, game: g.id, auto: auto, level: null, charging: false, tick: 0, plan: plan, seg: plan.segs[0] };
     battBar();
     battRead(function (b) { if (b && batt) { batt.startPct = b.level; batt.level = b.level; batt.charging = b.charging; battDraw(); } });
     batt.timer = setInterval(battTick, 1000);
@@ -2858,29 +2885,36 @@
     var bar = document.getElementById('battbar');
     if (!bar) { bar = document.createElement('div'); bar.id = 'battbar'; document.body.appendChild(bar); }
     bar.innerHTML = '<span class="bt-dot"></span><span class="bt-txt"></span><button type="button">Stop</button>';
-    bar.querySelector('button').onclick = battStop;
+    bar.querySelector('button').onclick = function () { battStop(false); };
     battDraw();
   }
   function battDraw() {
     var t = document.querySelector('#battbar .bt-txt');
     if (!t || !batt) return;
-    t.textContent = 'BATTERY TEST · ' + battMins(battActive()) + ' · ' + batt.plays + ' plays' +
+    t.textContent = 'BATTERY TEST · ' + batt.seg.label.toUpperCase() + ' · ' + battClock(battActive()) + ' of ' + battClock(batt.plan.total) +
       (batt.level !== null ? ' · ' + batt.level + '%' + (batt.charging ? ' · UNPLUG THE CHARGER' : '') : batt.startPct ? ' · started at ' + batt.startPct + '%' : '');
   }
   function battTick() {
     if (!batt || batt.done || document.visibilityState === 'hidden') return;
+    var t = battActive();
+    if (t >= batt.plan.total) return battStop(true);
+    var segs = batt.plan.segs, i = 0;
+    while (i < segs.length - 1 && t >= segs[i].end) i++;
+    batt.seg = segs[i];
     batt.tick++;
-    if (batt.tick % 5 === 0) battPlay();
+    var g = gameById(batt.game);
+    if (g && g.quarter !== batt.seg.q) { g.quarter = batt.seg.q; battRender(g); }
+    if (batt.seg.live && batt.tick % BATT_EVERY === 0) battPlay();
     if (batt.auto && batt.tick % 30 === 0) battRead(function (b) { if (b && batt) { batt.level = b.level; batt.charging = b.charging; } });
     battDraw();
   }
-  // One play, roughly as often as each kind happens in a game; a new quarter every 40 plays.
+  function battRender(g) { if (route.name === 'game' && route.id === g.id && !ui.drawer && !ui.ask) render(); }
+  // One play, roughly as often as each kind happens in a game.
   function battPlay() {
     var g = gameById(batt.game);
     if (!g) return;
     function pickOne(a) { return a[Math.floor(Math.random() * a.length)]; }
-    var r = Math.random();
-    if (r < 0.62) {
+    if (Math.random() < 0.62) {
       var k = pickOne([['make', 2], ['make', 2], ['miss', 2], ['miss', 2], ['make', 3], ['miss', 3], ['make', 1], ['miss', 1], ['reb', 'd'], ['reb', 'd'], ['reb', 'o'], ['ast'], ['stl'], ['to'], ['blk']]);
       addEvent(g, 'us', pickOne(g.onCourt), k[0], k[1]);
       ui.side = 'us'; ui.sel = null;
@@ -2889,17 +2923,14 @@
       addEvent(g, 'them', pickOne(g.oppNums), o[0], o[1]);
     }
     batt.plays++;
-    if (batt.plays % 40 === 0) {
-      if (g.quarter < g.rules.periods) g.quarter++;
-      else { g.events = []; g.seq = 0; g.quarter = 1; }
-    }
-    if (route.name === 'game' && route.id === g.id && !ui.drawer && !ui.ask) render();
+    battRender(g);
   }
-  function battStop() {
-    if (!batt) return;
+  // finished: true when the whole game ran (it stops by itself), false when Stop was tapped.
+  function battStop(finished) {
+    if (!batt || batt.done) return;
     clearInterval(batt.timer);
     if (batt.hiddenAt) { batt.hidden += Date.now() - batt.hiddenAt; batt.hiddenAt = null; }
-    batt.done = true; batt.ms = battActive();
+    batt.done = true; batt.ms = Math.min(battActive(), batt.plan.total); batt.complete = !!finished;
     var bar = document.getElementById('battbar');
     if (bar) bar.parentNode.removeChild(bar);
     var box = document.createElement('div');
@@ -2907,27 +2938,41 @@
     box.className = 'scrim ask';
     document.body.appendChild(box);
     function show(endPct) {
-      var r = endPct === undefined ? null : { date: today(), device: deviceName(), ms: batt.ms, startPct: batt.startPct, endPct: endPct, hidden: batt.hidden, auto: batt.auto, plays: batt.plays };
-      var s = r && battSummary(r), short = batt.ms < 20 * 60000, tooShort = batt.ms < 10 * 60000;
-      box.innerHTML = '<div class="sheet sm ask-sheet"><div class="sheet-bd"><h3>Battery test · ' + battMins(batt.ms) + '</h3>' +
-        (r ? (tooShort ? '<p>That was too short to measure: run it for at least 30 minutes, an hour if you can.</p>' : s.used <= 0 ? '<p>No drop measured in ' + Math.round(batt.ms / 60000) + ' minutes. Run it longer (an hour) for a number you can trust.</p>'
-          : '<p class="bt-big"><b>' + s.rate.toFixed(1) + '%</b> an hour</p><p>Used ' + s.used + '% (' + r.startPct + '% → ' + endPct + '%) in ' + Math.round(batt.ms / 60000) + ' minutes of play. ' +
-            'A 90-minute game would take about <b>' + Math.round(s.game) + '%</b>, and a full charge lasts about <b>' + s.full.toFixed(1) + ' hours</b> of scoring.</p>' +
-            (short || s.used < 3 ? '<p class="note">A short test or a small drop is rough: run it for an hour for a steadier number.</p>' : '')) +
-          (batt.hidden > 60000 ? '<p class="note">The app was in the background for ' + Math.round(batt.hidden / 60000) + ' minutes; that time isn’t counted.</p>' : '')
-        : '<p>Started at <b>' + batt.startPct + '%</b>. What does the battery show now?</p><div class="form"><div class="fld xs"><label for="bt-end">Battery now (%)</label>' +
-          '<input id="bt-end" type="number" min="0" max="100" inputmode="numeric"></div></div>') +
-        '</div><div class="sheet-ft">' + (r ? '<button class="btn pri" data-bt="done">' + (tooShort || s.used <= 0 ? 'Exit test mode' : 'Save and exit test mode') + '</button>' : '<button class="btn" data-bt="done">Exit without a result</button><button class="btn pri" data-bt="calc">See result</button>') + '</div></div>';
+      var r = endPct === undefined ? null : { date: today(), device: deviceName(), ms: batt.ms, planMs: batt.plan.total, complete: batt.complete,
+        startPct: batt.startPct, endPct: endPct, hidden: batt.hidden, auto: batt.auto, plays: batt.plays };
+      var s = r && battSummary(r), tooShort = batt.ms < 10 * 60000, rough = !batt.complete && batt.ms < 30 * 60000;
+      var head = batt.complete ? 'Battery test · full game + OT' : 'Battery test · stopped after ' + battDur(batt.ms);
+      var body;
+      if (!r) {
+        body = (batt.complete ? '<p>The game is over (' + esc(battDur(batt.ms)) + ').</p>' : '') + '<p>Started at <b>' + batt.startPct + '%</b>. What does the battery show now?</p>' +
+          '<div class="form"><div class="fld xs"><label for="bt-end">Battery now (%)</label><input id="bt-end" type="number" min="0" max="100" inputmode="numeric"></div></div>';
+      } else if (tooShort) {
+        body = '<p>That was too short to measure. Let it run the whole game, or at least 30 minutes.</p>';
+      } else if (s.used <= 0) {
+        body = '<p>No drop measured in ' + esc(battDur(batt.ms)) + '. Let it run the whole game for a number you can trust.</p>';
+      } else if (batt.complete) {
+        body = '<p class="bt-big"><b>' + s.used + '%</b> for a full game with one overtime</p><p>' + r.startPct + '% → ' + endPct + '% in ' + esc(battDur(batt.ms)) + ', about ' +
+          batt.plays + ' plays. That’s ' + s.rate.toFixed(1) + '% an hour, so a full charge lasts about <b>' + s.full.toFixed(1) + ' hours</b> of scoring.</p>';
+      } else {
+        body = '<p class="bt-big"><b>' + s.rate.toFixed(1) + '%</b> an hour</p><p>Used ' + s.used + '% (' + r.startPct + '% → ' + endPct + '%) in ' + esc(battDur(batt.ms)) + '. ' +
+          'A full game with one overtime (' + esc(battDur(batt.plan.total)) + ') would take about <b>' + Math.round(s.game) + '%</b>, and a full charge lasts about <b>' + s.full.toFixed(1) + ' hours</b> of scoring.</p>' +
+          (rough || s.used < 3 ? '<p class="note">A short run or a small drop is rough: let it run the whole game for a steadier number.</p>' : '');
+      }
+      if (r && batt.hidden > 60000) body += '<p class="note">The app was in the background for ' + Math.round(batt.hidden / 60000) + ' minutes; that time isn’t counted.</p>';
+      var keep = r && !tooShort && s.used > 0;
+      box.innerHTML = '<div class="sheet sm ask-sheet"><div class="sheet-bd"><h3>' + head + '</h3>' + body + '</div><div class="sheet-ft">' +
+        (r ? '<button class="btn pri" data-bt="done">' + (keep ? 'Save and exit test mode' : 'Exit test mode') + '</button>'
+          : '<button class="btn" data-bt="done">Exit without a result</button><button class="btn pri" data-bt="calc">See result</button>') + '</div></div>';
       var b = box.querySelectorAll('[data-bt]');
       for (var i = 0; i < b.length; i++) b[i].onclick = function () {
         if (this.getAttribute('data-bt') === 'calc') {
           var v = parseInt(document.getElementById('bt-end').value, 10);
           if (!(v >= 0 && v <= 100)) { toast('Type the battery % shown at the top of the screen.'); return; }
           show(v);
-        } else { if (r && s.used > 0 && !tooShort) battKeep(r); try { location.hash = '#settings'; } catch (e) {} reloadNow(); }
+        } else { if (keep) battKeep(r); try { location.hash = '#settings'; } catch (e) {} reloadNow(); }
       };
       var inp = document.getElementById('bt-end');
-      if (inp) inp.focus();
+      if (inp && !batt.complete) inp.focus();
     }
     if (batt.auto) battRead(function (b) { show(b ? b.level : undefined); });
     else show();
