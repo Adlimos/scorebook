@@ -19,27 +19,36 @@
 
   function configured() { return !!(CFG.config && CFG.config.projectId); }
 
-  // Is this account on the access list (access/{email} in the database)? cb(true | false | null);
+  // Is this account on the access list (access/{email} in the database)? cb(true | false | null, role);
+  // role is 'view' for a view-only account (role: 'view' in its access document; coaches on a laptop),
+  // otherwise ''. onLate(role) is called if the server's answer arrives after the remembered one was
+  // used and the role has changed.
   // null = couldn't check (offline before this account was ever checked). A yes is remembered on
   // the tablet so the app still opens offline; the server rules enforce access either way.
   // Offline, the remembered answer is used straight away rather than waiting on the network; online,
   // a remembered yes also opens the app after 2.5 s if the server is slow (the check still updates
   // the memo for next time, and the server rules apply regardless).
-  function checkAccess(user, cb) {
-    var email = ((user && user.email) || '').toLowerCase(), memo = 'sb-access:' + email, known = false, done = false;
+  function checkAccess(user, cb, onLate) {
+    var email = ((user && user.email) || '').toLowerCase(), memo = 'sb-access:' + email, known = null, done = false, given = '';
     if (!email) return cb(false);
-    try { known = localStorage.getItem(memo) === '1'; } catch (x) {}
-    function finish(v) { if (!done) { done = true; cb(v); } }
-    if (!navigator.onLine) return finish(known ? true : null);
-    if (known) setTimeout(function () { finish(true); }, 2500);
+    try { known = localStorage.getItem(memo); } catch (x) {}
+    var knownRole = known === 'view' ? 'view' : '';
+    function finish(v, role) { if (!done) { done = true; given = role || ''; cb(v, given); } }
+    if (!navigator.onLine) return finish(known ? true : null, knownRole);
+    if (known) setTimeout(function () { finish(true, knownRole); }, 2500);
     db.collection('access').doc(email).get().then(function (d) {
-      try { if (d.exists) localStorage.setItem(memo, '1'); else localStorage.removeItem(memo); } catch (e) {}
-      finish(d.exists);
+      var role = d.exists && (d.data() || {}).role === 'view' ? 'view' : '';
+      try { if (d.exists) localStorage.setItem(memo, role || '1'); else localStorage.removeItem(memo); } catch (e) {}
+      if (done && d.exists && role !== given && onLate) { given = role; onLate(role); }
+      finish(d.exists, role);
     }, function (e) {
       if (e && e.code === 'permission-denied') return finish(false);
-      finish(known ? true : null);
+      finish(known ? true : null, knownRole);
     });
   }
+  // A view-only account never writes (the database rules refuse it anyway).
+  var readOnly = false;
+  function setReadOnly(v) { readOnly = !!v; }
 
   // Loads the three SDK files in order, then sets up auth and Firestore.
   function load(cb) {
@@ -116,7 +125,7 @@
   // Each save also refreshes this hour's snapshot (books/{book}/history/meta-YYYY-MM-DDTHH), so an
   // earlier roster and schedule can always be recovered from the console.
   function pushMeta(meta) {
-    if (!book) return;
+    if (!book || readOnly) return;
     later('meta', function () {
       var doc = { meta: clean(meta), updated: meta.updated || Date.now() };
       track(book.set(doc));
@@ -131,11 +140,11 @@
     });
   }
   function pushGame(g) {
-    if (!book) return;
+    if (!book || readOnly) return;
     later('g' + g.id, function () { track(book.collection('games').doc(g.id).set({ game: clean(g), updated: g.updated || Date.now() })); });
   }
   function removeGame(id) {
-    if (!book) return;
+    if (!book || readOnly) return;
     clearTimeout(timers['g' + id]);
     track(book.collection('games').doc(id)['delete']());
   }
@@ -177,7 +186,7 @@
 
   // Restore from a backup: the cloud becomes exactly the backup.
   function replaceAll(meta, games) {
-    if (!book) return;
+    if (!book || readOnly) return;
     pushMeta(meta);
     book.collection('games').get().then(function (q) {
       var keep = {};
@@ -187,7 +196,7 @@
   }
 
   root.SBCloud = {
-    configured: configured, checkAccess: checkAccess, load: load, onAuth: onAuth, signIn: signIn, signOut: signOut,
+    configured: configured, checkAccess: checkAccess, setReadOnly: setReadOnly, load: load, onAuth: onAuth, signIn: signIn, signOut: signOut,
     takeRedirectError: takeRedirectError,
     currentUser: currentUser, status: status, onStatus: onStatus, pushMeta: pushMeta, pushGame: pushGame,
     removeGame: removeGame, pull: pull, listen: listen, replaceAll: replaceAll, listHistory: listHistory

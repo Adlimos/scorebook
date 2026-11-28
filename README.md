@@ -179,6 +179,22 @@ things without keeping them: nothing is saved on the tablet or synced, and chang
 are ignored meanwhile. An amber frame and a **TEST MODE · nothing is saved · Exit** bar show it's on.
 **Exit**, or any reload, puts everything back exactly as it was.
 
+## Battery test
+
+Settings → **Battery test** plays a pretend game in test mode (nothing saved) at a scorer's pace, one play
+every 5 seconds, with the screen kept on, and tells you how much battery a game takes: % an hour, % for a
+90-minute game, and hours on a full charge. Run it unplugged for 30–60 minutes at game brightness, then tap
+**Stop** in the bar at the top. Fire tablets and Chrome report the battery, so it's read by itself; an iPad
+(Safari) doesn't, so you type the % from the status bar at the start and the end (and set Auto-Lock to Never
+for the test). Time with the app in the background isn't counted. Results are kept on that device and listed
+under Battery test, so you can compare devices.
+
+## Confirmations
+
+Starting a game, ending a game (it says if it's early or tied), reopening one, starting or switching a
+season, copying last season's roster and publishing a report each ask first, with Cancel and the step's own
+button. Removing plays, players, scheduled games and deleting a game keep their tap-twice buttons.
+
 ## Scrimmages
 
 On New game, set **Type** to **Scrimmage**. The quick setup has quarters (4, 5, 6 or 8) and minutes; the
@@ -271,6 +287,12 @@ account in the `access` collection, named by the email address in lower case (e.
 Database → `access` and add or delete their document. `firestore.rules` only lets accounts with a
 document there (and a verified email) read or write `books/`, and nobody can change `access` from the app.
 Deploy rule changes with `firebase deploy --only firestore:rules`.
+
+**View-only accounts** (coaches on a laptop): add `role: "view"` (a string field) to their `access` document.
+They can see games (live ones too), stats and reports, print and save them, but can't start or end games,
+score, or change the roster, schedule, seasons or settings: the buttons are hidden, fields are locked, a
+**View only** note shows on Home, and the database rules refuse their writes anyway. Test mode and the
+battery test still work for them, since nothing is saved there. Remove the field to give full access.
 
 **Offline:** once an account has signed in online on a tablet, the app opens there with no internet:
 the sign-in and the "allowed" answer are remembered, and it starts straight from the tablet's copy

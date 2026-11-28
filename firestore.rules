@@ -3,7 +3,8 @@ rules_version = '2';
 // Who may use the scorebook is kept in the database, not here (this file is public on GitHub):
 // one document per allowed Google account in access/, named by the email address in lower case,
 // e.g. access/coach@dalton.org. Only the project owner can add or remove them (from the Firebase
-// console or the admin API); the app itself can only check its own entry.
+// console or the admin API); the app itself can only check its own entry. An entry with role: 'view'
+// is view only (coaches on a laptop): it can read everything but change nothing.
 service cloud.firestore {
   match /databases/{database}/documents {
     function email() { return request.auth.token.email.lower(); }
@@ -11,6 +12,9 @@ service cloud.firestore {
       return request.auth != null
         && request.auth.token.email_verified == true
         && exists(/databases/$(database)/documents/access/$(email()));
+    }
+    function canWrite() {
+      return allowed() && get(/databases/$(database)/documents/access/$(email())).data.get('role', '') != 'view';
     }
     match /access/{address} {
       allow read: if request.auth != null && request.auth.token.email_verified == true && email() == address;
@@ -30,8 +34,9 @@ service cloud.firestore {
         || (keeps('players') && keeps('schedule'));
     }
     match /books/{book} {
-      allow read, create: if allowed();
-      allow update: if allowed() && ('meta' in request.resource.data) && keepsRecord();
+      allow read: if allowed();
+      allow create: if canWrite();
+      allow update: if canWrite() && ('meta' in request.resource.data) && keepsRecord();
     }
     // Games. A finished game locks an hour after it ends (game.ended, in ms): after that no tablet can
     // change or delete it, except to record its published report link. Only the project owner can
@@ -45,13 +50,15 @@ service cloud.firestore {
       return request.resource.data.game.diff(resource.data.game).affectedKeys().hasOnly(['publishedUrl', 'publishId', 'updated', 'synced']);
     }
     match /books/{book}/games/{id} {
-      allow read, create: if allowed();
-      allow update: if allowed() && (!lockedGame() || onlyPublishing());
-      allow delete: if allowed() && !lockedGame();
+      allow read: if allowed();
+      allow create: if canWrite();
+      allow update: if canWrite() && (!lockedGame() || onlyPublishing());
+      allow delete: if canWrite() && !lockedGame();
     }
     // Automatic backups of the record: tablets can add and refresh them, never delete them.
     match /books/{book}/history/{id} {
-      allow read, create, update: if allowed();
+      allow read: if allowed();
+      allow create, update: if canWrite();
     }
   }
 }
