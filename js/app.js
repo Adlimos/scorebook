@@ -585,6 +585,7 @@
     document.documentElement.classList.toggle('in-game', route.name === 'game');
     if (route.name === 'stats' || route.name === 'player') applyStatSearch(false);
     if (route.name === 'report' && R.bindCharts) R.bindCharts(app);
+    if (route.name === 'game' && ui.drawer === 'log') applyLogFilter();
     if (route.name === 'game' && ui.flash) {
       var el = app.querySelector('[data-flash="1"]');
       ui.flash = null;
@@ -1629,10 +1630,18 @@
     if (d === 'log') {
       var evs = g.events.slice().reverse(), tot = { us: 0, them: 0 }, running = {};
       g.events.forEach(function (e) { if (e.t === 'make') tot[e.tm] += e.v; running[e.s] = tot.us + '–' + tot.them; });
-      h = evs.length ? '<ul class="log">' : '<p class="note">Nothing recorded yet.</p>';
+      var lt = ui.logTeam || 'all', lk = ui.logType || 'all';
+      h = !evs.length ? '<p class="note">Nothing recorded yet.</p>' :
+        '<div class="log-tools"><input id="log-q" type="search" data-logq="1" autocomplete="off" placeholder="Search: a number, name, play or period, e.g. 23 foul" value="' + esc(ui.logQ || '') + '">' +
+        '<div class="seg log-team">' + [['all', 'Both teams'], ['us', meta.team.name], ['them', g.opponent || 'Opponent']].map(function (o) {
+          return '<button data-a="logTeam" data-x="' + o[0] + '" class="' + (lt === o[0] ? 'on' : '') + '">' + esc(o[1]) + '</button>';
+        }).join('') + '</div><div class="log-kinds">' + LOG_KINDS.map(function (o) {
+          return '<button data-a="logType" data-x="' + o[0] + '" class="' + (lk === o[0] ? 'on' : '') + '">' + o[1] + '</button>';
+        }).join('') + '</div><p class="log-sum" id="log-sum"></p></div><ul class="log">';
       evs.forEach(function (e) {
-        var armed = ui.armed === 'ev' + e.s;
-        h += '<li><span class="q">' + C.periodLabel(e.q, r) + '</span><span class="d ' + e.tm + '">' + esc(describe(e, g)) + '</span>' +
+        var armed = ui.armed === 'ev' + e.s, txt = describe(e, g), num = logNum(e, g);
+        h += '<li data-tm="' + e.tm + '" data-k="' + logKind(e) + '" data-n="' + esc(num) + '" data-q="' + e.q + '" data-v="' + esc(String(e.v || '')) + '" data-pts="' + (e.t === 'make' || e.t === 'award' ? e.v : 0) + '" data-txt="' + esc(txt.toLowerCase()) + '">' +
+          '<span class="q">' + C.periodLabel(e.q, r) + '</span><span class="d ' + e.tm + '">' + esc(txt) + '</span>' +
           '<span class="sc">' + running[e.s] + '</span><button class="btn sm danger' + (armed ? ' armed' : '') + '" data-a="rmEvent" data-x="' + e.s + '">' +
           (armed ? 'Confirm' : 'Remove') + '</button></li>';
       });
@@ -2290,6 +2299,7 @@
     ui.kpFor = x === 'keypad-chg' ? 'chg' : null;
     if (x === 'keypad-chg') x = 'keypad';
     ui.drawer = x; ui.prompt = null; ui.armed = null; ui.pendSub = null; ui.techBench = false; ui.lineup = null;
+    if (x === 'log') { ui.logQ = ''; ui.logTeam = 'all'; ui.logType = 'all'; }
     if (x === 'keypad') ui.kp = '';
     render();
   };
@@ -2762,6 +2772,76 @@
     go('#home');
   };
 
+  // ---------- Play log search ----------
+  // Team and kind buttons, plus a search box that understands jersey numbers (23 or #23), names, plays
+  // (foul, tech, 3, free throw, rebound, timeout, sub…), periods (q2, ot) and team words (us, them,
+  // Dalton, the opponent's name). Every word must match. Filtering hides rows without redrawing, so the
+  // keyboard stays up while typing.
+  var LOG_KINDS = [['all', 'All'], ['foul', 'Fouls'], ['pts', 'Points'], ['miss', 'Misses'], ['reb', 'Rebounds'], ['to', 'Timeouts'], ['sub', 'Subs'], ['other', 'Other']];
+  function logKind(e) {
+    return { foul: 'foul', make: 'pts', award: 'pts', miss: 'miss', reb: 'reb', timeout: 'to', sub: 'sub' }[e.t] || 'other';
+  }
+  function logNum(e, g) {
+    if (e.t === 'timeout' || e.w) return '';
+    if (e.tm === 'them') return e.p ? String(e.p) : '';
+    var p = player(e.p) || R.findPlayer(g, meta, e.p);
+    return p && p.num ? String(p.num) : '';
+  }
+  var LOG_WORDS = { fouls: 'foul', techs: 'technical', tech: 'technical', ft: 'free throw', fts: 'free throw', freethrow: 'free throw', rebounds: 'rebound', reb: 'rebound', rebs: 'rebound',
+    boards: 'rebound', board: 'rebound', ast: 'assist', assists: 'assist', stl: 'steal', steals: 'steal', blk: 'block', blocks: 'block', turnovers: 'turnover', tov: 'turnover',
+    timeouts: 'timeout', subs: 'subbed', sub: 'subbed', charges: 'charge', makes: 'made', make: 'made', misses: 'missed', miss: 'missed', offensive: 'offensive', off: 'offensive', def: 'defensive' };
+  function logWordMatch(w, li, g) {
+    var d = li.getAttribute('data-txt'), tm = li.getAttribute('data-tm'), q = +li.getAttribute('data-q'), k = li.getAttribute('data-k');
+    var m = /^#?(\d{1,2})$/.exec(w);
+    if (m) return li.getAttribute('data-n') === String(+m[1]) || li.getAttribute('data-n') === m[1];
+    if ((m = /^(?:q|p|h)(\d)$/.exec(w))) return q === +m[1];
+    if (w === 'ot') return q > g.rules.periods;
+    if (/^(threes?|3s|3pt|3pts|3-pointers?)$/.test(w)) return (k === 'pts' || k === 'miss') && li.getAttribute('data-v') === '3';
+    if (/^(twos?|2s|2pt|2pts)$/.test(w)) return (k === 'pts' || k === 'miss') && li.getAttribute('data-v') === '2';
+    if (/^(points?|pts|scored|scoring|baskets?)$/.test(w)) return k === 'pts';
+    var opp = String(g.opponent || '').toLowerCase();
+    if (w === 'us' || w === 'we' || w === 'ours' || w === String(meta.team.name).toLowerCase() || w === String(meta.team.short || '').toLowerCase()) return tm === 'us';
+    if (w === 'them' || w === 'opp' || w === 'opponent' || w === 'theirs' || (w.length > 2 && opp.split(/\s+/).indexOf(w) >= 0)) return tm === 'them';
+    if (w === 'foul' || w === 'fouls') return k === 'foul';
+    var syn = LOG_WORDS[w];
+    if (syn && d.indexOf(syn) >= 0) return true;
+    if (d.indexOf(w) >= 0) return true;
+    return w.length > 3 && /s$/.test(w) && d.indexOf(w.slice(0, -1)) >= 0;
+  }
+  function applyLogFilter() {
+    var g = route.name === 'game' && gameById(route.id), list = app.querySelector('.log');
+    if (!g || !list || ui.drawer !== 'log') return;
+    var lt = ui.logTeam || 'all', lk = ui.logType || 'all', words = String(ui.logQ || '').toLowerCase().trim().split(/\s+/).filter(Boolean);
+    var rows = list.children, shown = [];
+    for (var i = 0; i < rows.length; i++) {
+      var li = rows[i], ok = (lt === 'all' || li.getAttribute('data-tm') === lt) && (lk === 'all' || li.getAttribute('data-k') === lk);
+      for (var j = 0; ok && j < words.length; j++) ok = logWordMatch(words[j], li, g);
+      li.style.display = ok ? '' : 'none';
+      if (ok) shown.push(li);
+    }
+    var sum = document.getElementById('log-sum');
+    if (!sum) return;
+    if (lt === 'all' && lk === 'all' && !words.length) { sum.innerHTML = ''; sum.hidden = true; return; }
+    sum.hidden = false;
+    if (!shown.length) { sum.innerHTML = 'No plays match.'; return; }
+    // In game order (the list is newest first).
+    var inOrder = shown.slice().reverse(), r = g.rules, who = '', tm0 = inOrder[0].getAttribute('data-tm'), n0 = inOrder[0].getAttribute('data-n');
+    var onePlayer = n0 && inOrder.every(function (li) { return li.getAttribute('data-tm') === tm0 && li.getAttribute('data-n') === n0; });
+    if (onePlayer) who = '#' + n0 + ' ' + (tm0 === 'us' ? meta.team.name : (g.opponent || 'Opponent')) + ' · ';
+    var fouls = inOrder.filter(function (li) { return li.getAttribute('data-k') === 'foul'; });
+    var pts = inOrder.reduce(function (a, li) { return a + (+li.getAttribute('data-pts') || 0); }, 0);
+    var parts = [];
+    if (fouls.length === inOrder.length) parts.push('<b>' + fouls.length + ' foul' + (fouls.length === 1 ? '' : 's') + '</b>: ' + fouls.map(function (li) { return C.periodLabel(+li.getAttribute('data-q'), r); }).join(', '));
+    else {
+      parts.push('<b>' + inOrder.length + '</b> play' + (inOrder.length === 1 ? '' : 's'));
+      if (fouls.length) parts.push(fouls.length + ' foul' + (fouls.length === 1 ? '' : 's') + ' (' + fouls.map(function (li) { return C.periodLabel(+li.getAttribute('data-q'), r); }).join(', ') + ')');
+      if (pts) parts.push(pts + ' point' + (pts === 1 ? '' : 's'));
+    }
+    sum.innerHTML = esc(who) + parts.join(' · ');
+  }
+  actions.logTeam = function (x) { ui.logTeam = x; render(); };
+  actions.logType = function (x) { ui.logType = x; render(); };
+
   // ---------- Confirm before big steps (start or end a game, new season, …) ----------
   // ask() shows a sheet with Cancel and the step's own button; that button runs the action again with
   // `confirmed` set. a is an action name (with x), or a function.
@@ -2990,7 +3070,7 @@
   var VIEWER_OK = { go: 1, goBack: 1, fullscreen: 1, drawer: 1, closeDrawer: 1, side: 1, pick: 1, oppPick: 1, boxTab: 1, reportSide: 1, printReportPick: 1,
     printReport: 1, repNames: 1, print: 1, statView: 1, statSort: 1, sqGo: 1, sqOpen: 1, sqClose: 1, sqClear: 1, printStats: 1, printToggle: 1, printGo: 1,
     dlReport: 1, shareReport: 1, email: 1, checkUpdate: 1, reload: 1, signIn: 1, signInOther: 1, signOut: 1, exportAll: 1, testStart: 1, testExit: 1,
-    loadHistory: 1, askYes: 1, askNo: 1, battStart: 1, hideViewerNote: 1, hideVoBar: 1,
+    loadHistory: 1, askYes: 1, askNo: 1, battStart: 1, hideViewerNote: 1, hideVoBar: 1, logTeam: 1, logType: 1,
     rosterToggle: 1, rmPlayer: 1, copyRoster: 1, schedToggle: 1, schedRead: 1, schedCancel: 1, schedAdd: 1, rmSched: 1 };
   function readOnlyNow() { return viewer && !testMode; }
   function viewerToast() { toast('View only: this account can edit the roster and schedule, but can’t start or score games or change settings.', 4000); }
@@ -3000,14 +3080,14 @@
     var els = app.querySelectorAll('input, select, textarea');
     for (var i = 0; i < els.length; i++) {
       var e = els[i];
-      if (!(e.getAttribute('data-statq') || e.getAttribute('data-statfilter') || e.getAttribute('data-devname') || e.getAttribute('data-batt'))) e.disabled = true;
+      if (!(e.getAttribute('data-statq') || e.getAttribute('data-logq') || e.getAttribute('data-statfilter') || e.getAttribute('data-devname') || e.getAttribute('data-batt'))) e.disabled = true;
     }
   }
 
   // ---------- event wiring ----------
   var TWO_TAP = { rmEvent: 1, rmPlayer: 1, removeSample: 1, deleteGame: 1, rmSched: 1, signOut: 1, restoreHistory: 1, takeOver: 1 };
   // What a view-only device may still do on the live screen (look, not change).
-  var VIEW_OK = { go: 1, goBack: 1, fullscreen: 1, takeOver: 1, closeDrawer: 1, drawer: 1, side: 1, pick: 1, oppPick: 1, boxTab: 1, askNo: 1, hideVoBar: 1 };
+  var VIEW_OK = { go: 1, goBack: 1, fullscreen: 1, takeOver: 1, closeDrawer: 1, drawer: 1, side: 1, pick: 1, oppPick: 1, boxTab: 1, askNo: 1, hideVoBar: 1, logTeam: 1, logType: 1 };
   function closest(el, attr) {
     while (el && el !== document) { if (el.getAttribute && el.getAttribute(attr) !== null) return el; el = el.parentNode; }
     return null;
@@ -3100,6 +3180,7 @@
     }
     if (ev.target.getAttribute('data-schedtext')) ui.schedText = ev.target.value;
     if (ev.target.getAttribute('data-statq')) { ui.statQ = ev.target.value; applyStatSearch(true); }
+    if (ev.target.getAttribute('data-logq')) { ui.logQ = ev.target.value; applyLogFilter(); }
   });
 
   app.addEventListener('submit', function (ev) {

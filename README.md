@@ -25,6 +25,10 @@ working on that device.
   countdown (1:00 or 0:30) runs in the bottom bar and turns red at zero. Tap it to end early.
 - **Period button:** end the quarter, go to OT, go back to fix a mistake, or end the game.
 - **Undo** removes the last entry. **Play log** lets you remove any earlier entry.
+- **Play log** search: buttons for the team (both, Dalton, opponent) and the kind of play (fouls, points,
+  misses, rebounds, timeouts, subs, other), and a box that takes a jersey number, name, play or period, every word
+  counting (`23 foul`, `#5 them`, `3s q2`, `timeout ot`). A line on top sums it up, e.g. **#23 Riverdale · 3 fouls: Q1,
+  Q2, Q2**, so "when did he get his third?" is two taps and a number.
 - **Reloading mid-game** (reload button, pull-to-refresh) asks first; pull-to-refresh is also turned off on
   the live screen. Everything is saved either way. (Safari on iPad doesn't show this question.)
 - **Subs, one at a time:** tap the player coming off, then **SUB**, then who's coming in (3 taps). The new

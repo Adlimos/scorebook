@@ -389,6 +389,16 @@ body.test-mode::after {
 .kp-show { font-family: var(--f-num); font-size: 2.6rem; font-weight: 700; text-align: center; height: 3.6rem; line-height: 3.6rem; margin-bottom: 0.6rem; border-bottom: 2px solid var(--ledger); }
 
 .log { list-style: none; margin: 0; padding: 0; }
+.log-tools { position: sticky; top: -1rem; z-index: 1; margin: -1rem -1rem 0.4rem; padding: 0.8rem 1rem 0.5rem; background: var(--paper); border-bottom: 2px solid var(--rule); display: flex; flex-direction: column; gap: 0.5rem; }
+.log-tools input { height: 2.9rem; padding: 0 0.8rem; border: 2px solid var(--ink); border-radius: 0.375rem; font-size: 1rem; background: var(--card); width: 100%; }
+.log-team { height: 2.6rem; }
+.log-team button { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 0.4rem; }
+.log-kinds { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.log-kinds button { height: 2.3rem; padding: 0 0.8rem; border: 2px solid var(--rule); border-radius: 1.2rem; background: var(--card); font-weight: 700; font-size: 0.85rem; }
+.log-kinds button.on { border-color: var(--ink); background: var(--ink); color: #fff; }
+.log-sum { margin: 0; padding: 0.45rem 0.7rem; border-radius: 0.375rem; background: var(--accent-soft); font-size: 0.95rem; }
+.log-sum b { font-family: var(--f-num); font-size: 1.05rem; }
+.log-sum[hidden] { display: none; }
 .log li { display: flex; align-items: center; gap: 0.75rem; padding: 0.45rem 0; border-bottom: 1px solid var(--rule); }
 .log .q { font-family: var(--f-num); font-weight: 700; color: var(--ledger); width: 2.4rem; }
 .log .d { flex: 1; min-width: 0; }
