@@ -17,7 +17,14 @@ working on that device.
 
 - **Our team:** tap a player card, then what happened (+2, ×3, FOUL, …). After a made basket it asks
   *Assist?*; after a miss it asks *Rebound?* — one tap or ignore it. After a free throw the shooter stays
-  selected for the second shot.
+  selected for the second shot. After a rebound or steal that player stays selected too (they often score
+  next); tap another card to switch.
+- **Free throws after a foul:** after any personal foul the strip above the pad guides the free throws.
+  In the bonus it asks straight away *who shoots?* (tap the jersey in the strip, the player card, or their
+  number in the opponent column); before the bonus it first asks *Fouled on a shot? / Their shooting foul?*
+  (No, or any other tap, dismisses it). Then *free throw 1 of 2: Made / Missed* for each shot (*of 2* changes
+  it to 3 or 1; 1-and-1 when the rules have a double bonus), and a missed last shot asks *Rebound?* (ours
+  after their miss is a defensive rebound). Their misses aren't recorded, as before. Scrimmages skip this.
 - **Opponent:** switch to their tab. Tap a jersey number (or **+ Number** to add one), then +1/+2/+3 or
   FOUL. With no number picked, it's logged to their team.
 - **Top bar:** score, team fouls this quarter (slashed boxes), and on the team that shoots: **1 TO BONUS**

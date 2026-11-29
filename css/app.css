@@ -1084,3 +1084,12 @@ html.readonly label[for="imp"] { display: none !important; }
 .pl-strip button.on small { color: rgba(255, 255, 255, 0.8); }
 .stat-ids { display: flex; align-items: center; gap: 0.4rem; font-size: 0.8rem; color: var(--ink2); }
 .stat-ids .seg button { min-height: 2.4rem; padding: 0 0.7rem; font-size: 0.82rem; }
+/* Free throws after a foul: who shoots, then made / missed for each shot. */
+.pad-head.ask.ft .lbl { flex: 1; }
+.qk.ft-n { font-family: var(--f-body); font-size: 0.85rem; border-color: var(--rule); color: var(--ink2); }
+.qk.ft-y, .qk.ft-x { min-width: 5.6rem; font-family: var(--f-body); font-size: 1rem; }
+.qk.ft-y { background: var(--ledger); color: #fff; }
+.qk.ft-x { border-color: var(--out); color: var(--out); }
+.qk.ft-x:active { background: var(--out); color: #fff; }
+.pad-head.ask .qk { min-width: 2.9rem; }
+.pad-head.ask .qk.ft-y, .pad-head.ask .qk.ft-x { min-width: 5.6rem; }

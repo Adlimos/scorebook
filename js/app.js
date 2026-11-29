@@ -1482,6 +1482,34 @@
   }
 
   function padHead(g, c) {
+    // After a foul: who shoots the free throws (skippable; any other play clears it).
+    // Before the bonus, most fouls aren't shot: ask first.
+    if (ui.prompt && ui.prompt.k === 'ftWho' && ui.prompt.ask) {
+      return '<div class="pad-head ask"><span class="lbl">' + (ui.prompt.tm === 'us' ? 'Fouled on a shot?' : 'Their shooting foul?') + '</span>' +
+        '<button class="qk ft-y" data-a="ftYes">Yes</button><button class="qk no" data-a="promptSkip">No</button></div>';
+    }
+    if (ui.prompt && ui.prompt.k === 'ftWho') {
+      var pw = ui.prompt, hw = ['<div class="pad-head ask"><span class="lbl">' + (pw.tm === 'us' ? '' : esc(g.opponent) + ' ') +
+        (pw.bonus ? 'Bonus · who shoots?' : 'Who shoots?') + '</span>'];
+      if (pw.tm === 'us') g.onCourt.filter(Boolean).forEach(function (id) {
+        hw.push('<button class="qk" data-a="ftWho" data-x="' + id + '">' + esc(jerseyOf(player(id) || {})) + '</button>');
+      });
+      else {
+        // Their numbers are the chips in their column: tap the shooter there.
+        hw[0] = hw[0].replace('who shoots?', 'tap their shooter').replace('Who shoots?', 'tap their shooter');
+        hw.push('<button class="qk" data-a="ftWho" data-x="-" style="font-family:var(--f-body);font-size:.8rem">No #</button>');
+      }
+      hw.push('<button class="qk no" data-a="promptSkip">No shots</button></div>');
+      return hw.join('');
+    }
+    // Each free throw in turn: made or missed. The “of 2” button changes the number of shots.
+    if (ui.prompt && ui.prompt.k === 'fts') {
+      var pf = ui.prompt, who = pf.tm === 'us' ? pTag(player(pf.p)) : g.opponent + (pf.p ? ' #' + pf.p : '');
+      return '<div class="pad-head ask ft"><span class="lbl">' + esc(who) + ' <em>· free throw ' + pf.i + '</em></span>' +
+        '<button class="qk ft-n" data-a="ftCount">of ' + (pf.oneAndOne ? '1+1' : pf.n) + '</button>' +
+        '<button class="qk ft-y" data-a="ftShot" data-x="1">Made</button><button class="qk ft-x" data-a="ftShot" data-x="0">Missed</button>' +
+        '<button class="qk no" data-a="promptSkip">Stop</button></div>';
+    }
     // Scrimmage: was that +1 a real free throw, or the point(s) for being fouled on a shot?
     if (ui.prompt && ui.prompt.k === 'ft') {
       var s = ui.prompt.s, txt = 'style="font-family:var(--f-body);font-size:.85rem"';
@@ -1492,14 +1520,14 @@
     }
     if (ui.prompt) {
       var pr = ui.prompt, others = g.onCourt.filter(function (id) { return id && id !== pr.p; });
-      var label = pr.k === 'ast' ? 'Assist?' : 'Rebound?';
+      var label = pr.k === 'ast' ? 'Assist?' : pr.k === 'dreb' ? 'Our rebound?' : 'Rebound?';
       var list = pr.k === 'ast' ? others : g.onCourt.filter(function (id) { return id; });
       var h = ['<div class="pad-head ask"><span class="lbl">' + label + '</span>'];
       list.forEach(function (id) {
         var p = player(id) || {};
         h.push('<button class="qk" data-a="promptPick" data-x="' + id + '">' + esc(jerseyOf(p)) + '</button>');
       });
-      if (pr.k === 'reb') h.push('<button class="qk" data-a="promptPick" data-x="them" style="font-family:var(--f-body);font-size:.8rem">Theirs</button>');
+      if (pr.k === 'reb' || pr.k === 'dreb') h.push('<button class="qk" data-a="promptPick" data-x="them" style="font-family:var(--f-body);font-size:.8rem">Theirs</button>');
       h.push('<button class="qk no" data-a="promptSkip">' + (pr.k === 'ast' ? 'No assist' : 'Skip') + '</button></div>');
       return h.join('');
     }
@@ -1915,8 +1943,9 @@
   // Tapping a player always selects (never toggles off): after a free throw the shooter
   // stays selected, and a reflexive second tap must not clear it.
   // Picking a player also points the pad at their team (both teams show at once on wide screens).
-  actions.pick = function (x) { ui.sel = x; ui.msg = null; ui.side = 'us'; render(); };
-  actions.oppPick = function (x) { ui.oppSel = x === '' ? null : x; ui.side = 'them'; render(); };
+  function ftWhoOpen(tm) { return ui.prompt && ui.prompt.k === 'ftWho' && !ui.prompt.ask && ui.prompt.tm === tm; }
+  actions.pick = function (x) { if (ftWhoOpen('us')) return actions.ftWho(x); ui.sel = x; ui.msg = null; ui.side = 'us'; render(); };
+  actions.oppPick = function (x) { if (ftWhoOpen('them')) return actions.ftWho(x === '' ? '-' : x); ui.oppSel = x === '' ? null : x; ui.side = 'them'; render(); };
 
   // Scrimmage shooting-foul rule: a +1 is recorded as a made free throw, then the pad asks whether
   // it was one. "Point only" / "2 points" turn it into points that aren't a shot ('award'), so
@@ -1935,6 +1964,7 @@
   // Live: our team stat
   actions.act = function (x) {
     var g = gameById(route.id), parts = x.split(':'), t = parts[0], v = parts[1];
+    clearFtPrompt();
     if (!ui.sel && t === 'foul' && v === 't') { ui.drawer = 'tech-us'; ui.techBench = false; return render(); }
     if (!ui.sel) { padMsg('Pick a player first'); return render(); }
     if (t === 'make' || t === 'miss') v = parseInt(v, 10);
@@ -1955,9 +1985,11 @@
       if (after.shooting.them && after.currentFouls.us === after.rules.bonusAt - 1) notes.push(g.opponent + ' shoot on the next foul (bonus).');
       notes = notes.filter(Boolean);
       if (notes.length) toast(notes.join(' '), notes.length > 1 || C.outReason(after.players[ui.sel], after.rules) ? 5000 : 0);
+      if (v === 'p') startFtPrompt(g, 'them');
     }
-    // Free throws usually come in pairs: keep the shooter selected.
-    if (!(t === 'make' || t === 'miss') || v !== 1) ui.sel = null;
+    // Free throws usually come in pairs: keep the shooter selected. After a rebound or steal the same
+    // player often scores next (a putback, a layup), so they stay selected too; tap another player to switch.
+    if (!((t === 'make' || t === 'miss') && v === 1) && t !== 'reb' && t !== 'stl') ui.sel = null;
     render();
     return e;
   };
@@ -1966,13 +1998,64 @@
     var g = gameById(route.id), pr = ui.prompt;
     ui.prompt = null;
     if (pr && x !== 'them') {
-      // Our rebound after our own miss is always offensive.
-      addEvent(g, 'us', x, pr.k === 'ast' ? 'ast' : 'reb', pr.k === 'ast' ? undefined : 'o');
+      // Our rebound after our own miss is always offensive; after their missed free throw, defensive.
+      addEvent(g, 'us', x, pr.k === 'ast' ? 'ast' : 'reb', pr.k === 'ast' ? undefined : pr.k === 'dreb' ? 'd' : 'o');
       ui.flash = x;
+      if (pr.k !== 'ast') { ui.sel = x; ui.side = 'us'; }   // the rebounder often scores next
     }
     render();
   };
-  actions.promptSkip = function () { ui.prompt = null; render(); };
+  actions.promptSkip = function () {
+    var pr = ui.prompt;
+    ui.prompt = null;
+    if (pr && (pr.k === 'fts' || pr.k === 'ftWho')) { ui.sel = null; ui.oppSel = null; ui.side = 'us'; }
+    render();
+  };
+
+  // ----- Free throws after a foul -----
+  // tm = the team shooting. Offered after every personal foul (it may be a shooting foul even before the
+  // bonus); nothing is recorded until a shooter is picked. Scrimmage rules score fouled shots their own way.
+  function startFtPrompt(g, tm) {
+    var c = C.computeGame(g), r = c.rules;
+    if (r.shotFoulAward) return;
+    var bonus = c.inBonus[tm];
+    ui.prompt = { k: 'ftWho', tm: tm, bonus: bonus, ask: !bonus, n: 2, oneAndOne: bonus && r.doubleBonusAt > 0 && !c.inDoubleBonus[tm] };
+    if (bonus) ui.side = tm;   // show the shooting team's players / numbers
+  }
+  // Taps that answer the prompt strip (any other tap dismisses it).
+  var PROMPT_KEYS = { promptPick: 1, promptSkip: 1, ftWho: 1, ftYes: 1, ftShot: 1, ftCount: 1 };
+  function clearFtPrompt() { if (ui.prompt && (ui.prompt.k === 'ftWho' || ui.prompt.k === 'fts')) ui.prompt = null; }
+  actions.ftYes = function () { var pr = ui.prompt; if (pr && pr.k === 'ftWho') { pr.ask = false; ui.side = pr.tm; } render(); };
+  actions.ftWho = function (x) {
+    var pr = ui.prompt;
+    if (!pr || pr.k !== 'ftWho') return render();
+    var p = x === '-' ? '' : x;
+    ui.prompt = { k: 'fts', tm: pr.tm, p: p, n: pr.n, i: 1, oneAndOne: pr.oneAndOne };
+    if (pr.tm === 'us') { ui.side = 'us'; ui.sel = p; } else { ui.side = 'them'; ui.oppSel = p || null; ui.sel = null; }
+    render();
+  };
+  actions.ftCount = function () {
+    var pr = ui.prompt;
+    if (!pr || pr.k !== 'fts') return render();
+    if (pr.oneAndOne) { pr.oneAndOne = false; pr.n = 1; }
+    pr.n = pr.n >= 3 ? 1 : pr.n + 1;
+    if (pr.n < pr.i) pr.n = pr.i;
+    render();
+  };
+  actions.ftShot = function (x) {
+    var g = gameById(route.id), pr = ui.prompt;
+    if (!pr || pr.k !== 'fts') return render();
+    var made = x === '1';
+    // Their misses aren't recorded (the opponent's sheet keeps points and fouls only).
+    if (pr.tm === 'us') { addEvent(g, 'us', pr.p, made ? 'make' : 'miss', 1); ui.flash = pr.p; }
+    else if (made) addEvent(g, 'them', pr.p, 'make', 1);
+    var last = pr.oneAndOne ? (!made || pr.i >= 2) : pr.i >= pr.n;
+    if (!last) { pr.i++; return render(); }
+    ui.sel = null; ui.oppSel = null; ui.side = 'us';
+    // A missed last free throw is live: ask who got the rebound.
+    ui.prompt = made ? null : pr.tm === 'us' ? { k: 'reb', p: pr.p } : { k: 'dreb' };
+    render();
+  };
 
   // Live: opponent
   // Records a foul on an opponent ('' = no number) and shows any warning it causes.
@@ -1990,9 +2073,10 @@
 
   actions.oppAct = function (x) {
     var g = gameById(route.id), parts = x.split(':'), t = parts[0], v = parts[1];
+    clearFtPrompt();
     if (t === 'make') v = parseInt(v, 10);
     if (t === 'foul' && v === 't' && !ui.oppSel) { ui.drawer = 'tech-them'; ui.techBench = false; return render(); }
-    if (t === 'foul') oppFoul(g, ui.oppSel || '', v);
+    if (t === 'foul') { oppFoul(g, ui.oppSel || '', v); if (v === 'p') startFtPrompt(g, 'us'); }
     else {
       var e = addEvent(g, 'them', ui.oppSel || '', t, v);
       if (t === 'make' && v === 1) askFreeThrow(g, e);
@@ -3178,7 +3262,7 @@
       return;
     }
     // Any action other than answering the prompt dismisses it.
-    if (a !== 'promptPick' && a !== 'promptSkip') ui.prompt = null;
+    if (!PROMPT_KEYS[a] && !((a === 'pick' && ftWhoOpen('us')) || (a === 'oppPick' && ftWhoOpen('them')))) ui.prompt = null;
     // Two-tap confirm buttons keep their armed state; any other tap disarms them.
     if (!TWO_TAP[a]) ui.armed = null;    actions[a](el.getAttribute('data-x'));
   });
