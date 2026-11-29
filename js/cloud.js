@@ -29,23 +29,33 @@
   // a remembered yes also opens the app after 2.5 s if the server is slow (the check still updates
   // the memo for next time, and the server rules apply regardless).
   function checkAccess(user, cb, onLate) {
-    var email = ((user && user.email) || '').toLowerCase(), memo = 'sb-access:' + email, known = null, done = false, given = '';
+    var email = ((user && user.email) || '').toLowerCase(), memo = 'sb-access:' + email, known = null, done = false, given = '', gaveUp = false;
     if (!email) return cb(false);
     try { known = localStorage.getItem(memo); } catch (x) {}
     var knownRole = known === 'view' ? 'view' : '';
     function finish(v, role) { if (!done) { done = true; given = role || ''; cb(v, given); } }
     if (!navigator.onLine) return finish(known ? true : null, knownRole);
     if (known) setTimeout(function () { finish(true, knownRole); }, 2500);
-    db.collection('access').doc(email).get().then(function (d) {
+    else setTimeout(function () { if (!done) gaveUp = true; finish(null, ''); }, 12000);
+    // Listens rather than reading once, so a role changed while the app is open (or a stale copy
+    // kept on the tablet) is corrected as soon as the server answers.
+    if (accessOff) accessOff();
+    accessOff = db.collection('access').doc(email).onSnapshot(function (d) {
+      var cached = d.metadata && d.metadata.fromCache;
+      if (cached && !d.exists) return;   // nothing kept on this tablet yet: wait for the server
       var role = d.exists && (d.data() || {}).role === 'view' ? 'view' : '';
-      try { if (d.exists) localStorage.setItem(memo, role || '1'); else localStorage.removeItem(memo); } catch (e) {}
-      if (done && d.exists && role !== given && onLate) { given = role; onLate(role); }
+      if (!cached) try { if (d.exists) localStorage.setItem(memo, role || '1'); else localStorage.removeItem(memo); } catch (e) {}
+      if (done && gaveUp) { done = false; gaveUp = false; }   // the check timed out, then the server answered
+      if (done) { if (d.exists && role !== given && onLate) { given = role; onLate(role); } return; }
       finish(d.exists, role);
     }, function (e) {
+      accessOff = null;
       if (e && e.code === 'permission-denied') return finish(false);
       finish(known ? true : null, knownRole);
     });
   }
+  var accessOff = null;
+  function stopAccess() { if (accessOff) { accessOff(); accessOff = null; } }
   // A view-only account writes only the roster and schedule (the database rules refuse anything else):
   // no games, and the record is updated field by field rather than replaced.
   var readOnly = false;
@@ -95,7 +105,7 @@
     });
   }
 
-  function signOut() { stopListening(); return auth.signOut(); }
+  function signOut() { stopListening(); stopAccess(); return auth.signOut(); }
   // Error from a redirect sign-in that came back to the app, to show on the sign-in screen (once).
   function takeRedirectError() { var e = redirectError; redirectError = null; return e; }
   function currentUser() { return auth && auth.currentUser; }

@@ -347,6 +347,13 @@
   // Reloads the app does on purpose (Exit test mode, updates, sign-in) skip the question.
   var leavingOnPurpose = false;
   function reloadNow() { leavingOnPurpose = true; location.reload(); }
+  // A new version loads by itself when nothing would be interrupted: not while scoring or setting up a
+  // game, typing in the roster or schedule, during a battery test, or with a sheet or field open.
+  function safeToReload() {
+    var a = document.activeElement;
+    return ['game', 'new', 'roster', 'schedule'].indexOf(route.name) < 0 && !batt && !ui.ask && !ui.drawer &&
+      !(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName));
+  }
   window.addEventListener('beforeunload', function (e) {
     if (leavingOnPurpose || route.name !== 'game') return;
     var g = gameById(route.id);
@@ -560,6 +567,7 @@
     route = { name: parts[0] || 'home', id: parts[1] || null };
     if (prevGame && !(route.name === 'game' && route.id === prevGame)) releaseGame(prevGame);
     ui.drawer = null; ui.prompt = null; ui.armed = null; ui.ask = null;
+    if (ui.updatePending && safeToReload()) return reloadNow();
     document.documentElement.classList.remove('print-stats');
     if (route.name === 'new' && readOnlyNow()) { viewerToast(); return go('#home'); }
     if (route.name === 'game') {
@@ -3258,8 +3266,8 @@
       reg.update()['catch'](function () {});
     })['catch'](function () {});
     navigator.serviceWorker.addEventListener('controllerchange', function () {
-      if (ui.reloadOnUpdate) { reloadNow(); return; }
-      if (hadController) toast('A new version is ready. Reload the page to use it.', 6000);
+      if (ui.reloadOnUpdate || (hadController && safeToReload())) { reloadNow(); return; }
+      if (hadController) { ui.updatePending = true; toast('A new version is ready. It loads when you leave this screen.', 6000); }
       hadController = true;
       askVersion();
     });

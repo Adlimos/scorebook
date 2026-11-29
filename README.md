@@ -300,7 +300,8 @@ and scheduled games. They can't start, score or end games, or change seasons or 
 hidden, fields are locked, a **View only** note (with × to close it) shows on Home, and the database rules
 refuse those writes anyway (their roster and schedule changes are saved field by field). Test mode and the
 battery test still work for them, with everything unlocked, since nothing is saved there. Remove the field to
-give full access.
+give full access. The app watches the access document while it's open, so a role change applies within
+seconds on every signed-in device, with no sign-out needed.
 
 **Offline:** once an account has signed in online on a tablet, the app opens there with no internet:
 the sign-in and the "allowed" answer are remembered, and it starts straight from the tablet's copy
@@ -336,4 +337,6 @@ node tests/stats.test.js   # season stats tests
 
 When you change any app file, bump `VERSION` in `sw.js` so tablets pick up the update. Tablets check for a
 new version on launch and whenever the app comes back on screen; Settings → App version shows the running
-version and has **Check for updates**.
+version and has **Check for updates**. A new version loads by itself when nothing would be interrupted (not
+while scoring or setting up a game, editing the roster or schedule, or during a battery test); otherwise it
+loads the next time you move to another screen.
