@@ -572,6 +572,7 @@
     if (prevGame && !(route.name === 'game' && route.id === prevGame)) releaseGame(prevGame);
     ui.drawer = null; ui.prompt = null; ui.armed = null; ui.ask = null;
     if (route.name !== 'report') ui.reportFor = null;   // a game report always opens on its overview
+    if (route.name !== 'player') ui.playerFull = false; // and so does a player page (from anywhere but another player)
     if (ui.updatePending && safeToReload()) return reloadNow();
     document.documentElement.classList.remove('print-stats');
     if (route.name === 'new' && readOnlyNow()) { viewerToast(); return go('#home'); }
@@ -1041,8 +1042,13 @@
     if (ps.length > 1) h.push('<div class="pl-strip no-print">' + ps.map(function (x) {
       return '<button data-a="go" data-x="#player/' + x.id + '" class="' + (x.id === p.id ? 'on' : '') + '"><b>' + esc(statJersey(x)) + '</b><small>' + esc(shortName(x)) + '</small></button>';
     }).join('') + '</div>');
-    h.push('<div class="stat-bar no-print"><span class="stat-hint">Tap a game to open its report</span>' + idsToggle() + filterSelect() + '</div>');
-    h.push('<div class="sx-wrap">' + window.SBStats.player(statsData(), statsCtx(false), p.id) + '</div>');
+    // Opens on the overview; Detailed stays on while moving between players.
+    var full = !!ui.playerFull, S = statsData();
+    h.push('<div class="stat-bar no-print"><div class="seg stat-mode"><button data-a="playerFull" data-x="0" class="' + (full ? '' : 'on') + '">Overview</button>' +
+      '<button data-a="playerFull" data-x="1" class="' + (full ? 'on' : '') + '">Detailed stats</button></div><span class="stat-hint">Tap a game to open its report</span>' + idsToggle() + filterSelect() + '</div>');
+    h.push('<div class="sx-wrap">' + window.SBStats.player(S, statsCtx(false), p.id, !full) +
+      (!full && S.players[p.id] && S.players[p.id].gp ? '<div class="ov-more no-print"><button class="btn pri" data-a="playerFull" data-x="1">Detailed stats ›</button>' +
+      '<span>Every stat and team rank, shooting, trends by game, points by quarter, splits, best lineups and the full game log.</span></div>' : '') + '</div>');
     if (ui.drawer === 'print') h.push(printPicker(p.id));
     return h.join('');
   };
@@ -1052,7 +1058,7 @@
     var sel = ui.printSel || {}, opts = [['overview', 'Overview'], ['team', 'Team summary'], ['players:pergame', 'Players · per game'], ['players:totals', 'Players · totals'],
       ['players:shooting', 'Players · shooting'], ['players:advanced', 'Players · advanced'], ['leaders', 'Leaders and highs'], ['lineups', 'Lineups'],
       ['games', 'Game log']];
-    if (pid) opts.unshift(['player:' + pid, 'This player’s page']);
+    if (pid) opts.unshift(['playerov:' + pid, 'This player · overview'], ['player:' + pid, 'This player · detailed page']);
     opts.push(['allplayers', 'Every player’s page (one each)']);
     var h = '<p class="note" style="margin-top:0">Covering <b>' + esc(statFilterLabel()) + '</b>. Each sheet prints on its own page.</p><div class="print-pick">' +
       opts.map(function (o) {
@@ -2455,6 +2461,7 @@
   actions.boxTab = function (x) { ui.boxTab = x; render(); };
   actions.goBack = function () { if (window.history.length > 1) window.history.back(); else go('#home'); };
   actions.reportSide = function (x) { ui.reportSide = x; render(); window.scrollTo(0, 0); };
+  actions.playerFull = function (x) { ui.playerFull = x === '1'; render(); window.scrollTo(0, 0); };
   actions.reportFull = function (x) { ui.reportFull = x === '1'; render(); window.scrollTo(0, 0); };
   // Print a game: the Dalton page, the opponent's page, or both (each on its own sheet).
   actions.printReportPick = function () { ui.drawer = 'printReport'; render(); };
@@ -2853,7 +2860,7 @@
   actions.sqClear = function () { ui.statQ = ''; var i = document.getElementById('stat-q'); if (i) i.value = ''; applyStatSearch(false); };
   actions.printStats = function () {
     var sel = {};
-    if (route.name === 'player') sel['player:' + route.id] = true;
+    if (route.name === 'player') sel[(ui.playerFull ? 'player:' : 'playerov:') + route.id] = true;
     else { var t = route.id || 'overview'; sel[t === 'players' ? 'players:' + (ui.statView || 'pergame') : t === 'byplayer' ? 'allplayers' : t] = true; }
     ui.printSel = sel; ui.drawer = 'print';
     render();
@@ -2864,7 +2871,7 @@
   actions.printGo = function () {
     var sel = ui.printSel || {}, S = statsData(), ctx = statsCtx(true), SS = window.SBStats, out = [];
     var order = ['overview', 'team', 'players:pergame', 'players:totals', 'players:shooting', 'players:advanced', 'leaders', 'lineups', 'games'];
-    Object.keys(sel).forEach(function (k) { if (sel[k] && /^player:/.test(k)) out.push(SS.player(S, ctx, k.slice(7))); });
+    Object.keys(sel).forEach(function (k) { if (sel[k] && /^player:/.test(k)) out.push(SS.player(S, ctx, k.slice(7))); if (sel[k] && /^playerov:/.test(k)) out.push(SS.player(S, ctx, k.slice(9), true)); });
     order.forEach(function (k) {
       if (!sel[k]) return;
       out.push(k.indexOf('players:') === 0 ? SS.players(S, ctx, k.slice(8)) : SS[k](S, ctx));
@@ -3236,7 +3243,7 @@
   function viewerNoteHidden() { try { return localStorage.getItem('sb-viewer-note') === 'hidden'; } catch (e) { return false; } }
   actions.hideViewerNote = function () { try { localStorage.setItem('sb-viewer-note', 'hidden'); } catch (e) {} render(); };
   actions.hideVoBar = function (x) { ui.voHidden = x; render(); };
-  var VIEWER_OK = { go: 1, goBack: 1, fullscreen: 1, drawer: 1, closeDrawer: 1, side: 1, pick: 1, oppPick: 1, boxTab: 1, reportSide: 1, reportFull: 1, printReportPick: 1,
+  var VIEWER_OK = { go: 1, goBack: 1, fullscreen: 1, drawer: 1, closeDrawer: 1, side: 1, pick: 1, oppPick: 1, boxTab: 1, reportSide: 1, reportFull: 1, playerFull: 1, printReportPick: 1,
     printReport: 1, repNames: 1, print: 1, statView: 1, statSort: 1, sqGo: 1, sqOpen: 1, sqClose: 1, sqClear: 1, printStats: 1, printToggle: 1, printGo: 1,
     dlReport: 1, shareReport: 1, email: 1, checkUpdate: 1, reload: 1, signIn: 1, signInOther: 1, signOut: 1, exportAll: 1, testStart: 1, testExit: 1,
     loadHistory: 1, askYes: 1, askNo: 1, battStart: 1, hideViewerNote: 1, hideVoBar: 1, logTeam: 1, logType: 1, statIds: 1,

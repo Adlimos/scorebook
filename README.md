@@ -116,7 +116,10 @@ left out). **Show Number / Initials** labels players by jersey number or initial
 leaders and the prints; it's remembered on each device.
 
 **By player** (a Stats tab, and a link on Home) has a card for each player on the roster (points, rebounds
-and assists per game, games played, scoring high) that opens their full page. Each player page has a row
+and assists per game, games played, scoring high) that opens their page. **A player page opens on its Overview:**
+points, rebounds, assists and steals per game with their rank on the team, shooting, points by game, season
+highs and the last five games. **Detailed stats** shows everything else (and stays on while you move from
+player to player); Print offers either one. Each player page has a row
 of every jersey along the top to jump straight to anyone. Print on the By player tab picks every player's
 page.
 
