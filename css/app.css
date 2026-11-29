@@ -1093,3 +1093,22 @@ html.readonly label[for="imp"] { display: none !important; }
 .qk.ft-x:active { background: var(--out); color: #fff; }
 .pad-head.ask .qk { min-width: 2.9rem; }
 .pad-head.ask .qk.ft-y, .pad-head.ask .qk.ft-x { min-width: 5.6rem; }
+
+/* Overview first: a game and the Stats screen open on a simple page; "Detailed stats" has the rest. */
+.rpt-tabs { display: flex; flex-wrap: wrap; gap: 0.6rem; }
+.rpt-tabs .seg { flex: 1 1 18rem; }
+.rpt-tabs .seg.rpt-mode { flex: 0 1 22rem; }
+.seg.stat-mode { flex: 0 1 22rem; }
+.seg.stat-mode button { padding: 0 0.8rem; }
+.stat-tabs button.ov-back { flex: none; padding: 0 0.75rem; color: var(--ledger); border-right: 2px solid var(--ink); }
+.ov-more { display: flex; align-items: center; gap: 1rem; max-width: 60rem; margin: 1rem auto 0; }
+.ov-more .btn { width: auto; flex: none; padding: 0 1.4rem; }
+.ov-more span { color: var(--ink2); font-size: 0.85rem; }
+.sx-wrap .ov-more { max-width: none; }
+.sx-ldrs.ov { grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); margin-top: 0.6rem; }
+.sx-ldr.ov li { min-height: 2.4rem; font-size: 0.95rem; }
+.sx-ldr.ov li b { font-size: 1.2rem; }
+.sx-t.ov-games, .sx-t.ov-pl { max-width: 40rem; font-size: 1rem; }
+.sx-t.ov-games td, .sx-t.ov-pl td { padding: 0.45rem 0.5rem; }
+.sx-t.ov-games td.ov-wl { width: 1.6rem; font-weight: 700; }
+.sx-t.ov-games td.nm, .sx-t.ov-pl td.nm { font-size: 0.95rem; }

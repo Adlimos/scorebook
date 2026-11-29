@@ -571,6 +571,7 @@
     route = { name: parts[0] || 'home', id: parts[1] || null };
     if (prevGame && !(route.name === 'game' && route.id === prevGame)) releaseGame(prevGame);
     ui.drawer = null; ui.prompt = null; ui.armed = null; ui.ask = null;
+    if (route.name !== 'report') ui.reportFor = null;   // a game report always opens on its overview
     if (ui.updatePending && safeToReload()) return reloadNow();
     document.documentElement.classList.remove('print-stats');
     if (route.name === 'new' && readOnlyNow()) { viewerToast(); return go('#home'); }
@@ -657,7 +658,7 @@
     var h = [];
     h.push(pageHead(meta.team.name + ' · ' + season.name, '<span class="hd-logo"><img src="' + LOGO + '" alt=""></span>',
       (fsAvailable() ? '<button class="btn sm" data-a="fullscreen">' + (fsActive() ? 'Exit full screen' : 'Full screen') + '</button>' : '') +
-      '<button class="btn sm" data-a="go" data-x="#stats/team">Stats</button>' +
+      '<button class="btn sm" data-a="go" data-x="#stats/overview">Stats</button>' +
       '<button class="btn sm" data-a="go" data-x="#schedule">Schedule</button>' +
       '<button class="btn sm" data-a="go" data-x="#roster">Roster</button>' +
       '<button class="btn sm" data-a="go" data-x="#settings">Settings</button>' +
@@ -706,7 +707,7 @@
     }
 
     if (finals.length) h.push('<h2>Season leaders</h2>' + leaders(s));
-    h.push('<h2>Stats</h2><div class="stat-links">' + [['team', 'Team', 'Record, scoring by quarter, shooting, situations'],
+    h.push('<h2>Stats</h2><div class="stat-links">' + [['overview', 'Overview', 'Record, leaders, recent games, players at a glance'], ['team', 'Team', 'Record, scoring by quarter, shooting, situations'],
       ['byplayer', 'By player', 'Each player’s page: every game, highs, trends'],
       ['players', 'Players', 'Per game, totals, shooting, advanced'], ['leaders', 'Leaders', 'Top 5 in every category, single-game highs'],
       ['lineups', 'Lineups', 'Five-player units and starting lineups'], ['games', 'Game log', 'Every game’s team numbers']].map(function (x) {
@@ -982,12 +983,16 @@
   };
 
   screens.stats = function () {
-    var tab = route.id || 'team', season = find(meta.seasons, meta.currentSeasonId) || {}, SS = window.SBStats;
+    // Stats opens on the overview; "Detailed stats" brings up the tabs (back on the last one used).
+    var tab = route.id || 'overview', season = find(meta.seasons, meta.currentSeasonId) || {}, SS = window.SBStats;
     ui.lastStats = tab;
+    if (tab !== 'overview') ui.lastDetail = tab;
     var h = [pageHead(ui.sqOpen ? '' : 'Stats · ' + (season.name || ''), backBtn('#home', 'Home'), searchBox() + '<button class="btn sm" data-a="printStats">Print</button>')];
-    h.push('<div class="stat-bar no-print"><div class="seg stat-tabs">' + STAT_TABS.map(function (t) {
-      return '<button data-a="go" data-x="#stats/' + t[0] + '" class="' + (tab === t[0] ? 'on' : '') + '">' + t[1] + '</button>';
-    }).join('') + '</div>' + idsToggle() + filterSelect() + '</div>');
+    h.push('<div class="stat-bar no-print">' + (tab === 'overview'
+      ? '<div class="seg stat-mode"><button class="on" data-a="go" data-x="#stats/overview">Overview</button><button data-a="go" data-x="#stats/' + (ui.lastDetail || 'team') + '">Detailed stats</button></div>'
+      : '<div class="seg stat-tabs"><button data-a="go" data-x="#stats/overview" class="ov-back">‹ Overview</button>' + STAT_TABS.map(function (t) {
+        return '<button data-a="go" data-x="#stats/' + t[0] + '" class="' + (tab === t[0] ? 'on' : '') + '">' + t[1] + '</button>';
+      }).join('') + '</div>') + idsToggle() + filterSelect() + '</div>');
     if (tab === 'players') {
       var v = ui.statView || 'pergame';
       h.push('<div class="stat-bar sub no-print"><div class="seg stat-views">' + Object.keys(SS.VIEWS).map(function (k) {
@@ -998,6 +1003,8 @@
     if (tab === 'byplayer') body = playerGrid(S);
     else if (tab === 'players') body = SS.players(S, ctx, ui.statView || 'pergame');
     else body = (SS[tab] || SS.team)(S, ctx);
+    if (tab === 'overview') body += '<div class="ov-more no-print"><button class="btn pri" data-a="go" data-x="#stats/' + (ui.lastDetail || 'team') + '">Detailed stats ›</button>' +
+      '<span>Scoring by quarter, shooting, every player stat, leaders in each category, lineups and the game log.</span></div>';
     h.push('<div class="sx-wrap">' + body + '</div>');
     if (ui.drawer === 'print') h.push(printPicker(null));
     return h.join('');
@@ -1042,7 +1049,7 @@
 
   // Print: pick any of the stat sheets; each prints on its own page (wide tables in landscape).
   function printPicker(pid) {
-    var sel = ui.printSel || {}, opts = [['team', 'Team summary'], ['players:pergame', 'Players · per game'], ['players:totals', 'Players · totals'],
+    var sel = ui.printSel || {}, opts = [['overview', 'Overview'], ['team', 'Team summary'], ['players:pergame', 'Players · per game'], ['players:totals', 'Players · totals'],
       ['players:shooting', 'Players · shooting'], ['players:advanced', 'Players · advanced'], ['leaders', 'Leaders and highs'], ['lineups', 'Lineups'],
       ['games', 'Game log']];
     if (pid) opts.unshift(['player:' + pid, 'This player’s page']);
@@ -1727,10 +1734,13 @@
     var names = ui.reportNames || meta.settings.names || 'first';
     var live = g.status !== 'final';
     var h = [pageHead(R.title(g, meta), backBtn(live ? '#game/' + g.id : '#home', live ? 'Game' : 'Home'), '')];
-    if (ui.reportFor !== g.id) { ui.reportFor = g.id; ui.reportSide = 'us'; }   // a different game opens on our page
-    var side = ui.reportSide === 'them' ? 'them' : 'us';
-    h.push('<div class="rpt-tabs no-print"><div class="seg"><button data-a="reportSide" data-x="us" class="' + (side === 'us' ? 'on' : '') + '">' + esc(meta.team.name) + '</button>' +
-      '<button data-a="reportSide" data-x="them" class="' + (side === 'them' ? 'on' : '') + '">' + esc(g.opponent || 'Opponent') + '</button></div></div>');
+    // A different game opens on the overview (our page when Detailed is picked).
+    if (ui.reportFor !== g.id) { ui.reportFor = g.id; ui.reportSide = 'us'; ui.reportFull = false; }
+    var side = ui.reportSide === 'them' ? 'them' : 'us', full = !!ui.reportFull;
+    h.push('<div class="rpt-tabs no-print"><div class="seg rpt-mode"><button data-a="reportFull" data-x="0" class="' + (full ? '' : 'on') + '">Overview</button>' +
+      '<button data-a="reportFull" data-x="1" class="' + (full ? 'on' : '') + '">Detailed stats</button></div>' +
+      (full ? '<div class="seg"><button data-a="reportSide" data-x="us" class="' + (side === 'us' ? 'on' : '') + '">' + esc(meta.team.name) + '</button>' +
+      '<button data-a="reportSide" data-x="them" class="' + (side === 'them' ? 'on' : '') + '">' + esc(g.opponent || 'Opponent') + '</button></div>' : '') + '</div>');
     h.push('<div class="rpt-bar no-print">');
     h.push('<div class="seg" style="height:2.6rem;flex:0 0 18rem"><button data-a="repNames" data-x="jersey" class="' + (names === 'jersey' ? 'on' : '') + '">Jersey only</button>' +
       '<button data-a="repNames" data-x="first" class="' + (names === 'first' ? 'on' : '') + '">First name</button>' +
@@ -1755,11 +1765,14 @@
     }
     if (g.publishedUrl) h.push('<p class="pub no-print">Published: <b>' + esc(g.publishedUrl) + '</b></p>');
     if (ui.drawer === 'printReport') {
-      h.push(sheet('Print this game', '<div class="stack"><button class="btn pri" data-a="printReport" data-x="both">Both pages<small>' + esc(meta.team.name) + ' and ' + esc(g.opponent || 'Opponent') + ', one sheet each</small></button>' +
+      h.push(sheet('Print this game', '<div class="stack"><button class="btn' + (full ? '' : ' pri') + '" data-a="printReport" data-x="overview">Overview<small>One page: score, leaders, who did what</small></button>' +
+        '<button class="btn' + (full ? ' pri' : '') + '" data-a="printReport" data-x="both">Both detailed pages<small>' + esc(meta.team.name) + ' and ' + esc(g.opponent || 'Opponent') + ', one sheet each</small></button>' +
         '<button class="btn" data-a="printReport" data-x="us">' + esc(meta.team.name) + ' page</button>' +
         '<button class="btn" data-a="printReport" data-x="them">' + esc(g.opponent || 'Opponent') + ' page</button></div>', '<button class="btn ghost" data-a="closeDrawer">Cancel</button>', true));
     }
-    h.push('<style>' + R.CSS + '</style><div class="rpt-wrap">' + R.render(g, meta, { names: names, logo: LOGO, oppLogo: oppLogo(g.opponent), side: side }) + '</div>');
+    var ro = { names: names, logo: LOGO, oppLogo: oppLogo(g.opponent), side: side };
+    h.push('<style>' + R.CSS + '</style><div class="rpt-wrap">' + (full ? R.render(g, meta, ro) : R.overview(g, meta, ro) +
+      '<div class="ov-more no-print"><button class="btn pri" data-a="reportFull" data-x="1">Detailed stats ›</button><span>Full box score, shooting, the margin chart, lineups, the running score and the opponent’s page.</span></div>') + '</div>');
     return h.join('');
   };
 
@@ -2442,6 +2455,7 @@
   actions.boxTab = function (x) { ui.boxTab = x; render(); };
   actions.goBack = function () { if (window.history.length > 1) window.history.back(); else go('#home'); };
   actions.reportSide = function (x) { ui.reportSide = x; render(); window.scrollTo(0, 0); };
+  actions.reportFull = function (x) { ui.reportFull = x === '1'; render(); window.scrollTo(0, 0); };
   // Print a game: the Dalton page, the opponent's page, or both (each on its own sheet).
   actions.printReportPick = function () { ui.drawer = 'printReport'; render(); };
   actions.printReport = function (x) {
@@ -2449,7 +2463,11 @@
     if (!g) return;
     var names = ui.reportNames || meta.settings.names || 'first', o = { names: names, logo: LOGO, oppLogo: oppLogo(g.opponent) };
     // Both: our page (with the game sections), then only their own numbers, so nothing prints twice.
-    var sides = x === 'both' ? ['us', 'them'] : [x], html = sides.map(function (sd) { o.side = sd; o.shared = !(x === 'both' && sd === 'them'); return R.render(g, meta, o); }).join('');
+    if (x === 'overview') return printHtml(R.overview(g, meta, o));
+    var sides = x === 'both' ? ['us', 'them'] : [x];
+    printHtml(sides.map(function (sd) { o.side = sd; o.shared = !(x === 'both' && sd === 'them'); return R.render(g, meta, o); }).join(''));
+  };
+  function printHtml(html) {
     var root = document.getElementById('print-root');
     if (!root) { root = document.createElement('div'); root.id = 'print-root'; document.body.appendChild(root); }
     root.innerHTML = html;
@@ -2457,7 +2475,7 @@
     ui.drawer = null;
     render();
     setTimeout(function () { window.print(); }, 60);
-  };
+  }
   actions.closeDrawer = function () { ui.drawer = null; ui.armed = null; ui.kpFor = null; ui.pendSub = null; ui.subOut = null; ui.techBench = false; ui.lineup = null; render(); };
 
   // Technicals off the court (team name, then TECH): head coach, assistant, a bench player or the team.
@@ -2836,7 +2854,7 @@
   actions.printStats = function () {
     var sel = {};
     if (route.name === 'player') sel['player:' + route.id] = true;
-    else { var t = route.id || 'team'; sel[t === 'players' ? 'players:' + (ui.statView || 'pergame') : t === 'byplayer' ? 'allplayers' : t] = true; }
+    else { var t = route.id || 'overview'; sel[t === 'players' ? 'players:' + (ui.statView || 'pergame') : t === 'byplayer' ? 'allplayers' : t] = true; }
     ui.printSel = sel; ui.drawer = 'print';
     render();
   };
@@ -2845,7 +2863,7 @@
   actions.printToggle = function (x) { ui.printSel = ui.printSel || {}; ui.printSel[x] = !ui.printSel[x]; render(); };
   actions.printGo = function () {
     var sel = ui.printSel || {}, S = statsData(), ctx = statsCtx(true), SS = window.SBStats, out = [];
-    var order = ['team', 'players:pergame', 'players:totals', 'players:shooting', 'players:advanced', 'leaders', 'lineups', 'games'];
+    var order = ['overview', 'team', 'players:pergame', 'players:totals', 'players:shooting', 'players:advanced', 'leaders', 'lineups', 'games'];
     Object.keys(sel).forEach(function (k) { if (sel[k] && /^player:/.test(k)) out.push(SS.player(S, ctx, k.slice(7))); });
     order.forEach(function (k) {
       if (!sel[k]) return;
@@ -3218,7 +3236,7 @@
   function viewerNoteHidden() { try { return localStorage.getItem('sb-viewer-note') === 'hidden'; } catch (e) { return false; } }
   actions.hideViewerNote = function () { try { localStorage.setItem('sb-viewer-note', 'hidden'); } catch (e) {} render(); };
   actions.hideVoBar = function (x) { ui.voHidden = x; render(); };
-  var VIEWER_OK = { go: 1, goBack: 1, fullscreen: 1, drawer: 1, closeDrawer: 1, side: 1, pick: 1, oppPick: 1, boxTab: 1, reportSide: 1, printReportPick: 1,
+  var VIEWER_OK = { go: 1, goBack: 1, fullscreen: 1, drawer: 1, closeDrawer: 1, side: 1, pick: 1, oppPick: 1, boxTab: 1, reportSide: 1, reportFull: 1, printReportPick: 1,
     printReport: 1, repNames: 1, print: 1, statView: 1, statSort: 1, sqGo: 1, sqOpen: 1, sqClose: 1, sqClear: 1, printStats: 1, printToggle: 1, printGo: 1,
     dlReport: 1, shareReport: 1, email: 1, checkUpdate: 1, reload: 1, signIn: 1, signInOther: 1, signOut: 1, exportAll: 1, testStart: 1, testExit: 1,
     loadHistory: 1, askYes: 1, askNo: 1, battStart: 1, hideViewerNote: 1, hideVoBar: 1, logTeam: 1, logType: 1, statIds: 1,

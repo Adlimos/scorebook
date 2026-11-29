@@ -460,6 +460,45 @@
     return sheet(ctx, 'Team', '<b>' + n + '</b> game' + (n === 1 ? '' : 's'), h.join(''));
   }
 
+  // ---------- Overview: the simple page Stats opens on ----------
+  // Record and scoring, the top three in points, rebounds and assists, the last few results, and one
+  // short table of every player. The other tabs have the rest.
+  function overviewSheet(S, ctx) {
+    var T = S.team, n = T.n, h = [];
+    if (!n) return sheet(ctx, 'Overview', '', '<p class="sx-none">No finished games' + (ctx.filter !== 'All games' ? ' match this filter' : '') + ' yet.</p>');
+    h.push(kpis([
+      [rec(T.rec), 'Record', 'big'], [rec(T.last5), 'Last ' + Math.min(5, n)], [T.streak || '—', 'Streak'],
+      [per(T.pf, n), 'Points / game'], [per(T.pa, n), 'Allowed / game'],
+      [sgn1((T.pf - T.pa) / n), 'Margin / game', (T.pf >= T.pa ? 'pos' : 'neg')]
+    ]));
+    var rows = rosterRows(S, ctx).filter(function (r) { return r.s.gp; });
+    function top3(fn) { return rows.slice().sort(function (a, b) { return fn(b.s) - fn(a.s); }).filter(function (r) { return fn(r.s) > 0; }).slice(0, 3); }
+    function card(lab, unit, fn) {
+      var list = top3(fn);
+      return '<div class="sx-ldr ov"><h3>' + lab + ' <small>' + unit + '</small></h3>' + (list.length ? '<ol>' + list.map(function (r) {
+        return '<li' + link(ctx, '#player/' + r.p.id) + '>' + pTag(ctx, r.p) + '<b>' + f1(fn(r.s)) + '</b></li>';
+      }).join('') + '</ol>' : '<p class="sx-none">—</p>') + '</div>';
+    }
+    h.push(h2('Leaders', 'per game') + '<div class="sx-ldrs ov">' +
+      card('Points', 'PPG', function (s) { return s.line.pts / s.gp; }) +
+      card('Rebounds', 'RPG', function (s) { return reb(s.line) / s.gp; }) +
+      card('Assists', 'APG', function (s) { return s.line.ast / s.gp; }) + '</div>');
+    var recent = S.details.slice(-5).reverse();
+    h.push(h2('Recent games', n > 5 ? 'last 5 · all of them under Game log' : '') + '<table class="sx-t ov-games"><tbody>' + recent.map(function (d) {
+      var w = d.margin > 0 ? 'W' : d.margin < 0 ? 'L' : 'T';
+      return '<tr' + link(ctx, '#report/' + d.g.id) + '><td class="l ov-wl ' + (w === 'W' ? 'pos' : 'neg') + '">' + w + '</td><td class="l nm">' + esc(vs(d.g)) +
+        (d.g.type === 'scrimmage' ? ' <small>(S)</small>' : '') + '</td><td class="b">' + d.c.score.us + '–' + d.c.score.them + '</td><td class="dim">' + shortDate(d.g.date) + '</td></tr>';
+    }).join('') + '</tbody></table>');
+    var byPts = rows.slice().sort(function (a, b) { return b.s.line.pts / b.s.gp - a.s.line.pts / a.s.gp; });
+    h.push(h2('Players', 'per game · tap a player for their page') + '<table class="sx-t ov-pl"><thead><tr><th class="l">Player</th><th>Games</th><th class="b">PTS</th><th>REB</th><th>AST</th></tr></thead><tbody>' +
+      byPts.map(function (r) {
+        var s = r.s;
+        return '<tr' + link(ctx, '#player/' + r.p.id) + '><td class="l nm">' + pTag(ctx, r.p) + '</td><td>' + s.gp + '</td><td class="b">' + per(s.line.pts, s.gp) + '</td><td>' +
+          per(reb(s.line), s.gp) + '</td><td>' + per(s.line.ast, s.gp) + '</td></tr>';
+      }).join('') + '</tbody></table>');
+    return sheet(ctx, 'Overview', '<b>' + n + '</b> game' + (n === 1 ? '' : 's'), h.join(''));
+  }
+
   function teamHighs(S, ctx) {
     var D = S.details;
     function best(fn, low, min) {
@@ -984,6 +1023,6 @@
   }
 
   root.SBStats = {
-    VIEWS: VIEWS, team: teamSheet, scout: scoutSheet, players: playersSheet, leaders: leadersSheet, lineups: lineupsSheet, games: gamesSheet, player: playerSheet
+    VIEWS: VIEWS, overview: overviewSheet, team: teamSheet, scout: scoutSheet, players: playersSheet, leaders: leadersSheet, lineups: lineupsSheet, games: gamesSheet, player: playerSheet
   };
 })(this);

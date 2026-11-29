@@ -116,6 +116,22 @@
     '.rpt .unit{display:inline-flex;gap:0.18rem}',
     '.rpt .unit span{min-width:1.6rem;text-align:center;border:1.5px solid var(--ink);border-radius:0.2rem;font-weight:700;font-size:0.8rem;line-height:1.3rem;padding:0 0.1rem}',
     '.rpt td.up{color:var(--ledger)}.rpt td.down{color:#C62828}',
+    /* Overview (the simple first page of a game) */
+    '.rpt .ov-story{margin:0.9rem 0 0.2rem;font-size:1rem;line-height:1.45;color:var(--ink2)}',
+    '.rpt .ov-story b{color:var(--ink)}',
+    '.rpt table.ov-line{margin-top:0.6rem;font-size:1.05rem}',
+    '.rpt table.ov-line td,.rpt table.ov-line th{padding:0.4rem 0.6rem}',
+    '.rpt table.ov-line td.b:last-child{font-size:1.25rem}',
+    '.rpt .ov-lead{display:grid;grid-template-columns:repeat(auto-fit,minmax(10rem,1fr));gap:0.6rem;margin-top:0.5rem}',
+    '.rpt .ov-lead>div{border:1px solid var(--rule);border-top:4px solid var(--accent);border-radius:0.3rem;padding:0.55rem 0.75rem 0.6rem}',
+    '.rpt .ov-lead>div.them{border-top-color:#8FA7A2}',
+    '.rpt .ov-lead span{display:block;font-size:0.62rem;letter-spacing:0.12em;text-transform:uppercase;color:var(--ledger);font-weight:700}',
+    '.rpt .ov-lead b{font-family:"Roboto Condensed","sans-serif-condensed",Bahnschrift,"Arial Narrow",sans-serif;font-size:2.1rem;line-height:1.1}',
+    '.rpt .ov-lead small{margin-left:0.25rem;color:var(--ink2);font-size:0.8rem}',
+    '.rpt .ov-lead em{display:block;font-style:normal;font-weight:700;font-size:0.95rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+    '.rpt table.ov-box{font-size:1rem;max-width:34rem}',
+    '.rpt table.ov-box td{padding:0.38rem 0.6rem}',
+    '.rpt table.ov-box td.nm{font-size:0.95rem}',
     '.rpt .foot{margin-top:1.6rem;font-size:0.7rem;color:var(--ink2);border-top:1px solid var(--rule);padding-top:0.4rem;display:flex;justify-content:space-between}',
     '@media print{@page{size:letter;margin:0.45in}',
     ' .rpt{max-width:none;padding:0;font-size:9.5pt}',
@@ -643,6 +659,84 @@
     return h.join('');
   }
 
+  // ---------- Overview: the simple page a game opens on ----------
+  // The score, how it went, who led us, a few team numbers and a short box (points, rebounds,
+  // assists). Everything else is on the detailed pages.
+  function overview(game, meta, opts) {
+    opts = opts || {};
+    var names = opts.names || (meta.settings && meta.settings.names) || 'first';
+    var c = C.computeGame(game), us = c.score.us, them = c.score.them, l = c.team.us, on = C.pctShown(meta.settings);
+    var final = game.status === 'final', f = C.gameFlow(game.events || []), team = meta.team.name, opp = oppName(game);
+    var status = (game.type === 'scrimmage' ? 'Scrimmage · ' : '') +
+      (final ? (game.type === 'scrimmage' ? 'Final' : resultWord(c, c.rules)) : 'In progress · ' + C.periodLabel(c.quarter, c.rules));
+    var h = ['<article class="rpt rpt-ov">'];
+    h.push('<header class="rpt-hd">' + (opts.logo ? '<img class="rpt-logo" src="' + esc(opts.logo) + '" alt="">' : '') + '<div class="rpt-title"><div class="rpt-eyebrow">' + esc(status) + ' · ' +
+      (game.homeAway === 'away' ? 'Away' : 'Home') + '</div><h1><span class="' + (us > them ? 'win' : '') + '">' + esc(team) + ' ' + us +
+      '</span><span class="vs">–</span><span class="' + (them > us ? 'win' : '') + '">' + them + ' ' + esc(opp) + '</span></h1></div>' +
+      (opts.oppLogo ? '<img class="rpt-ologo" src="' + esc(opts.oppLogo) + '" alt="">' : '') + '<div class="rpt-meta"><b>' + esc(fmtDate(game.date)) + '</b>' + esc(game.location || '') + '</div></header>');
+
+    // One sentence on how it went.
+    var m = us - them, story;
+    if (final) story = m > 0 ? team + ' won by ' + m + '.' : m < 0 ? opp + ' won by ' + (-m) + '.' : 'It ended in a tie.';
+    else story = (m > 0 ? team + ' lead' + (/s$/i.test(team) ? '' : 's') + ' by ' + m : m < 0 ? opp + ' lead' + (/s$/i.test(opp) ? '' : 's') + ' by ' + (-m) : 'Tied') + ' in ' + C.periodLabel(c.quarter, c.rules) + '.';
+    var bits = [];
+    if (f.biggestLead.us) bits.push(team + ' led by as many as ' + f.biggestLead.us);
+    if (f.biggestLead.them) bits.push(opp + ' by as many as ' + f.biggestLead.them);
+    if (f.leadChanges) bits.push(f.leadChanges + ' lead change' + (f.leadChanges === 1 ? '' : 's'));
+    h.push('<p class="ov-story"><b>' + esc(story) + '</b>' + (bits.length ? ' ' + esc(bits.join(', ')) + '.' : '') + '</p>');
+
+    // Score by period, without the extra columns.
+    var i, sep = c.rules.scoreResets, hd = '';
+    for (i = 1; i <= c.periods; i++) hd += '<th>' + C.periodLabel(i, c.rules) + '</th>';
+    h.push('<div class="tw"><table class="line ov-line"><thead><tr><th class="l"></th>' + hd + '<th class="b">' + (sep ? 'Pts' : 'Total') + '</th></tr></thead><tbody>');
+    [['us', team, 'them'], ['them', opp, 'us']].forEach(function (row) {
+      var tm = row[0], cells = '';
+      for (i = 0; i < c.periods; i++) cells += '<td' + (c.byPeriod[tm][i] > c.byPeriod[row[2]][i] ? ' class="b"' : '') + '>' + c.byPeriod[tm][i] + '</td>';
+      h.push('<tr><td class="l b">' + esc(row[1]) + '</td>' + cells + '<td class="b">' + c.score[tm] + '</td></tr>');
+    });
+    h.push('</tbody></table></div>');
+    if (sep) h.push('<p class="pw">' + esc(periodsWonText(game, meta, c)) + '</p>');
+
+    // Our leaders, and their top scorer.
+    var rows = boxPlayers(game, meta, c);
+    function nm(p) { return (hashNum(p) + playerName(p, names === 'jersey' ? 'first' : names)).trim(); }
+    function top(fn) {
+      var best = null;
+      rows.forEach(function (r) { var v = fn(r.line); if (v > 0 && (!best || v > best.v)) best = { v: v, r: r }; });
+      return best;
+    }
+    function card(lab, b, unit) {
+      return '<div><span>' + lab + '</span>' + (b ? '<b>' + b.v + '</b><small>' + unit + '</small><em>' + esc(nm(b.r.p)) + '</em>' : '<b>—</b><em>&nbsp;</em>') + '</div>';
+    }
+    var oppTop = null;
+    Object.keys(c.opp).forEach(function (k) { var v = c.opp[k].pts; if (v > 0 && (!oppTop || v > oppTop.v)) oppTop = { v: v, k: k }; });
+    h.push('<h2>Leaders</h2><div class="ov-lead">' +
+      card('Points', top(function (x) { return x.pts; }), 'pts') +
+      card('Rebounds', top(function (x) { return x.oreb + x.dreb; }), 'reb') +
+      card('Assists', top(function (x) { return x.ast; }), 'ast') +
+      '<div class="them"><span>' + esc(opp) + ' top scorer</span>' + (oppTop ? '<b>' + oppTop.v + '</b><small>pts</small><em>' + (oppTop.k ? '#' + esc(oppTop.k) : 'No number') + '</em>' : '<b>—</b><em>&nbsp;</em>') + '</div></div>');
+
+    // A few team numbers.
+    function cell(v, lab, sub) { return '<div><b>' + v + '</b><span>' + lab + '</span>' + (sub ? '<small>' + sub + '</small>' : '') + '</div>'; }
+    function shot(mk, a, show) { return show ? (a ? Math.round(mk / a * 100) + '%' : '—') : mk; }
+    h.push('<h2>' + esc(team) + '</h2><div class="kp">' +
+      cell(shot(l.fgm, l.fga, on.fg), on.fg ? 'Shooting' : 'Baskets', on.fg ? ma(l.fgm, l.fga) + ' field goals' : 'field goals made') +
+      cell(l.tpm, '3-pointers', on.tp ? 'of ' + l.tpa + ' tried' : '') +
+      cell(shot(l.ftm, l.fta, on.ft), 'Free throws', on.ft ? ma(l.ftm, l.fta) : 'made') +
+      cell(l.oreb + l.dreb, 'Rebounds') + cell(l.to, 'Turnovers') + cell(l.pf, 'Fouls') + '</div>');
+
+    // Short box: everyone who did something, most points first.
+    var list = rows.filter(function (r) { var x = r.line; return x.pts || x.oreb || x.dreb || x.ast || x.fga || x.fta || x.pf || x.to || x.stl || x.blk; })
+      .sort(function (a, b) { return b.line.pts - a.line.pts || (b.line.oreb + b.line.dreb) - (a.line.oreb + a.line.dreb); });
+    h.push('<h2>Who did what</h2><div class="tw"><table class="ov-box"><thead><tr><th class="l">#</th><th class="l">Player</th><th class="b">PTS</th><th>REB</th><th>AST</th></tr></thead><tbody>' +
+      (list.length ? list.map(function (r) {
+        return '<tr><td class="jr">' + esc(r.num) + '</td><td class="nm">' + esc(playerName(r.p, names)) + '</td><td class="b">' + r.line.pts + '</td><td>' + (r.line.oreb + r.line.dreb) + '</td><td>' + r.line.ast + '</td></tr>';
+      }).join('') : '<tr><td class="l dim" colspan="5">No stats yet.</td></tr>') +
+      '<tr class="tot"><td class="l" colspan="2">Team</td><td>' + l.pts + '</td><td>' + (l.oreb + l.dreb) + '</td><td>' + l.ast + '</td></tr></tbody></table></div>');
+    h.push('<div class="foot"><span>' + esc(team) + ' scorebook · overview</span><span>' + esc(c.rules.name) + ' rules</span></div></article>');
+    return h.join('');
+  }
+
   // "Periods won: Dalton 4, Trinity 1, 1 tied (points 52–40)" for games scored period by period.
   function periodsWonText(game, meta, c) {
     var w = c.periodsWon, word = c.rules.periods === 2 ? 'Halves' : 'Quarters';
@@ -708,6 +802,7 @@
     liveBox: liveBox,
     bindCharts: bindMargin,
     render: render,
+    overview: overview,
     standalone: standalone,
     plainText: plainText,
     title: title,

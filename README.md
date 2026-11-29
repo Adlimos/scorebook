@@ -79,7 +79,14 @@ jersey with points in each quarter, who fouled out and their timeouts). **Print*
 **Both pages** prints the Game sheet once, then a Dalton stats sheet and an opponent stats sheet, each under a
 colored banner, with nothing repeated. Saved files and published links carry everything on one page.
 
-The report has the key team numbers at a glance, the line score, a score-margin chart (who led and by
+**A game opens on its Overview:** the score, one line on how it went (who won or leads, the biggest
+leads, lead changes), the score by period, our leaders in points, rebounds and assists plus their top
+scorer, a few team numbers (shooting, 3s, free throws, rebounds, turnovers, fouls) and a short
+"who did what" table (points, rebounds, assists). **Detailed stats** (the switch at the top, or the button
+under it) shows everything below, with the Dalton / opponent pages. Each game opens on the Overview again.
+Print offers the one-page Overview too; Email, Save file and Publish link always send the full report.
+
+The detailed report has the key team numbers at a glance, the line score, a score-margin chart (who led and by
 how much through the game, with period dividers; hover over it, or touch and slide along it, to see the
 score, margin and basket at any point), the full box score, head-to-head bars, who scored (2s,
 3s and free throws for both teams), the opponent box score, the lineups used with their plus/minus, game
@@ -99,7 +106,11 @@ are plain HTML/SVG, so they also show in the saved file, the published link and 
 **Plus/minus** (+/−) is our points minus theirs while each player was on court. It's counted for games
 started after subs were recorded (Nov 2026 onward); older games show —.
 
-**Stats** (home screen → Stats, or the six links under Season leaders). The **Games** menu limits
+**Stats** (home screen → Stats, or the links under Season leaders) **opens on the Overview**: record, last 5,
+streak, points for and against, the top three in points, rebounds and assists per game, the last five
+results (tap one for the game) and one table of every player's games, points, rebounds and assists (tap a
+player for their page). **Detailed stats** brings up the tabs (Team, By player, Players, Leaders, Lineups,
+Game log), back on the one used last; **‹ Overview** returns. The **Games** menu limits
 everything to all games, home, away, wins, losses, the last 5 or 10, or scrimmages (which are otherwise
 left out). **Show Number / Initials** labels players by jersey number or initials across the stats, the
 leaders and the prints; it's remembered on each device.
