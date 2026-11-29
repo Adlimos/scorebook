@@ -79,7 +79,7 @@
   // Test mode: try anything without keeping it. Changes live only in memory (nothing is saved on
   // the tablet or synced, and changes from other tablets are ignored), so a reload brings back the
   // real data. Deliberately not remembered across reloads.
-  var testMode = false;
+  var testMode = false, voPreview = false;
 
   // Every save goes to the tablet first, then to the cloud when sync is on. The updated time
   // decides which copy wins when two tablets have changed the same thing.
@@ -588,6 +588,7 @@
     var fn = screens[route.name] || screens.home;
     app.innerHTML = route.name === 'game' ? fn() : '<div class="pg">' + fn() + '</div>';
     if (ui.ask) app.insertAdjacentHTML('beforeend', askSheet());
+    document.documentElement.classList.toggle('readonly', readOnlyNow());
     if (readOnlyNow()) lockFields();
     // No pull-to-refresh on the live screen, where a downward swipe is easy to make by accident.
     document.documentElement.classList.toggle('in-game', route.name === 'game');
@@ -1852,7 +1853,8 @@
     } else {
       h.push('<h2>Test mode</h2><p class="note">Practice or try things out without keeping anything: score a pretend game, change settings, ' +
         'delete games. Nothing is saved or synced, and reloading the app puts everything back. “With sample games” adds a demo roster ' +
-        '(if yours is empty), a finished game and a game in progress to practice on.</p>' +
+        '(if yours is empty), a finished game and a game in progress to practice on.' +
+        (viewer ? ' On this view-only account, “Start with sample games” shows the app the way this account sees it, with the sample game in progress being scored live by another tablet.' : '') + '</p>' +
         '<div class="form"><button class="btn" data-a="testStart">Start test mode</button><button class="btn" data-a="testStart" data-x="sample">Start with sample games</button>' +
         (hasSample ? '<button class="btn danger' + (ui.armed === 'rmSample' ? ' armed' : '') + '" data-a="removeSample">' +
           (ui.armed === 'rmSample' ? 'Confirm: remove all sample data' : 'Remove saved sample data') + '</button>' : '') + '</div>');
@@ -2562,6 +2564,7 @@
     saveMeta();
     toast(testMode ? 'Sample games added for this test.' : 'Sample games added.');
     go('#home');
+    return s;
   };
 
   // Test mode on: from here on nothing is saved (see testMode). A bar along the bottom says so.
@@ -2570,14 +2573,37 @@
     document.body.className += ' test-mode';
     var bar = document.createElement('div');
     bar.id = 'testbar';
-    bar.innerHTML = '<span>TEST MODE · nothing is saved</span><button type="button">Exit</button>';
+    if (x === 'sample' && viewer) voPreview = true;
+    bar.innerHTML = '<span>TEST MODE · ' + (voPreview ? 'view-only preview with sample games · ' : '') + 'nothing is saved</span><button type="button">Exit</button>';
     bar.querySelector('button').onclick = function () { reloadNow(); };
     document.body.appendChild(bar);
-    if (x === 'sample') { actions.loadSample(); return; }
+    if (x === 'sample') { var s = actions.loadSample(); if (voPreview) startDemo(s.games); return; }
     toast('Test mode is on. Nothing you do now is saved.');
     go('#home');
   };
   actions.testExit = function () { reloadNow(); };
+  // View-only preview: the sample game in progress is scored by a pretend scorer's tablet, one play every
+  // few seconds, through to the final (about 5 minutes), the way a coach watches a real game.
+  var DEMO_EVERY = 6000;
+  function startDemo(added) {
+    var g = added.filter(function (x) { return x.status === 'live'; })[0];
+    if (!g) return;
+    var r = window.SBSample.rng(Date.now() % 1e6), styles = {};
+    window.SBSample.demoStart(g);
+    g.scorer = { device: 'sample-scorer', name: 'Scorer’s iPad', who: '', at: Date.now() };
+    toast('This is how this account sees the scorebook. The Trinity game is being scored live; open it to watch.', 6000);
+    var timer = setInterval(function () {
+      if (!window.SBSample.play(g, r, styles)) { clearInterval(timer); return; }
+      g.updated = Date.now();
+      if (g.status === 'final') {
+        clearInterval(timer); g.scorer = null;
+        var c = C.computeGame(g);
+        toast('Final: ' + meta.team.name + ' ' + c.score.us + ', ' + g.opponent + ' ' + c.score.them + '. The scorer ended the game.', 6000);
+        if (route.name === 'game' && route.id === g.id) { ui.drawer = null; ui.ask = null; go('#report/' + g.id); return; }
+      } else g.scorer.at = Date.now();
+      refresh();
+    }, DEMO_EVERY);
+  }
   actions.removeSample = function () {
     if (ui.armed !== 'rmSample') { ui.armed = 'rmSample'; return render(); }
     ui.armed = null;
@@ -3080,7 +3106,9 @@
     dlReport: 1, shareReport: 1, email: 1, checkUpdate: 1, reload: 1, signIn: 1, signInOther: 1, signOut: 1, exportAll: 1, testStart: 1, testExit: 1,
     loadHistory: 1, askYes: 1, askNo: 1, battStart: 1, hideViewerNote: 1, hideVoBar: 1, logTeam: 1, logType: 1,
     rosterToggle: 1, rmPlayer: 1, copyRoster: 1, schedToggle: 1, schedRead: 1, schedCancel: 1, schedAdd: 1, rmSched: 1 };
-  function readOnlyNow() { return viewer && !testMode; }
+  // Test mode lifts the limits (nothing is saved), except the view-only preview: “Start with sample games”
+  // on a view-only account shows the app as that account sees it, with a sample game scored live.
+  function readOnlyNow() { return viewer && (!testMode || voPreview); }
   function viewerToast() { toast('View only: this account can edit the roster and schedule, but can’t start or score games or change settings.', 4000); }
   // Fields stay visible but can't be changed (search, stat filters, this device's name and the battery test still work).
   function lockFields() {

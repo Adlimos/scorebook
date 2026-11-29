@@ -47,20 +47,50 @@
     return d.getFullYear() + '-' + (m < 10 ? '0' : '') + m + '-' + (day < 10 ? '0' : '') + day;
   }
 
+  // One possession each way. Shared by the finished sample games and the live demo game.
+  function adder(game) { return function (tm, p, t, v, q) { game.seq++; game.events.push({ s: game.seq, q: q, tm: tm, p: p, t: t, v: v }); }; }
+  function foulsOf(game, id) {
+    var ev = game.events, n = 0;
+    for (var i = 0; i < ev.length; i++) if (ev[i].tm === 'us' && ev[i].p === id && ev[i].t === 'foul') n++;
+    return n;
+  }
+  function ourPoss(game, add, on, oppNums, r, styles, strength, q) {
+    var shooter = weighted(r, on, 'w', styles), x = r(), st = styles[shooter] || { two: 0.48, three: 0.34, tr: 0.3 };
+    if (x < 0.12) add('us', shooter, 'to', undefined, q);
+    else if (x < 0.22) {
+      var fouler = pick(r, oppNums);
+      add('them', fouler, 'foul', 'p', q);
+      for (var f = 0; f < 2; f++) add('us', shooter, r() < 0.68 ? 'make' : 'miss', 1, q);
+    } else {
+      var three = r() < st.tr, made = r() < (three ? st.three : st.two) + strength, v = three ? 3 : 2;
+      add('us', shooter, made ? 'make' : 'miss', v, q);
+      if (made && r() < 0.55) add('us', pick(r, on.filter(function (id) { return id !== shooter; })), 'ast', undefined, q);
+      if (!made && r() < 0.3) add('us', weighted(r, on, 'rb', styles), 'reb', 'o', q);
+    }
+  }
+  function theirPoss(game, add, on, oppNums, r, styles, strength, q) {
+    var y = r();
+    if (y < 0.1) add('us', pick(r, on), 'stl', undefined, q);
+    else if (y < 0.26) {
+      var candidates = on.filter(function (id) { return foulsOf(game, id) < 3; });
+      add('us', pick(r, candidates.length ? candidates : on), 'foul', 'p', q);
+      var ft = pick(r, oppNums);
+      for (var k = 0; k < 2; k++) if (r() < 0.64) add('them', ft, 'make', 1, q);
+    } else {
+      var t3 = r() < 0.28, mk = r() < (t3 ? 0.31 : 0.45) - strength;
+      if (mk) add('them', pick(r, oppNums), 'make', t3 ? 3 : 2, q);
+      else if (r() < 0.06) add('us', pick(r, on), 'blk', undefined, q);
+      else if (r() < 0.72) add('us', weighted(r, on, 'rb', styles), 'reb', 'd', q);
+    }
+  }
+
   /*
    * Simulates possessions into game.events.
    * plan: [{ q, poss, lineup: [ids] }] — how many possessions each side gets in each period.
    */
   function simulate(game, plan, oppNums, r, styles, strength) {
     styles = styles || {}; strength = strength || 0;
-    var ev = game.events;
-    function add(tm, p, t, v, q) { game.seq++; ev.push({ s: game.seq, q: q, tm: tm, p: p, t: t, v: v }); }
-    function fouls(id) {
-      var n = 0;
-      for (var i = 0; i < ev.length; i++) if (ev[i].tm === 'us' && ev[i].p === id && ev[i].t === 'foul') n++;
-      return n;
-    }
-
+    var add = adder(game);
     plan.forEach(function (step) {
       var q = step.q, on = step.lineup;
       // Log substitutions so plus/minus works, as the live screen does.
@@ -69,36 +99,37 @@
       for (var i = 0; i < on.length; i++) if (game.appeared.indexOf(on[i]) < 0) game.appeared.push(on[i]);
       game.onCourt = on.slice();
       for (var n = 0; n < step.poss; n++) {
-        // Our possession
-        var shooter = weighted(r, on, 'w', styles), x = r(), st = styles[shooter] || { two: 0.48, three: 0.34, tr: 0.3 };
-        if (x < 0.12) add('us', shooter, 'to', undefined, q);
-        else if (x < 0.22) {
-          var fouler = pick(r, oppNums);
-          add('them', fouler, 'foul', 'p', q);
-          for (var f = 0; f < 2; f++) add('us', shooter, r() < 0.68 ? 'make' : 'miss', 1, q);
-        } else {
-          var three = r() < st.tr, made = r() < (three ? st.three : st.two) + strength, v = three ? 3 : 2;
-          add('us', shooter, made ? 'make' : 'miss', v, q);
-          if (made && r() < 0.55) add('us', pick(r, on.filter(function (id) { return id !== shooter; })), 'ast', undefined, q);
-          if (!made && r() < 0.3) add('us', weighted(r, on, 'rb', styles), 'reb', 'o', q);
-        }
-        // Their possession
-        var y = r();
-        if (y < 0.1) add('us', pick(r, on), 'stl', undefined, q);
-        else if (y < 0.26) {
-          var candidates = on.filter(function (id) { return fouls(id) < 3; });
-          add('us', pick(r, candidates.length ? candidates : on), 'foul', 'p', q);
-          var ft = pick(r, oppNums);
-          for (var k = 0; k < 2; k++) if (r() < 0.64) add('them', ft, 'make', 1, q);
-        } else {
-          var t3 = r() < 0.28, mk = r() < (t3 ? 0.31 : 0.45) - strength;
-          if (mk) add('them', pick(r, oppNums), 'make', t3 ? 3 : 2, q);
-          else if (r() < 0.06) add('us', pick(r, on), 'blk', undefined, q);
-          else if (r() < 0.72) add('us', weighted(r, on, 'rb', styles), 'reb', 'd', q);
-        }
+        ourPoss(game, add, on, oppNums, r, styles, strength, q);
+        theirPoss(game, add, on, oppNums, r, styles, strength, q);
       }
     });
   }
+
+  // Live demo: the next half-possession of a game in progress (ours, then theirs, in turn), as if
+  // another tablet were scoring it. Returns false once the game is over.
+  var POSS_PER_Q = 13;
+  function play(game, r, styles) {
+    if (game.status !== 'live') return false;
+    var add = adder(game), q = game.quarter, on = game.onCourt, half = game.demoHalf || 0;
+    if (half % 2 === 0) ourPoss(game, add, on, game.oppNums, r, styles || {}, 0, q);
+    else theirPoss(game, add, on, game.oppNums, r, styles || {}, 0, q);
+    game.demoHalf = half + 1;
+    if (game.demoHalf >= POSS_PER_Q * 2) {
+      game.demoHalf = 0;
+      var periods = (game.rules && game.rules.periods) || 4;
+      if (q < periods) {
+        game.quarter = q + 1;
+        if (q + 1 === periods) add('them', '', 'timeout', 'full', q + 1);
+      } else {
+        var c = C.computeGame(game);
+        if (c.score.us === c.score.them) add('us', on[0], 'make', 2, q);   // no overtime in the demo
+        game.status = 'final'; game.ended = Date.now();
+      }
+    }
+    return true;
+  }
+  // How far the live sample game already is into its period, in half-possessions.
+  function demoStart(game) { game.demoHalf = 8; }
 
   function baseGame(id, seasonId, rules, roster, opts) {
     return {
@@ -201,5 +232,5 @@
     return { players: added, games: finals.concat([g2]), schedule: schedule };
   }
 
-  root.SBSample = { build: build };
+  root.SBSample = { build: build, play: play, demoStart: demoStart, rng: rng };
 })(this);

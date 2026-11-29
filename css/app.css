@@ -1034,10 +1034,10 @@ html.in-game, html.in-game body { overscroll-behavior-y: none; }
 .ask-steps li { margin: 0.25rem 0; }
 
 /* ---------- View-only accounts ---------- */
-html.viewer body:not(.test-mode) [data-x="#new"], html.viewer body:not(.test-mode) [data-a="startScheduled"], html.viewer body:not(.test-mode) [data-a="deleteGame"],
-html.viewer body:not(.test-mode) [data-a="reopen"], html.viewer body:not(.test-mode) [data-a="publish"], html.viewer body:not(.test-mode) [data-a="newSeason"],
-html.viewer body:not(.test-mode) [data-a="restoreHistory"], html.viewer body:not(.test-mode) [data-a="takeOver"], html.viewer body:not(.test-mode) [data-a="removeSample"],
-html.viewer body:not(.test-mode) label[for="imp"] { display: none !important; }
+html.readonly [data-x="#new"], html.readonly [data-a="startScheduled"], html.readonly [data-a="deleteGame"],
+html.readonly [data-a="reopen"], html.readonly [data-a="publish"], html.readonly [data-a="newSeason"],
+html.readonly [data-a="restoreHistory"], html.readonly [data-a="takeOver"], html.readonly [data-a="removeSample"],
+html.readonly label[for="imp"] { display: none !important; }
 .viewer-note { display: flex; gap: 0.6rem; align-items: baseline; margin: 0 0 1rem; padding: 0.55rem 0.8rem; border-radius: 0.375rem; background: var(--accent-soft); color: var(--ink); font-size: 0.9rem; }
 .viewer-note span { flex: 1; }
 .vn-x { flex: none; align-self: center; width: 2rem; height: 2rem; margin: -0.3rem -0.4rem -0.3rem 0; border-radius: 50%; font-size: 1.35rem; line-height: 1; color: inherit; opacity: 0.7; }

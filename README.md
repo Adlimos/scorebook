@@ -299,7 +299,10 @@ They can see games (live ones too), stats and reports, print and save them, and 
 and scheduled games. They can't start, score or end games, or change seasons or settings: those buttons are
 hidden, fields are locked, a **View only** note (with × to close it) shows on Home, and the database rules
 refuse those writes anyway (their roster and schedule changes are saved field by field). Test mode and the
-battery test still work for them, with everything unlocked, since nothing is saved there. Remove the field to
+battery test still work for them, with everything unlocked, since nothing is saved there. The exception is
+**Start with sample games** on a view-only account: it previews the app exactly as that account sees it, with the
+limits on, the sample games, and the sample game in progress scored live by a pretend scorer's tablet (a play
+every 6 seconds, to the final in about 5 minutes). Remove the field to
 give full access. The app watches the access document while it's open, so a role change applies within
 seconds on every signed-in device, with no sign-out needed.
 
