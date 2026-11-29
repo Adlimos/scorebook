@@ -92,9 +92,15 @@ are plain HTML/SVG, so they also show in the saved file, the published link and 
 **Plus/minus** (+/−) is our points minus theirs while each player was on court. It's counted for games
 started after subs were recorded (Nov 2026 onward); older games show —.
 
-**Stats** (home screen → Stats, or the five links under Season leaders). The **Games** menu limits
+**Stats** (home screen → Stats, or the six links under Season leaders). The **Games** menu limits
 everything to all games, home, away, wins, losses, the last 5 or 10, or scrimmages (which are otherwise
-left out).
+left out). **Show Number / Initials** labels players by jersey number or initials across the stats, the
+leaders and the prints; it's remembered on each device.
+
+**By player** (a Stats tab, and a link on Home) has a card for each player on the roster (points, rebounds
+and assists per game, games played, scoring high) that opens their full page. Each player page has a row
+of every jersey along the top to jump straight to anyone. Print on the By player tab picks every player's
+page.
 
 **Search** (the magnifier at the top of Stats and player pages; it opens into a search field, and × or
 Escape closes it): as you type, a list of matching players, stats

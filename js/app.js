@@ -75,6 +75,10 @@
   }
   // "#12 Sam K.", or just "Sam K." with no number yet.
   function pTag(p) { return p ? (p.num ? '#' + p.num + ' ' : '') + shortName(p) : ''; }
+  // Stats can label players by jersey number (the default) or initials; remembered on this device.
+  function statIds() { try { return localStorage.getItem('sb-stat-ids') === 'init' ? 'init' : 'num'; } catch (e) { return 'num'; } }
+  function initialsOf(p) { return p ? ((p.first || '').charAt(0) + (p.last || '').charAt(0)).toUpperCase() || jerseyOf(p) : '?'; }
+  function statJersey(p) { return statIds() === 'init' ? initialsOf(p) : jerseyOf(p); }
 
   // Test mode: try anything without keeping it. Changes live only in memory (nothing is saved on
   // the tablet or synced, and changes from other tablets are ignored), so a reload brings back the
@@ -703,6 +707,7 @@
 
     if (finals.length) h.push('<h2>Season leaders</h2>' + leaders(s));
     h.push('<h2>Stats</h2><div class="stat-links">' + [['team', 'Team', 'Record, scoring by quarter, shooting, situations'],
+      ['byplayer', 'By player', 'Each player’s page: every game, highs, trends'],
       ['players', 'Players', 'Per game, totals, shooting, advanced'], ['leaders', 'Leaders', 'Top 5 in every category, single-game highs'],
       ['lineups', 'Lineups', 'Five-player units and starting lineups'], ['games', 'Game log', 'Every game’s team numbers']].map(function (x) {
       return '<button data-a="go" data-x="#stats/' + x[0] + '"><b>' + x[1] + '</b><small>' + x[2] + '</small></button>';
@@ -747,7 +752,7 @@
       if (!rows.length) h.push('<p class="none">—</p>');
       else h.push('<ol>' + rows.slice(0, 3).map(function (x) {
         var v = cat.pm ? C.fmtPm(x.v) : cat.whole ? String(x.v) : x.v.toFixed(1);
-        return '<li><button data-a="go" data-x="#player/' + x.p.id + '"><span class="jr">' + esc(jerseyOf(x.p)) + '</span>' +
+        return '<li><button data-a="go" data-x="#player/' + x.p.id + '"><span class="jr">' + esc(statJersey(x.p)) + '</span>' +
           esc(shortName(x.p)) + '<b>' + v + '</b></button></li>';
       }).join('') + '</ol>');
       h.push('</div>');
@@ -780,7 +785,7 @@
       teamName: meta.team.name, oppWord: 'Opponents', season: season.name || '', filter: statFilterLabel(),
       players: seasonPlayers(), on: C.pctShown(meta.settings), link: !forPrint, sort: ui.statSort,
       find: function (id) { return player(id) || findInGames(id); },
-      name: shortName, jersey: jerseyOf,
+      name: shortName, jersey: statJersey,
       full: function (p) { return ((p.first || '') + ' ' + (p.last || '')).trim() || 'Player'; },
       periodLabel: function (q) { return C.periodLabel(q, rules); },
       teamColor: meta.team.color, teamShort: meta.team.name, logo: LOGO, oppLogo: oppLogo
@@ -793,7 +798,12 @@
   }
   function statsData() { return window.SBStatsCalc.compute(statGames(), seasonPlayers()); }
 
-  var STAT_TABS = [['team', 'Team'], ['players', 'Players'], ['leaders', 'Leaders'], ['lineups', 'Lineups'], ['games', 'Game log']];
+  var STAT_TABS = [['team', 'Team'], ['byplayer', 'By player'], ['players', 'Players'], ['leaders', 'Leaders'], ['lineups', 'Lineups'], ['games', 'Game log']];
+  function idsToggle() {
+    var v = statIds();
+    return '<div class="stat-ids"><span>Show</span><div class="seg"><button data-a="statIds" data-x="num" class="' + (v === 'num' ? 'on' : '') + '">Number</button>' +
+      '<button data-a="statIds" data-x="init" class="' + (v === 'init' ? 'on' : '') + '">Initials</button></div></div>';
+  }
   function filterSelect() {
     return '<label class="stat-filter"><span>Games</span><select data-statfilter="1">' + STAT_FILTERS.map(function (f) {
       return '<option value="' + f[0] + '"' + (statFilter() === f[0] ? ' selected' : '') + '>' + f[1] + '</option>';
@@ -977,7 +987,7 @@
     var h = [pageHead(ui.sqOpen ? '' : 'Stats · ' + (season.name || ''), backBtn('#home', 'Home'), searchBox() + '<button class="btn sm" data-a="printStats">Print</button>')];
     h.push('<div class="stat-bar no-print"><div class="seg stat-tabs">' + STAT_TABS.map(function (t) {
       return '<button data-a="go" data-x="#stats/' + t[0] + '" class="' + (tab === t[0] ? 'on' : '') + '">' + t[1] + '</button>';
-    }).join('') + '</div>' + filterSelect() + '</div>');
+    }).join('') + '</div>' + idsToggle() + filterSelect() + '</div>');
     if (tab === 'players') {
       var v = ui.statView || 'pergame';
       h.push('<div class="stat-bar sub no-print"><div class="seg stat-views">' + Object.keys(SS.VIEWS).map(function (k) {
@@ -985,12 +995,29 @@
       }).join('') + '</div><span class="stat-hint">Tap a column to sort · tap a player for their page</span></div>');
     }
     var S = statsData(), ctx = statsCtx(false), body;
-    if (tab === 'players') body = SS.players(S, ctx, ui.statView || 'pergame');
+    if (tab === 'byplayer') body = playerGrid(S);
+    else if (tab === 'players') body = SS.players(S, ctx, ui.statView || 'pergame');
     else body = (SS[tab] || SS.team)(S, ctx);
     h.push('<div class="sx-wrap">' + body + '</div>');
     if (ui.drawer === 'print') h.push(printPicker(null));
     return h.join('');
   };
+
+  // By player: a card for each player on the roster, each opening that player's full page.
+  function playerGrid(S) {
+    var ps = seasonPlayers();
+    if (!ps.length) return '<p class="note">No players on the roster yet. Add them under Roster.</p>';
+    return '<p class="stat-hint pl-hint">Tap a player for their full page: every game, shooting, highs and trends.</p><div class="pl-grid">' + ps.map(function (p) {
+      var r = S.players[p.id], gp = r ? r.gp : 0, l = r && r.line, best = 0;
+      function per(n) { return (n / gp).toFixed(1); }
+      if (r) r.games.forEach(function (g) { if (g.line.pts > best) best = g.line.pts; });
+      var name = ((p.first || '') + ' ' + (p.last || '')).trim() || 'Player';
+      return '<button class="pl-card' + (gp ? '' : ' dim') + '" data-a="go" data-x="#player/' + p.id + '"><span class="pl-num">' + esc(statJersey(p)) + '</span>' +
+        '<span class="pl-nm"><b>' + esc(name) + '</b><small>' + (gp ? gp + ' game' + (gp === 1 ? '' : 's') + ' · high ' + best + ' pts' : 'No games yet') + '</small></span>' +
+        (gp ? '<span class="pl-st"><i><b>' + per(l.pts) + '</b>PPG</i><i><b>' + per(l.oreb + l.dreb) + '</b>RPG</i><i><b>' + per(l.ast) + '</b>APG</i></span>' : '') +
+        '<span class="pl-go">›</span></button>';
+    }).join('') + '</div>';
+  }
 
   // ----- Player page -----
   screens.player = function () {
@@ -999,11 +1026,15 @@
     var ps = seasonPlayers(), i = -1;
     ps.forEach(function (x, k) { if (x.id === p.id) i = k; });
     var prev = i > 0 ? ps[i - 1] : null, next = i >= 0 && i < ps.length - 1 ? ps[i + 1] : null;
-    var nav = (prev ? '<button class="btn sm" data-a="go" data-x="#player/' + prev.id + '">‹ ' + esc(jerseyOf(prev)) + '</button>' : '') +
-      (next ? '<button class="btn sm" data-a="go" data-x="#player/' + next.id + '">' + esc(jerseyOf(next)) + ' ›</button>' : '') +
+    var nav = (prev ? '<button class="btn sm" data-a="go" data-x="#player/' + prev.id + '">‹ ' + esc(statJersey(prev)) + '</button>' : '') +
+      (next ? '<button class="btn sm" data-a="go" data-x="#player/' + next.id + '">' + esc(statJersey(next)) + ' ›</button>' : '') +
       searchBox() + '<button class="btn sm" data-a="printStats">Print</button>';
-    var h = [pageHead(ui.sqOpen ? '' : pTag(p), backBtn('#stats/' + (ui.lastStats || 'players'), 'Stats'), nav)];
-    h.push('<div class="stat-bar no-print"><span class="stat-hint">Tap a game to open its report</span>' + filterSelect() + '</div>');
+    var h = [pageHead(ui.sqOpen ? '' : statIds() === 'init' ? shortName(p) : pTag(p), backBtn('#stats/' + (ui.lastStats || 'players'), 'Stats'), nav)];
+    // Every player's jersey, to jump straight to anyone.
+    if (ps.length > 1) h.push('<div class="pl-strip no-print">' + ps.map(function (x) {
+      return '<button data-a="go" data-x="#player/' + x.id + '" class="' + (x.id === p.id ? 'on' : '') + '"><b>' + esc(statJersey(x)) + '</b><small>' + esc(shortName(x)) + '</small></button>';
+    }).join('') + '</div>');
+    h.push('<div class="stat-bar no-print"><span class="stat-hint">Tap a game to open its report</span>' + idsToggle() + filterSelect() + '</div>');
     h.push('<div class="sx-wrap">' + window.SBStats.player(statsData(), statsCtx(false), p.id) + '</div>');
     if (ui.drawer === 'print') h.push(printPicker(p.id));
     return h.join('');
@@ -2721,10 +2752,12 @@
   actions.printStats = function () {
     var sel = {};
     if (route.name === 'player') sel['player:' + route.id] = true;
-    else { var t = route.id || 'team'; sel[t === 'players' ? 'players:' + (ui.statView || 'pergame') : t] = true; }
+    else { var t = route.id || 'team'; sel[t === 'players' ? 'players:' + (ui.statView || 'pergame') : t === 'byplayer' ? 'allplayers' : t] = true; }
     ui.printSel = sel; ui.drawer = 'print';
     render();
   };
+  // Stats: label players by number or initials (this device).
+  actions.statIds = function (x) { try { localStorage.setItem('sb-stat-ids', x === 'init' ? 'init' : 'num'); } catch (e) {} render(); };
   actions.printToggle = function (x) { ui.printSel = ui.printSel || {}; ui.printSel[x] = !ui.printSel[x]; render(); };
   actions.printGo = function () {
     var sel = ui.printSel || {}, S = statsData(), ctx = statsCtx(true), SS = window.SBStats, out = [];
@@ -3104,7 +3137,7 @@
   var VIEWER_OK = { go: 1, goBack: 1, fullscreen: 1, drawer: 1, closeDrawer: 1, side: 1, pick: 1, oppPick: 1, boxTab: 1, reportSide: 1, printReportPick: 1,
     printReport: 1, repNames: 1, print: 1, statView: 1, statSort: 1, sqGo: 1, sqOpen: 1, sqClose: 1, sqClear: 1, printStats: 1, printToggle: 1, printGo: 1,
     dlReport: 1, shareReport: 1, email: 1, checkUpdate: 1, reload: 1, signIn: 1, signInOther: 1, signOut: 1, exportAll: 1, testStart: 1, testExit: 1,
-    loadHistory: 1, askYes: 1, askNo: 1, battStart: 1, hideViewerNote: 1, hideVoBar: 1, logTeam: 1, logType: 1,
+    loadHistory: 1, askYes: 1, askNo: 1, battStart: 1, hideViewerNote: 1, hideVoBar: 1, logTeam: 1, logType: 1, statIds: 1,
     rosterToggle: 1, rmPlayer: 1, copyRoster: 1, schedToggle: 1, schedRead: 1, schedCancel: 1, schedAdd: 1, rmSched: 1 };
   // Test mode lifts the limits (nothing is saved), except the view-only preview: “Start with sample games”
   // on a view-only account shows the app as that account sees it, with a sample game scored live.

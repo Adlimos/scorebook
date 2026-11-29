@@ -1058,3 +1058,29 @@ html.readonly label[for="imp"] { display: none !important; }
 .bt-big { margin: 0.2rem 0 0.6rem !important; font-family: var(--f-num); font-size: 1.1rem; color: var(--ink2); }
 .bt-big b { font-size: 2.6rem; color: var(--ink); margin-right: 0.3rem; }
 .batt-log .op { font-size: 0.88rem; }
+
+/* Stats → By player: a card per player, opening their page. */
+.pl-hint { display: block; margin: 0 0 0.6rem; }
+.pl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(19.5rem, 1fr)); gap: 0.6rem; }
+.pl-card { display: flex; align-items: center; gap: 0.75rem; width: 100%; min-height: 4.6rem; padding: 0.55rem 0.7rem; text-align: left;
+  background: var(--card); border: 2px solid var(--rule); border-radius: 0.5rem; }
+.pl-card:active, .pl-card:focus-visible { border-color: var(--accent); background: var(--accent-soft); }
+.pl-card.dim { opacity: 0.6; }
+.pl-num { flex: none; width: 3rem; height: 3rem; display: flex; align-items: center; justify-content: center; border-radius: 0.4rem;
+  background: var(--ledger); color: #fff; font-family: var(--f-num); font-weight: 700; font-size: 1.6rem; }
+.pl-nm { flex: 1; min-width: 0; }
+.pl-nm b { display: block; font-size: 1rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pl-nm small { display: block; color: var(--ink2); font-size: 0.76rem; margin-top: 0.15rem; }
+.pl-st { flex: none; display: flex; gap: 0.55rem; }
+.pl-st i { font-style: normal; display: flex; flex-direction: column; align-items: center; font-size: 0.62rem; letter-spacing: 0.06em; color: var(--ink2); }
+.pl-st b { font-family: var(--f-num); font-size: 1.15rem; color: var(--ink); letter-spacing: 0; }
+.pl-go { flex: none; color: var(--ink2); font-size: 1.4rem; }
+/* Player page: every jersey, to jump to anyone. */
+.pl-strip { display: flex; gap: 0.35rem; overflow-x: auto; padding: 0.1rem 0 0.5rem; margin-bottom: 0.3rem; -webkit-overflow-scrolling: touch; }
+.pl-strip button { flex: none; min-width: 3.4rem; min-height: 3rem; padding: 0.25rem 0.45rem; border: 2px solid var(--rule); border-radius: 0.45rem; background: var(--card); }
+.pl-strip button b { display: block; font-family: var(--f-num); font-size: 1.15rem; }
+.pl-strip button small { display: block; font-size: 0.62rem; color: var(--ink2); max-width: 5rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pl-strip button.on { background: var(--ledger); border-color: var(--ledger); color: #fff; }
+.pl-strip button.on small { color: rgba(255, 255, 255, 0.8); }
+.stat-ids { display: flex; align-items: center; gap: 0.4rem; font-size: 0.8rem; color: var(--ink2); }
+.stat-ids .seg button { min-height: 2.4rem; padding: 0 0.7rem; font-size: 0.82rem; }
