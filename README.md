@@ -344,11 +344,15 @@ give full access. The app watches the access document while it's open, so a role
 seconds on every signed-in device, with no sign-out needed.
 
 **Player accounts** (players, on a phone or computer): add `role: "player"` to their `access` document. They
-see Home, live games, every game report, all the stats and player pages, and the schedule, and can print or
-save a copy. Nothing else: no roster, no adding or removing scheduled games, no settings (Settings becomes
+see Home, live games, every game report, all the stats and player pages, the schedule and the roster (a list;
+each player opens their page), and can print or save a copy. Nothing else: no editing the roster, no adding or
+removing scheduled games, no settings (Settings becomes
 **Account**: sign out, number or initials, app version), no test mode. A live game opens as its live overview,
 which updates by itself as the game is scored. The database rules refuse every write from a player account, and
 the app doesn't try any.
+
+**Full screen** (the button, and going full screen when a game opens) is only for full-access accounts; view-only
+and player accounts don't get it.
 
 **Phones.** Every screen fits a phone held upright: the header wraps, the stat tabs scroll sideways, and the
 stat sheets, reports and player pages stack into one column. The scoring screen needs a tablet or laptop, so on

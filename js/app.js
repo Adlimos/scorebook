@@ -277,8 +277,10 @@
   // Full screen. Browsers only allow it from a tap, so it is entered from click handlers.
   // Not offered where unsupported (iPhone) or when already running from the home screen.
   function fsActive() { return !!(document.fullscreenElement || document.webkitFullscreenElement); }
+  // Only full-access accounts get full screen (the button and going full screen when a game opens).
   function fsAvailable() {
     var d = document.documentElement;
+    if (viewer) return false;
     if (!(d.requestFullscreen || d.webkitRequestFullscreen)) return false;
     if (window.navigator.standalone) return false;
     return !(window.matchMedia && window.matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches);
@@ -582,7 +584,6 @@
     if (ui.updatePending && safeToReload()) return reloadNow();
     document.documentElement.classList.remove('print-stats');
     if (route.name === 'new' && readOnlyNow()) { viewerToast(); return go('#home'); }
-    if (playerAcct && route.name === 'roster') return go('#home');
     if (route.name === 'game' && (playerAcct || phoneNow()) && !testMode) { var lg = gameById(route.id); if (lg) return go('#report/' + lg.id); }
     if (route.name === 'game') {
       var g = gameById(route.id);
@@ -669,7 +670,7 @@
       (fsAvailable() ? '<button class="btn sm" data-a="fullscreen">' + (fsActive() ? 'Exit full screen' : 'Full screen') + '</button>' : '') +
       '<button class="btn sm" data-a="go" data-x="#stats/overview">Stats</button>' +
       '<button class="btn sm" data-a="go" data-x="#schedule">Schedule</button>' +
-      (playerAcct ? '' : '<button class="btn sm" data-a="go" data-x="#roster">Roster</button>') +
+      '<button class="btn sm" data-a="go" data-x="#roster">Roster</button>' +
       '<button class="btn sm" data-a="go" data-x="#settings">' + (playerAcct ? 'Account' : 'Settings') + '</button>' +
       '<button class="btn sm pri" data-a="go" data-x="#new">New game</button>'));
     h.push('<div class="pg-bd">');
@@ -1195,6 +1196,16 @@
     var ps = seasonPlayers(), season = find(meta.seasons, meta.currentSeasonId);
     var h = [pageHead('Roster · ' + season.name, backBtn('#home', 'Home'), '')];
     h.push('<div class="pg-bd">');
+    // Player accounts: the list only, each player opening their page.
+    if (playerAcct) {
+      h.push('<h2>' + ps.length + ' player' + (ps.length === 1 ? '' : 's') + '</h2>');
+      if (!ps.length) h.push('<p class="note">No players on the roster yet.</p>');
+      else h.push('<ul class="games roster-view">' + ps.map(function (p) {
+        return '<li><button data-a="go" data-x="#player/' + p.id + '"><span class="rv-num">' + esc(p.num || initialsOf(p)) + '</span><span class="op">' +
+          esc(((p.first || '') + ' ' + (p.last || '')).trim() || 'Player') + '</span><span class="rv-go">Stats ›</span></button></li>';
+      }).join('') + '</ul>');
+      return h.join('') + '</div>';
+    }
     h.push('<h2>' + ps.length + ' player' + (ps.length === 1 ? '' : 's') + '</h2>');
     if (!ps.length) h.push('<p class="note">No players yet. Add each player once below. Names can be hidden on shared reports in Settings.</p>');
     h.push('<ul class="roster">');
@@ -1894,9 +1905,9 @@
         '<option value="1"' + (on ? ' selected' : '') + '>Show %</option><option value="0"' + (on ? '' : ' selected') + '>Show N/A</option></select></div>';
     }
     h.push('<h2>Screen</h2><div class="form">' +
-      '<div class="fld"><label for="s-full">Full screen</label><select id="s-full" data-setting="autoFull">' +
+      (viewer ? '' : '<div class="fld"><label for="s-full">Full screen</label><select id="s-full" data-setting="autoFull">' +
       '<option value="1"' + (autoFullscreen() ? ' selected' : '') + '>Go full screen when a game opens</option>' +
-      '<option value="0"' + (autoFullscreen() ? '' : ' selected') + '>Only with the Full screen button</option></select></div>' +
+      '<option value="0"' + (autoFullscreen() ? '' : ' selected') + '>Only with the Full screen button</option></select></div>') +
       '<div class="fld"><label for="s-awake">Keep screen on</label><select id="s-awake" data-setting="keepAwake">' +
       '<option value="always"' + (s.keepAwake !== 'games' ? ' selected' : '') + '>Whenever the app is open</option>' +
       '<option value="games"' + (s.keepAwake === 'games' ? ' selected' : '') + '>Only during games</option></select></div>' +

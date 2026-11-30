@@ -1128,7 +1128,7 @@ html.readonly label[for="imp"] { display: none !important; }
 @media print { .sx-rcard { break-inside: avoid; } .sx-rcard .ovr { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
 
 /* Player accounts: nothing that changes anything. */
-html.player [data-a="rmSched"], html.player [data-a="schedToggle"], html.player .add-area, html.player [data-x="#roster"],
+html.player [data-a="rmSched"], html.player [data-a="schedToggle"], html.player .add-area,
 html.player [data-x="#new"], html.player [data-a="startScheduled"] { display: none !important; }
 .live-note { display: flex; align-items: center; gap: 0.5rem; max-width: 60rem; margin: 0.8rem auto 0; padding: 0 1.25rem; font-size: 0.85rem; font-weight: 700; color: var(--out); }
 .live-note i { width: 0.6rem; height: 0.6rem; border-radius: 50%; background: var(--out); animation: livepulse 1.6s ease-in-out infinite; }
@@ -1208,3 +1208,7 @@ html.player [data-x="#new"], html.player [data-a="startScheduled"] { display: no
   .viewer-note { flex-wrap: wrap; }
 }
 @media (max-width: 600px) { .pg-hd [data-a="fullscreen"] { display: none; } }
+
+/* Roster for player accounts: read only, each row opens the player's page. */
+.roster-view .rv-num { width: 2.6rem; text-align: center; font-family: var(--f-num); font-weight: 700; font-size: 1.35rem; }
+.roster-view .rv-go { color: var(--accent); font-weight: 700; font-size: 0.85rem; }
