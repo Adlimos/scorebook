@@ -18,7 +18,7 @@
   function ratio(n, d) { return d ? n / d : null; }
   function efg(l) { return ratio(l.fgm + 0.5 * l.tpm, l.fga); }
   function ts(l) { return ratio(l.pts - (l.awd || 0), 2 * (l.fga + 0.44 * l.fta)); }
-  // Game Score (see SBCore.rawScore): 50 is an average game, no ceiling.
+  // Game Score (see SBCore.rawScore): 50 × (raw ÷ 10)^0.65, no ceiling.
   function avgGs(s) { return s && s.gp ? s.gsSum / s.gp : null; }
   // Ten or more in two (or three) of points, rebounds, assists, steals, blocks.
   function doubles(l) {
@@ -96,7 +96,7 @@
    * Season numbers from a list of finished games (any filter the caller applied).
    * players: the season roster (so players with no games still get a row).
    */
-  // gsBase: A, the team's average raw score per player per game (SBCore.gsBaseline).
+  // gsBase: Game Score's divisor (10; see SBCore.gameScoreOf).
   function compute(games, players, gsBase) {
     var details = games.slice().sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : (a.created || 0) - (b.created || 0); })
       .map(gameDetail);
@@ -284,9 +284,7 @@
     }).join('') + '</div>';
   }
   function gsNote(S) {
-    var a = S.gsBase;
-    return 'Game Score = 50 × (raw score ÷ A)<sup>0.65</sup>, where the raw score adds up points, shooting, rebounds, assists, steals, blocks, charges, extra passes, defensive stops, grenades and clutch shots, minus fouls, technicals, flagrants, ejections and turnovers. A = ' +
-      (a ? f1(a) : '—') + ', the team’s average raw score per player per game, so 50 is an average game. No ceiling. Poor = a raw score below 0.';
+    return 'Game Score = 50 × (raw score ÷ 10)<sup>0.65</sup>, where the raw score adds up points, shooting, rebounds, assists, steals, blocks, charges, extra passes, defensive stops, grenades and clutch shots, minus fouls, technicals, flagrants, ejections and turnovers. A raw score of 10 is 50 (Average). No ceiling. Poor = a raw score below 0.';
   }
   function link(ctx, hash) { return ctx.link ? ' class="tap" data-a="go" data-x="' + hash + '"' : ''; }
   function rosterRows(S, ctx) {
@@ -654,7 +652,7 @@
     function show(col, fn) { col.show = fn; return col; }
     function avgc(k, lab, fn, cls) { return c(k, lab, function (s) { return s.gp ? fn(s.line) / s.gp : null; }, f1, cls); }
     function totc(k, lab, fn, cls, title) { return c(k, lab, function (s) { return fn(s.line); }, null, cls, title); }
-    var gsc = c('gsc', 'GAME SCORE', avgGs, function (x) { return x === null ? '—' : C.fmtGs(x); }, 'b gsc', 'Average Game Score (50 = average game)');
+    var gsc = c('gsc', 'GAME SCORE', avgGs, function (x) { return x === null ? '—' : C.fmtGs(x); }, 'b gsc', 'Average Game Score (50 = a raw score of 10)');
     function pct(k, lab, m, a, on) { return c(k, lab, function (s) { return on ? ratio(s.line[m], s.line[a]) : null; }, function (x) { return on ? pc(x) : 'N/A'; }); }
     var gp = c('gp', 'GP', function (s) { return s.gp; }), gs = c('gs', 'GS', function (s) { return s.gs; });
     if (view === 'totals') return [gp, gs, totc('pts', 'PTS', function (l) { return l.pts; }, 'b'),
@@ -779,11 +777,11 @@
     });
     h.push('</tr></tbody></table>');
     var notes = {
-      pergame: 'Averages per game played. GAME SCORE = average Game Score (50 = an average game). XP = extra passes, DSTP = defensive stops. +/− is per game, from games that recorded substitutions.',
+      pergame: 'Averages per game played. GAME SCORE = average Game Score (50 = a raw score of 10). XP = extra passes, DSTP = defensive stops. +/− is per game, from games that recorded substitutions.',
       totals: 'Season totals. TF = technical fouls and FF = flagrant fouls (both included in PF). CHG = charges taken. XP = extra passes. DSTP = defensive stops. GRN = grenades made-attempted (also in FG). CLT = clutch shots made.',
       shooting: 'eFG% counts 3s as 1.5 makes. TS% adds free throws (0.44 × FTA). PTS/FGA = points per field goal attempt (free throws left out). 3PA% = share of shots that are 3s. FTr = free throw attempts per field goal attempt.',
       ratings: 'Ratings run 40–99 against teammates (the team’s best in each area sets the top of the scale) and are pulled down a little after only a game or two; OVR leans on each player’s best areas. EFF = points + rebounds + assists + steals + blocks − missed shots − missed free throws − turnovers, per game. PER = efficiency per period played, scaled so the team average is 15 (there’s no clock, so periods stand in for minutes). PTS+2A = points created. PTS/FULL = points per full game played. AST% = share of teammates’ baskets assisted. TOV% = turnovers per 100 plays used. HUSTLE = offensive rebounds + steals + blocks + charges per game. CLUTCH = points in the last period or overtime with the game within 5.',
-      advanced: 'GAME SCORE = average Game Score (50 = an average game, no ceiling). RAW = raw score per game. GS HIGH = best single game. %PTS = share of team points in games played. USG% = share of team possessions they used. QTRS = periods played per game. ON / OFF = team net points per 100 possessions with them on / off the court (shown from 10 possessions; possessions are estimated). DD = double-doubles.'
+      advanced: 'GAME SCORE = average Game Score (50 = a raw score of 10, no ceiling). RAW = raw score per game. GS HIGH = best single game. %PTS = share of team points in games played. USG% = share of team possessions they used. QTRS = periods played per game. ON / OFF = team net points per 100 possessions with them on / off the court (shown from 10 possessions; possessions are estimated). DD = double-doubles.'
     };
     h.push('<p class="sx-foot">' + notes[view] + '</p>');
     return sheet(ctx, 'Players · ' + VIEWS[view], '<b>' + T.n + '</b> game' + (T.n === 1 ? '' : 's'), h.join(''), 'wide');
@@ -1135,7 +1133,7 @@
         [per(l.stl, gp), 'Steals / game', '', rk(avgOf(function (x) { return x.stl; }))],
         ctx.on.fg ? [pcs(ratio(l.fgm, l.fga)), 'Shooting', '', ma(l.fgm, l.fga) + ' field goals'] : [per(l.fgm, gp), 'Baskets / game', '', '']
       ]));
-      h.push(h2('Game Score by game', 'dashed line = 50, an average game · tap a game to open it') + gsBars());
+      h.push(h2('Game Score by game', 'dashed line = 50 (Average) · tap a game to open it') + gsBars());
       if (ctx.ratings) h.push(h2('Player ratings', 'against teammates, 40–99') + ratingCard(S, ctx, id));
       h.push(h2('Points by game', 'line = season average · tap a game to open it') + spark());
       h.push('<div class="sx-cols"><div>' + h2('Season highs') + dl([['Game Score', gsChip(bestGs.gs, bestGs.raw, true) + ' <small>' + esc(vs(bestGs.d.g)) + ', ' + shortDate(bestGs.d.g.date) + '</small>'],
@@ -1162,7 +1160,7 @@
     var gsGood = s.games.filter(function (g) { return g.gs >= 70; }).length;
     h.push(h2('Game Score', 'every game on the performance scale') + '<div class="sx-cols"><div>' + gsBars() + dl([
       ['Average Game Score', gsChip(gsAvg, s.rawSum / gp, true) + (gsRk ? ' <small>' + gsRk + '</small>' : '')],
-      ['Raw score / game', f1(s.rawSum / gp), 'before the 50 × (raw ÷ A)^0.65 scale'],
+      ['Raw score / game', f1(s.rawSum / gp), 'before the 50 × (raw ÷ 10)^0.65 scale'],
       ['Best game', gsChip(bestGs.gs, bestGs.raw) + ' <small>' + esc(vs(bestGs.d.g)) + ', ' + shortDate(bestGs.d.g.date) + '</small>'],
       ['Excellent or better (70+)', gsGood + ' of ' + gp]
     ]) + '</div><div>' + gsScale(s.gsDist, gp) + '</div></div>');

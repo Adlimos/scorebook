@@ -635,11 +635,10 @@
     var fin = games.filter(function (g) { return g.status === 'final'; });
     var key = fin.map(function (g) { return g.id + ':' + (g.events || []).length + ':' + (g.updated || 0); }).join(',');
     if (gsMemo.key !== key) gsMemo = { key: key, v: C.gsBaseline(fin) };
-    var set = parseFloat(meta.settings.gsBase);
-    if (set > 0) return { a: set, manual: true, auto: gsMemo.v };
     return gsMemo.v;
   }
-  function gsBase() { return gsInfo().a; }
+  // Game Score always divides by 10 (gsInfo is the team's actual average, shown in Settings for reference).
+  function gsBase() { return C.GS_DEFAULT_BASE; }
 
   function describe(e, g) {
     var who, staff = { hc: 'head coach', ac: 'assistant coach', team: 'team' };
@@ -1974,14 +1973,10 @@
       pctSel('two', '2-pointers') + pctSel('three', '3-pointers') + pctSel('ft', 'Free throws') +
       '</div><p class="note">Switch a shot type to N/A if you don’t record its misses, so it doesn’t show a false 100%. FG% counts 2s and 3s, so it shows N/A if either is off. Applies to all reports and season stats.</p>');
 
-    var gi = gsInfo(), au = gi.manual ? gi.auto : gi;
-    h.push('<h2>Game Score</h2><p class="note">Game Score = 50 × (raw score ÷ A)<sup>0.65</sup>, so 50 is an average game. <b>A = ' + (Math.round(gi.a * 100) / 100) + '</b>' +
-      (gi.manual ? ' (set here).' : au.fallback ? ' (a starting value: there are no finished games to work it out from yet).'
-        : ', the average raw score per player per game over ' + au.n + ' player-games in ' + au.games + ' finished game' + (au.games === 1 ? '' : 's') +
-        (au.newOnly ? ' recorded with extra passes, defensive stops, grenades and clutch shots' : '') + '.') +
-      ' It updates as games finish.</p><div class="form"><div class="fld xs" style="flex-basis:14rem"><label for="s-gsb">A (blank = work it out)</label><input id="s-gsb" type="number" step="0.1" min="0" inputmode="decimal" data-setting="gsBase" value="' +
-      esc(meta.settings.gsBase || '') + '" placeholder="' + (au && !au.fallback ? Math.round(au.a * 100) / 100 : '') + '"></div></div>' +
-      '<p class="note">Set A by hand to match another book, or to keep scores comparable across seasons. Older games don’t have extra passes, defensive stops, grenades or clutch shots, so once 3 games have been scored with them, A comes from those games only.</p>');
+    var au = gsInfo();
+    h.push('<h2>Game Score</h2><p class="note">Game Score = 50 × (raw score ÷ 10)<sup>0.65</sup>, so a raw score of 10 is a Game Score of 50 (Average on the scale). No ceiling.' +
+      (au && !au.fallback ? ' For reference, your players’ average raw score is <b>' + (Math.round(au.a * 100) / 100) + '</b> per game (' + au.n + ' player-games in ' + au.games + ' finished game' + (au.games === 1 ? '' : 's') +
+        '), which is a Game Score of <b>' + C.fmtGs(C.gameScoreOf(au.a, C.GS_DEFAULT_BASE)) + '</b>.' : '') + '</p>');
     h.push('<h2>Player ratings</h2><div class="form"><div class="fld"><label for="s-rt">Player ratings (OVR)</label><select id="s-rt" data-setting="ratings">' +
       '<option value="1"' + (s.ratings !== false ? ' selected' : '') + '>Show on player pages and stats</option>' +
       '<option value="0"' + (s.ratings === false ? ' selected' : '') + '>Hide them (EFF, PER and the rest stay)</option></select></div></div>' +
@@ -3442,9 +3437,9 @@
       meta.settings.pct[k] = el.value === '1';
       saveMeta();
     } else if ((k = el.getAttribute('data-setting'))) {
-      meta.settings[k] = k === 'ratings' ? el.value === '1' : k === 'gsBase' ? (parseFloat(el.value) > 0 ? parseFloat(el.value) : '') : el.value.trim();
+      meta.settings[k] = k === 'ratings' ? el.value === '1' : el.value.trim();
       saveMeta();
-      if (k === 'keepAwake' || k === 'gsBase') { if (k === 'keepAwake') syncWake(); render(); }
+      if (k === 'keepAwake') { syncWake(); render(); }
     } else if (el.getAttribute('data-season')) {
       var sid = el.value, sn = find(meta.seasons, sid);
       ask({ title: 'Switch to ' + (sn ? sn.name : 'that season') + '?', ok: 'Switch season', body: '<p class="note">It becomes the current season on every device: the roster, schedule and stats shown are that season’s. Nothing is deleted.</p>' },

@@ -69,6 +69,10 @@ test('advanced formulas', function () {
   // Game Score = 50 × (19.1 / A)^0.65
   assert.strictEqual(Math.round(C.gameScore(l, 19.1)), 50);
   assert.strictEqual(Math.round(C.gameScore(l, 10) * 10) / 10, 76.1);
+  // The app divides by a fixed 10: a raw score of 10 is 50.
+  assert.strictEqual(C.GS_DEFAULT_BASE, 10);
+  assert.strictEqual(C.gameScoreOf(10), 50);
+  assert.strictEqual(Math.round(C.gameScore(l)), 76);
 });
 
 test('Game Score: grenades, clutch shots, extra passes, stops, flagrants and the scale', function () {

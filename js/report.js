@@ -337,7 +337,7 @@
   function ourBox(game, meta, c, names, base) {
     var rows = boxPlayers(game, meta, c), t = c.team.us, pm = c.pm, sf = hasSF(c);
     var h = ['<div class="tw"><table><thead><tr><th class="l">#</th><th class="l">Player</th>',
-      '<th class="b">PTS</th><th class="b" title="Game Score: 50 = an average game">GS</th><th>FG</th><th>3P</th><th>FT</th>' + (sf ? '<th>SF</th>' : '') + '<th>OR</th><th>DR</th><th>REB</th>',
+      '<th class="b">PTS</th><th class="b" title="Game Score: 50 = a raw score of 10">GS</th><th>FG</th><th>3P</th><th>FT</th>' + (sf ? '<th>SF</th>' : '') + '<th>OR</th><th>DR</th><th>REB</th>',
       '<th>AST</th><th>STL</th><th>BLK</th><th>CHG</th><th title="Extra passes">XP</th><th title="Defensive stops">DSTP</th><th>TO</th><th>PF</th>' + (pm ? '<th>+/−</th>' : '') +
       '</tr></thead><tbody>'];
     rows.forEach(function (r) {
@@ -356,7 +356,7 @@
     h.push('<tr class="pct"><td colspan="4"></td><td>' + pctText(on.fg, t.fgm, t.fga) + '</td><td>' +
       pctText(on.tp, t.tpm, t.tpa) + '</td><td>' + pctText(on.ft, t.ftm, t.fta) + '</td><td colspan="' + (11 + (pm ? 1 : 0) + (sf ? 1 : 0)) + '"></td></tr>');
     h.push('</tbody></table></div>' + extrasLine(rows) + staffLine(c, 'us') + (sf ? SF_KEY : '') +
-      '<p class="key">XP = extra passes · DSTP = defensive stops · GS = Game Score, 50 × (raw score ÷ ' + (Math.round((base || C.GS_DEFAULT_BASE) * 10) / 10) + ')^0.65: 50 is an average game for this team, no ceiling.</p>');
+      '<p class="key">XP = extra passes · DSTP = defensive stops · GS = Game Score, 50 × (raw score ÷ 10)^0.65: a raw score of 10 is 50 (Average), no ceiling.</p>');
     return h.join('');
   }
 
@@ -733,7 +733,7 @@
       h.push('<h2>' + esc(meta.team.name) + ' at a glance</h2>' + glance(game, meta, c));
       h.push('<h2>' + esc(meta.team.name) + ' box score</h2>' + ourBox(game, meta, c, names, base));
       h.push('<h2>' + esc(meta.team.name) + ' points by ' + (c.rules.periods === 2 ? 'half' : 'quarter') + ' <small>for checking against the other book</small></h2>' + ourQuarters(game, meta, c, names));
-      h.push('<h2>Game Score <small>50 = an average game for this team</small></h2>' + gsBars(game, meta, c, names, base));
+      h.push('<h2>Game Score <small>50 = Average (a raw score of 10)</small></h2>' + gsBars(game, meta, c, names, base));
       h.push('<div class="rpt-grid"><div><h2>Who scored · ' + esc(meta.team.name) + '</h2>' + scorerBars(ourRows) + '</div>' +
         (lu ? '<div><h2>' + esc(meta.team.name) + ' lineups used</h2>' + lu + '</div>' : '') + '</div>');
     } else {

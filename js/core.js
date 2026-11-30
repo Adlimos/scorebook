@@ -369,10 +369,10 @@
    * A made grenade is also a field goal attempt, so its attempt costs −0.75 + 0.7 = −0.05 in all.
    * A missed grenade counts for nothing.
    * PF is the box score's PF (technicals and flagrants included).
-   * Game Score = 50 × (max(0, S) / A)^0.65, where A is the average raw score per player per game in the
-   * team's history, so 50 is an average game. No ceiling.
+   * Game Score = 50 × (max(0, S) / 10)^0.65: a raw score of 10 is 50. No ceiling.
+   * (gsBaseline below still works out the team's average raw score, shown in Settings for reference.)
    */
-  var GS_EXP = 0.65, GS_DEFAULT_BASE = 5;
+  var GS_EXP = 0.65, GS_DEFAULT_BASE = 10;   // the fixed divisor
   function rawScore(l) {
     return l.pts + 0.4 * l.fgm - 0.75 * l.fga - 0.4 * l.fta + 0.45 * l.ftm + 0.75 * l.oreb + 0.5 * l.dreb +
       l.stl + l.ast + l.blk - 0.75 * l.pf - 3 * (l.tf || 0) - 2 * (l.ff || 0) - 10 * (l.ej || 0) - l.to +

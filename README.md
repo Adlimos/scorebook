@@ -116,11 +116,8 @@ are plain HTML/SVG, so they also show in the saved file, the published link and 
   − 3 TECH − 2 FF − 10 EJ − TO + 1.25 CHG + 0.25 XP + 1.25 STOP + 0.7 GM + 0.25 CS (GM = grenades made, which
   are also FGA, so a made grenade's attempt costs −0.05 in all; a missed grenade counts for nothing; CS = clutch shots made; EJ = ejected; PF is the box score's
   PF, technicals and flagrants included).
-- Game Score = 50 × (max(0, S) ÷ A)^0.65, where **A** is the average raw score per player per game over every
-  finished game (all seasons, everyone who played). 50 is an average game; there's no ceiling. Once 3 games have
-  been scored with the new keys (XP, STOP, GRENADE, CLUTCH), A comes from those games only, since older games
-  don't have them. Settings → **Game Score** shows A and how it was worked out, and can fix it by hand (e.g. to
-  match another book). Because of the 0.65 curve, the average of everyone's Game Scores sits a little under 50.
+- Game Score = 50 × (max(0, S) ÷ 10)^0.65, so a raw score of 10 is 50 (Average on the scale); there's no
+  ceiling. Settings → **Game Score** also shows your players' actual average raw score per game, for reference.
 - Scale: 100+ Amazing · 85–99 Outstanding · 70–84 Excellent · 51–69 Good · 50 Average · 25–49 Above Average ·
   0–24 Below Average · Poor = a raw score below 0. Chips are colored by the scale everywhere.
 - Where it shows: the game report (a GS column next to PTS, a Game Score chart, the top performer, the Overview's
