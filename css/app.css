@@ -1230,3 +1230,54 @@ html.player [data-x="#new"], html.player [data-a="startScheduled"] { display: no
   .roster .rn { width: 3.4rem; }
   .roster .re { flex: 1 1 100%; order: 5; }
 }
+
+/* ---------- Game Score ---------- */
+.gsv { display: inline-block; min-width: 2.1rem; padding: 0.05rem 0.35rem; border-radius: 0.25rem; text-align: center; font-family: var(--f-num); font-weight: 700;
+  line-height: 1.35; font-variant-numeric: tabular-nums; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.gs-amz { background: #5B21B6; color: #fff; }
+.sx-spark i.gs-amz, .sx-gscale .trk i.gs-amz { background: #5B21B6; }
+.gs-out { background: #2340C8; color: #fff; }
+.sx-spark i.gs-out, .sx-gscale .trk i.gs-out { background: #2340C8; }
+.gs-exc { background: #1D5C55; color: #fff; }
+.sx-spark i.gs-exc, .sx-gscale .trk i.gs-exc { background: #1D5C55; }
+.gs-good { background: #3C9A6B; color: #fff; }
+.sx-spark i.gs-good, .sx-gscale .trk i.gs-good { background: #3C9A6B; }
+.gs-avg { background: #C7D5D1; color: #101820; }
+.sx-spark i.gs-avg, .sx-gscale .trk i.gs-avg { background: #C7D5D1; }
+.gs-abv { background: #E4ECEA; color: #101820; }
+.sx-spark i.gs-abv, .sx-gscale .trk i.gs-abv { background: #E4ECEA; }
+.gs-blw { background: #F6E3BF; color: #6B4600; }
+.sx-spark i.gs-blw, .sx-gscale .trk i.gs-blw { background: #F6E3BF; }
+.gs-poor { background: #C62828; color: #fff; }
+.sx-spark i.gs-poor, .sx-gscale .trk i.gs-poor { background: #C62828; }
+.sx-spark i.gs-avg, .sx-spark i.gs-abv, .sx-gscale .trk i.gs-avg, .sx-gscale .trk i.gs-abv { background: #9DB3AE; }
+.sx-spark.gs i b { color: var(--ink); }
+.gsl { color: var(--ink2); font-size: 0.75rem; font-weight: 700; }
+.sx-kpis .gs b { color: #5B21B6; }
+.sx-ldr.gs { border-top: 4px solid #5B21B6; }
+.sx-ldr.gs li b .gsv { font-size: 0.95rem; }
+.sx-gshero { display: flex; align-items: stretch; gap: 1rem; margin: 1rem 0 0.2rem; }
+.sx-gshero .v { flex: none; width: 8.5rem; border-radius: 0.5rem; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0.6rem 0.4rem;
+  -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.sx-gshero .v b { font-family: var(--f-num); font-size: 3.4rem; line-height: 1; }
+.sx-gshero .v span { font-size: 0.64rem; letter-spacing: 0.14em; text-transform: uppercase; font-weight: 700; margin-top: 0.2rem; }
+.sx-gshero .t { display: flex; flex-direction: column; justify-content: center; gap: 0.25rem; min-width: 0; }
+.sx-gshero .t b { font-size: 1.5rem; line-height: 1.1; }
+.sx-gshero .t > span { color: var(--ink2); font-size: 0.9rem; }
+.sx-gscale .row { display: flex; align-items: center; gap: 0.5rem; padding: 0.18rem 0; border-bottom: 1px solid var(--rule); font-size: 0.85rem; }
+.sx-gscale .row > .gsv { width: 5.2rem; font-size: 0.78rem; }
+.sx-gscale .lab { width: 7.4rem; flex: none; }
+.sx-gscale .trk { flex: 1; height: 0.8rem; background: #EEF2F1; position: relative; }
+.sx-gscale .trk i { position: absolute; left: 0; top: 0; bottom: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.sx-gscale .row > b { width: 2rem; text-align: right; font-family: var(--f-num); }
+.sx-gscale .row > small { width: 2.6rem; text-align: right; color: var(--ink2); }
+@media (max-width: 600px) { .sx-gshero .v { width: 6.4rem; } .sx-gshero .v b { font-size: 2.6rem; } .sx-gscale .lab { width: 5.6rem; font-size: 0.78rem; } }
+
+/* Live pad: five rows (the extra plays, then fouls and the clutch shot) */
+.pad.five { gap: 0.4rem; }
+.pad.five .k b { font-size: 1.6rem; }
+.pad.five .k.stat b { font-size: 1.2rem; }
+.k.long b { font-size: 1.02rem !important; letter-spacing: 0.06em; }
+.gr-miss { height: 2.6rem; margin-top: 0.3rem; align-items: center; }
+.gr-miss span { padding: 0 0.6rem; font-size: 0.8rem; color: var(--ink2); white-space: nowrap; }
+.warn-t { color: var(--out); }

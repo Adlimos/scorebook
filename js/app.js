@@ -618,14 +618,28 @@
   }
 
   // ---------- event recording ----------
-  function addEvent(g, tm, p, t, v) {
+  function addEvent(g, tm, p, t, v, extra) {
     g.seq = (g.seq || 0) + 1;
     var e = { s: g.seq, q: g.quarter, tm: tm, p: p, t: t, v: v };
+    if (extra) for (var k in extra) if (extra.hasOwnProperty(k)) e[k] = extra[k];
     g.events.push(e);
     g.updated = Date.now();
     saveGame(g);
     return e;
   }
+
+  // Game Score's A: the average raw score per player per game over every finished game (all seasons),
+  // or the number set in Settings. Worked out again only when the finished games change.
+  var gsMemo = { key: null, v: null };
+  function gsInfo() {
+    var fin = games.filter(function (g) { return g.status === 'final'; });
+    var key = fin.map(function (g) { return g.id + ':' + (g.events || []).length + ':' + (g.updated || 0); }).join(',');
+    if (gsMemo.key !== key) gsMemo = { key: key, v: C.gsBaseline(fin) };
+    var set = parseFloat(meta.settings.gsBase);
+    if (set > 0) return { a: set, manual: true, auto: gsMemo.v };
+    return gsMemo.v;
+  }
+  function gsBase() { return gsInfo().a; }
 
   function describe(e, g) {
     var who, staff = { hc: 'head coach', ac: 'assistant coach', team: 'team' };
@@ -638,13 +652,13 @@
       miss: { 1: 'missed free throw', 2: 'missed 2', 3: 'missed 3' }
     };
     var d;
-    if (e.t === 'make' || e.t === 'miss') d = what[e.t][e.v];
+    if (e.t === 'make' || e.t === 'miss') d = what[e.t][e.v] + (e.gr ? ' (grenade)' : '') + (e.cl ? ' (clutch shot)' : '');
     else if (e.t === 'reb') d = e.v === 'o' ? 'offensive rebound' : 'defensive rebound';
-    else if (e.t === 'foul') d = e.v === 't' ? (e.w === 'bench' ? 'technical (on the bench)' : 'technical foul') : e.of ? 'offensive foul' : 'foul';
+    else if (e.t === 'foul') d = e.v === 't' ? (e.w === 'bench' ? 'technical (on the bench)' : 'technical foul') : e.v === 'f' ? 'flagrant foul' : e.of ? 'offensive foul' : 'foul';
     else if (e.t === 'timeout') d = e.v === 'short' ? '30-second timeout' : 'full timeout';
     else if (e.t === 'sub') d = e.v === 'in' ? 'subbed in' : 'subbed out';
     else if (e.t === 'award') d = (e.v === 1 ? 'point' : e.v + ' points') + ' for shooting foul';
-    else d = { ast: 'assist', stl: 'steal', blk: 'block', to: 'turnover', chg: 'took a charge' }[e.t] || e.t;
+    else d = { ast: 'assist', stl: 'steal', blk: 'block', to: 'turnover', chg: 'took a charge', xp: 'extra pass', dstop: 'defensive stop' }[e.t] || e.t;
     return who + ' — ' + d;
   }
 
@@ -743,7 +757,8 @@
   // Top 3 in each category. Per-game averages for counting stats; percentages need
   // at least 1 attempt per game played and 5 in all, so one lucky shot doesn't lead.
   function leaders(s) {
-    var ps = seasonPlayers(), on = C.pctShown(meta.settings), cats = [
+    var ps = seasonPlayers(), on = C.pctShown(meta.settings), A = gsBase(), cats = [
+      { label: 'Game Score', unit: 'avg', gs: true, val: function (r) { return r.games.reduce(function (a, g) { return a + C.gameScore(g.line, A); }, 0) / r.gp; } },
       { label: 'Points', unit: 'PPG', val: function (r) { return r.line.pts / r.gp; } },
       { label: 'Rebounds', unit: 'RPG', val: function (r) { return (r.line.oreb + r.line.dreb) / r.gp; } },
       { label: 'Assists', unit: 'APG', val: function (r) { return r.line.ast / r.gp; } },
@@ -773,7 +788,7 @@
       h.push('<div class="ldr"><h3>' + cat.label + ' <small>' + cat.unit + '</small></h3>');
       if (!rows.length) h.push('<p class="none">—</p>');
       else h.push('<ol>' + rows.slice(0, 3).map(function (x) {
-        var v = cat.pm ? C.fmtPm(x.v) : cat.whole ? String(x.v) : x.v.toFixed(1);
+        var v = cat.pm ? C.fmtPm(x.v) : cat.whole ? String(x.v) : cat.gs ? C.fmtGs(x.v) : x.v.toFixed(1);
         return '<li><button data-a="go" data-x="#player/' + x.p.id + '"><span class="jr">' + esc(statJersey(x.p)) + '</span>' +
           esc(shortName(x.p)) + '<b>' + v + '</b></button></li>';
       }).join('') + '</ol>');
@@ -819,7 +834,7 @@
     for (var i = 0; i < games.length; i++) { var p = find(games[i].roster || [], id); if (p) return p; }
     return null;
   }
-  function statsData() { return window.SBStatsCalc.compute(statGames(), seasonPlayers()); }
+  function statsData() { return window.SBStatsCalc.compute(statGames(), seasonPlayers(), gsBase()); }
 
   var STAT_TABS = [['team', 'Team'], ['byplayer', 'By player'], ['players', 'Players'], ['leaders', 'Leaders'], ['lineups', 'Lineups'], ['games', 'Game log']];
   function idsToggle() {
@@ -852,7 +867,11 @@
     ['Free throw rate', 'free throw rate ftr', 'shooting', 'ftr'], ['Shot volume vs efficiency', 'scatter volume efficiency chart', 'shooting', 'efg'],
     ['3-pointers made', 'threes made 3pm', 'totals', 'tpm'], ['Free throws made', 'free throws made ftm', 'totals', 'ftm'],
     ['Technical fouls', 'technicals tf tech', 'totals', 'tf'], ['Season totals', 'totals season total', 'totals', 'pts'],
-    ['Game score', 'game score gmsc rating', 'advanced', 'gmsc'], ['Usage', 'usage usg possessions used', 'advanced', 'usg'],
+    ['Game Score', 'game score gs gmsc rating performance average', 'pergame', 'gsc'], ['Game Score scale', 'game score scale performance amazing outstanding excellent good poor', 'team', 'Game Score'],
+    ['Raw score', 'raw score game score', 'advanced', 'gsr'], ['Best Game Score', 'best game score high', 'advanced', 'gsh'],
+    ['Extra passes', 'extra pass passes xp', 'pergame', 'ep'], ['Defensive stops', 'defensive stops stop dstp defense', 'pergame', 'dfs'],
+    ['Grenades', 'grenade grenades grn', 'totals', 'gm'], ['Clutch shots', 'clutch shots clt', 'totals', 'cs'], ['Flagrant fouls', 'flagrant fouls ff', 'totals', 'ff'],
+    ['Usage', 'usage usg possessions used', 'advanced', 'usg'],
     ['Share of team points', 'share team points %pts', 'advanced', 'share'], ['Assist-to-turnover', 'assist turnover ratio ast/to ato', 'advanced', 'ato'],
     ['Steals + blocks', 'stocks steals blocks defense', 'advanced', 'stocks'], ['Double-doubles', 'double doubles dd', 'advanced', 'dd'],
     ['Quarters played', 'quarters periods played qtrs minutes', 'advanced', 'qp'], ['On/off court', 'on off court net impact', 'advanced', 'diff'],
@@ -1004,7 +1023,7 @@
     var list = seasonGames().filter(function (g) { return g.status === 'final' && oppKey(g.opponent) === key; });
     var shown = list.length ? list[0].opponent : name, ctx = statsCtx(false);
     ctx.filter = 'This season' + (list.some(function (g) { return g.type === 'scrimmage'; }) ? ' (games and scrimmages)' : '');
-    var S = window.SBStatsCalc.compute(list, seasonPlayers());
+    var S = window.SBStatsCalc.compute(list, seasonPlayers(), gsBase());
     var h = [pageHead('Scouting · ' + shown, '<button class="back" data-a="goBack">‹ Back</button>', '<button class="btn sm" data-a="print">Print</button>')];
     h.push('<div class="sx-wrap">' + window.SBStats.scout(S, ctx, shown) + '</div>');
     return h.join('');
@@ -1454,10 +1473,11 @@
   }
 
   // With no foul-out limit (scrimmages) the usual 5 boxes still show, with "+2" past five.
-  function foulBoxes(pf, rules, tf) {
+  function foulBoxes(pf, rules, tf, ff) {
     var n = rules.foulOut > 0 ? rules.foulOut : 5, s = '<span class="boxes">';
     for (var i = 0; i < n; i++) s += '<span class="box' + (i < pf ? ' on' : '') + '"></span>';
-    return s + '</span>' + (pf > n ? '<span class="pf-over num">+' + (pf - n) + '</span>' : '') + (tf ? '<span class="tag-t">' + tf + 'T</span>' : '');
+    return s + '</span>' + (pf > n ? '<span class="pf-over num">+' + (pf - n) + '</span>' : '') + (tf ? '<span class="tag-t">' + tf + 'T</span>' : '') +
+      (ff ? '<span class="tag-t">' + ff + 'F</span>' : '');
   }
 
   function outTag(l, rules) {
@@ -1466,9 +1486,10 @@
   }
 
   // One message for everything a foul changed, so warnings never replace each other.
-  function foulNotice(name, l, rules, wasTech, ours) {
+  function foulNotice(name, l, rules, wasTech, ours, wasFlagrant) {
     var why = C.outReason(l, rules), sub = ours ? ' Make a sub.' : '';
-    if (why === 'ejected') return name + ' is ejected (' + l.tf + ' technicals).' + sub;
+    if (why === 'ejected') return name + ' is ejected (' + (rules.techOut > 0 && l.tf >= rules.techOut ? l.tf + ' technicals' : l.ff > 1 ? l.ff + ' flagrant fouls' : 'flagrant foul') + ').' + sub;
+    if (wasFlagrant) return name + ': flagrant foul' + (l.ff > 1 ? ' (' + l.ff + ')' : '') + '. Two free throws.';
     if (why === 'fouled') return name + ' has fouled out.' + sub;
     var out = [];
     if (wasTech && rules.techOut > 1 && l.tf === rules.techOut - 1) out.push(name + ' has ' + l.tf + ' technical' + (l.tf > 1 ? 's' : '') + '. One more is an ejection.');
@@ -1482,14 +1503,14 @@
       var id = g.onCourt[i];
       if (!id) { h.push('<button class="card empty" data-a="drawer" data-x="bench">+ Put a player in</button>'); continue; }
       var p = player(id) || R.findPlayer(g, meta, id) || { num: '?', first: '?' };
-      var l = c.players[id] || C.emptyLine(), st = C.foulState(l.pf, c.rules, l.tf);
+      var l = c.players[id] || C.emptyLine(), st = C.foulState(l.pf, c.rules, l.tf, l.ff);
       var cls = 'card' + (ui.sel === id ? ' sel' : '') + (st === 'warn' ? ' warn' : '') + (st === 'out' ? ' out' : '') +
         (ui.flash === id ? ' hit' : '');
       h.push('<button class="' + cls + '" data-a="pick" data-x="' + id + '"' + (ui.flash === id ? ' data-flash="1"' : '') + '>' +
         '<span class="jr">' + esc(jerseyOf(p)) + '</span><span class="nm"><b>' + esc(shortName(p)) + '</b><small>FG ' + l.fgm + '/' + l.fga +
         ' · 3P ' + l.tpm + '/' + l.tpa + ' · FT ' + l.ftm + '/' + l.fta + ' · REB ' + (l.oreb + l.dreb) + '</small></span>' +
         '<span class="' + (st === 'warn' ? 'warn' : st === 'out' ? 'out' : '') + '">' + outTag(l, c.rules) +
-        foulBoxes(l.pf, c.rules, l.tf) + '</span><span class="pts">' + l.pts + '<small>PTS</small></span></button>');
+        foulBoxes(l.pf, c.rules, l.tf, l.ff) + '</span><span class="pts">' + l.pts + '<small>PTS</small></span></button>');
     }
     h.push('</div>');
     return h.join('');
@@ -1503,11 +1524,11 @@
     var nums = (g.oppNums || []).slice().sort(function (a, b) { return R.byJersey({ num: a }, { num: b }); });
     var h = ['<div class="opp-rows' + (nums.length > 8 ? ' dense' : '') + '">'];
     nums.forEach(function (n) {
-      var l = c.opp[n] || C.emptyLine(), st = C.foulState(l.pf, c.rules, l.tf);
+      var l = c.opp[n] || C.emptyLine(), st = C.foulState(l.pf, c.rules, l.tf, l.ff);
       var cls = 'card' + (ui.side === 'them' && ui.oppSel === n ? ' osel' : '') + (st === 'warn' ? ' warn' : '') + (st === 'out' ? ' out' : '');
       h.push('<button class="' + cls + '" data-a="oppPick" data-x="' + esc(n) + '"><span class="jr">' + esc(n) + '</span>' +
         '<span class="nm"><span class="' + (st === 'warn' ? 'warn' : st === 'out' ? 'out' : '') + '">' + outTag(l, c.rules) +
-        foulBoxes(l.pf, c.rules, l.tf) + '</span><small>FG ' + l.fgm + ' · 3P ' + l.tpm + ' · FT ' + l.ftm + '</small></span>' +
+        foulBoxes(l.pf, c.rules, l.tf, l.ff) + '</span><small>FG ' + l.fgm + ' · 3P ' + l.tpm + ' · FT ' + l.ftm + '</small></span>' +
         '<span class="pts">' + l.pts + '<small>PTS</small></span></button>');
     });
     var tl = c.opp[''] || C.emptyLine();
@@ -1522,10 +1543,10 @@
     var nums = (g.oppNums || []).slice().sort(function (a, b) { return R.byJersey({ num: a }, { num: b }); });
     var h = ['<div class="opp">'];
     nums.forEach(function (n) {
-      var l = c.opp[n] || C.emptyLine(), st = C.foulState(l.pf, c.rules, l.tf);
+      var l = c.opp[n] || C.emptyLine(), st = C.foulState(l.pf, c.rules, l.tf, l.ff);
       h.push('<button class="chip' + (ui.oppSel === n ? ' sel' : '') + (st === 'out' ? ' out' : '') + '" data-a="oppPick" data-x="' + esc(n) + '">' +
         '<span class="num">' + esc(n) + '</span><small>' + l.pts + ' pts</small><span class="' + (st === 'warn' ? 'warn' : st === 'out' ? 'out' : '') + '">' +
-        foulBoxes(l.pf, c.rules, l.tf) + '</span></button>');
+        foulBoxes(l.pf, c.rules, l.tf, l.ff) + '</span></button>');
     });
     var tl = c.opp[''] || C.emptyLine();
     h.push('<button class="chip team' + (ui.oppSel === null && ui.side === 'them' ? ' sel' : '') + '" data-a="oppPick" data-x=""><span class="num">TEAM</span><small>' + tl.pts + ' pts</small><small>no number</small></button>');
@@ -1543,7 +1564,7 @@
     }
     if (ui.prompt && ui.prompt.k === 'ftWho') {
       var pw = ui.prompt, hw = ['<div class="pad-head ask"><span class="lbl">' + (pw.tm === 'us' ? '' : esc(g.opponent) + ' ') +
-        (pw.bonus ? 'Bonus · who shoots?' : 'Who shoots?') + '</span>'];
+        (pw.flag ? 'flagrant, 2 shots · who shoots?' : pw.bonus ? 'Bonus · who shoots?' : 'Who shoots?') + '</span>'];
       if (pw.tm === 'us') g.onCourt.filter(Boolean).forEach(function (id) {
         hw.push('<button class="qk" data-a="ftWho" data-x="' + id + '">' + esc(jerseyOf(player(id) || {})) + '</button>');
       });
@@ -1598,16 +1619,20 @@
     return '<button class="k ' + (cls || '') + '" data-a="' + a + '" data-x="' + x + '"><b>' + big + '</b><small>' + small + '</small></button>';
   }
 
+  // Five rows: shots, misses, rebounds and the rest, the extra plays (extra pass, defensive stop,
+  // charge, grenade), then fouls and the clutch shot. Grenade and clutch shot ask what the shot was.
   function ourPad() {
-    return '<div class="pad">' +
+    return '<div class="pad five">' +
       key('act', 'make:2', '+2', 'Made 2', 'make') + key('act', 'make:3', '+3', 'Made 3', 'make') +
       key('act', 'make:1', '+1', 'Made FT', 'make') + key('act', 'ast:', 'AST', 'Assist', 'stat') +
       key('act', 'miss:2', '×2', 'Missed 2', 'miss') + key('act', 'miss:3', '×3', 'Missed 3', 'miss') +
       key('act', 'miss:1', '×1', 'Missed FT', 'miss') + key('act', 'stl:', 'STL', 'Steal', 'stat') +
       key('act', 'reb:o', 'OREB', 'Off. rebound', 'stat') + key('act', 'reb:d', 'DREB', 'Def. rebound', 'stat') +
       key('act', 'blk:', 'BLK', 'Block', 'stat') + key('act', 'to:', 'TO', 'Turnover', 'stat') +
+      key('act', 'xp:', 'XP', 'Extra pass', 'stat') + key('act', 'dstop:', 'STOP', 'Def. stop', 'stat') +
+      key('act', 'chg:', 'CHG', 'Took a charge', 'stat') + key('shotAsk', 'grenade', 'GRENADE', 'Made 3 · 2 · miss', 'stat long') +
       key('act', 'foul:p', 'FOUL', 'Personal foul', 'foul') + key('act', 'foul:t', 'TECH', 'Technical', 'foul') +
-      key('act', 'chg:', 'CHG', 'Took a charge', 'stat') + key('subKey', '', 'SUB', 'Substitute', 'stat') +
+      key('act', 'foul:f', 'FLAG', 'Flagrant foul', 'foul') + key('shotAsk', 'clutch', 'CLUTCH', 'Clutch shot', 'make long') +
       '</div>';
   }
 
@@ -1615,7 +1640,7 @@
     return '<div class="pad">' +
       key('oppAct', 'make:2', '+2', 'Made 2', 'make') + key('oppAct', 'make:3', '+3', 'Made 3', 'make') +
       key('oppAct', 'make:1', '+1', 'Made FT', 'make') + key('drawer', 'keypad', '#', 'New number', 'stat') +
-      key('oppAct', 'foul:p', 'FOUL', 'Personal foul', 'foul wide') + key('oppAct', 'foul:t', 'TECH', 'Technical', 'foul') +
+      key('oppAct', 'foul:p', 'FOUL', 'Personal foul', 'foul') + key('oppAct', 'foul:f', 'FLAG', 'Flagrant foul', 'foul') + key('oppAct', 'foul:t', 'TECH', 'Technical', 'foul') +
       key('side', 'us', '‹', 'Back to ' + esc(meta.team.short || 'us'), 'stat') +
       '</div>';
   }
@@ -1663,12 +1688,31 @@
       var bt = ui.boxTab === 'them' ? 'them' : 'us';
       h = '<div class="seg box-tabs"><button data-a="boxTab" data-x="us" class="' + (bt === 'us' ? 'on' : '') + '">' + esc(meta.team.name) + '</button>' +
         '<button data-a="boxTab" data-x="them" class="' + (bt === 'them' ? 'on' : '') + '">' + esc(g.opponent || 'Opponent') + '</button></div>' +
-        R.liveBox(g, meta, meta.settings.names || 'first', bt);
+        R.liveBox(g, meta, meta.settings.names || 'first', bt, gsBase());
       return sheet('Box score · ' + meta.team.name + ' ' + c.score.us + ', ' + (g.opponent || 'Opponent') + ' ' + c.score.them, h,
         (hasPlayed(g.opponent) ? '<button class="btn ghost" data-a="go" data-x="#scout/' + encodeURIComponent(g.opponent) + '">Scouting report</button>' : '') +
         '<button class="btn ghost" data-a="go" data-x="#report/' + g.id + '">Full report</button><button class="btn pri" data-a="closeDrawer">Done</button>');
     }
-    if (d === 'bench' || d === 'replace') {
+    if (d === 'grenade' || d === 'clutch') {
+      var sp = player(ui.sel) || {}, who2 = pTag(sp) || 'Player';
+      if (d === 'grenade') {
+        h = '<p class="note" style="margin-top:0">A grenade counts as a field goal attempt either way.</p><div class="stack">' +
+          '<button class="btn pri" data-a="act" data-x="make:3:gr">Made 3-pointer<small>+3</small></button>' +
+          '<button class="btn pri" data-a="act" data-x="make:2:gr">Made 2-pointer<small>+2</small></button>' +
+          '<button class="btn" data-a="act" data-x="miss:' + (ui.grMiss || 2) + ':gr">Missed<small>' + (ui.grMiss === 3 ? '3-point try' : '2-point try') + '</small></button>' +
+          '<div class="seg gr-miss"><span>A miss counts as a</span><button data-a="grMiss" data-x="2" class="' + (ui.grMiss === 3 ? '' : 'on') + '">2-point try</button>' +
+          '<button data-a="grMiss" data-x="3" class="' + (ui.grMiss === 3 ? 'on' : '') + '">3-point try</button></div></div>';
+        return sheet('Grenade · ' + who2, h, '<button class="btn ghost" data-a="closeDrawer">Cancel</button>', true);
+      }
+      var mg = c.score.us - c.score.them, close = Math.abs(mg) <= 8;
+      h = '<p class="note" style="margin-top:0">A made shot with <b>30 seconds or less</b> left and the score <b>within 8</b>. Now: ' + esc(meta.team.short || meta.team.name) + ' ' +
+        c.score.us + '–' + c.score.them + (mg ? ' (' + (mg > 0 ? 'up ' : 'down ') + Math.abs(mg) + ')' : ' (tied)') + '.' +
+        (close ? '' : ' <b class="warn-t">That’s more than 8 apart.</b>') + '</p><div class="stack">' +
+        '<button class="btn pri" data-a="act" data-x="make:2:cl">Made 2-pointer<small>+2</small></button>' +
+        '<button class="btn pri" data-a="act" data-x="make:3:cl">Made 3-pointer<small>+3</small></button></div>';
+      return sheet('Clutch shot · ' + who2, h, '<button class="btn ghost" data-a="closeDrawer">Cancel</button>', true);
+    }
+    if (d === 'bench') {
       var court = g.onCourt.filter(Boolean), bench = seasonPlayers().filter(function (p) { return court.indexOf(p.id) < 0; });
       var pend = ui.pendSub;
       var benchBtn = function (p, action) {
@@ -1677,11 +1721,6 @@
           (!on && why ? ' disabled' : '') + '><span class="num">' + esc(jerseyOf(p)) + '</span><span>' + esc(shortName(p)) + '<small>' + l.pts + ' pts · ' + l.pf + ' PF' +
           (l.tf ? ' · ' + l.tf + 'T' : '') + (why ? (why === 'ejected' ? ' · EJECTED' : ' · OUT') : '') + '</small></span></button>';
       };
-      if (d === 'replace') {
-        h = '<div class="bench">' + bench.map(function (p) { return benchBtn(p, 'replaceWith'); }).join('') + '</div>';
-        return sheet('Who’s coming in for ' + subName(ui.subOut) + '?', h,
-          '<button class="btn ghost" data-a="drawer" data-x="bench">Other subs</button><button class="btn" data-a="closeDrawer">Cancel</button>');
-      }
       // A draft of the next lineup: tap anyone in or out, in any order; nothing changes until Save,
       // which needs a full five (or everyone still eligible, if fewer than five can play).
       var lu = ui.lineup || court.slice(), need = lineupNeed(g, court), n = lu.length;
@@ -1822,7 +1861,7 @@
         '<button class="btn" data-a="printReport" data-x="us">' + esc(meta.team.name) + ' page</button>' +
         '<button class="btn" data-a="printReport" data-x="them">' + esc(g.opponent || 'Opponent') + ' page</button></div>', '<button class="btn ghost" data-a="closeDrawer">Cancel</button>', true));
     }
-    var ro = { names: names, logo: LOGO, oppLogo: oppLogo(g.opponent), side: side };
+    var ro = { names: names, logo: LOGO, oppLogo: oppLogo(g.opponent), side: side, gsBase: gsBase() };
     h.push('<style>' + R.CSS + '</style><div class="rpt-wrap">' + (full ? R.render(g, meta, ro) : R.overview(g, meta, ro) +
       '<div class="ov-more no-print"><button class="btn pri" data-a="reportFull" data-x="1">Detailed stats ›</button><span>Full box score, shooting, the margin chart, lineups, the running score and the opponent’s page.</span></div>') + '</div>');
     return h.join('');
@@ -1848,7 +1887,7 @@
     var reset = { quarter: r.periods === 2 ? 'each half' : 'each quarter', half: 'each half', game: 'never' }[r.bonusReset];
     return esc(r.name) + ': ' + r.periods + ' ' + per + ' × ' + r.periodMinutes + ' min' +
       (r.openEnded ? ' (more can be added)' : '') + (r.scoreResets ? ' · score restarts each ' + (r.periods === 2 ? 'half' : 'quarter') : '') +
-      ' · ' + (r.foulOut ? 'foul out at ' + r.foulOut : 'no foul-outs') + (r.techOut ? ', ejected at ' + r.techOut + ' techs' : '') +
+      ' · ' + (r.foulOut ? 'foul out at ' + r.foulOut : 'no foul-outs') + (r.techOut ? ', ejected at ' + r.techOut + ' techs' : '') + (r.flagrantOut ? (r.flagrantOut === 1 ? ' or a flagrant' : ' or ' + r.flagrantOut + ' flagrants') : '') +
       (r.bonusAt ? ' · bonus on team foul ' + r.bonusAt + (r.doubleBonusAt ? ' (double on ' + r.doubleBonusAt + ')' : '') + ', fouls reset ' + reset : ' · no bonus') +
       (r.shotFoulAward ? ' · shooting fouls: points + 1 free throw (after +1 it asks which)' : '') +
       (r.timeoutsUnlimited ? ' · unlimited timeouts'
@@ -1874,7 +1913,7 @@
       '<h3 class="rules-hd">Game</h3><div class="form rules">' + num('periods', 'Periods (4 = quarters)') + num('periodMinutes', 'Minutes each') +
       sel('scoreResets', 'Score', [['0', 'Running total'], ['1', 'Restarts 0–0 each period']]) +
       sel('openEnded', 'After the last period', [['0', 'Overtime if tied'], ['1', 'Add periods any time']]) + num('otMinutes', 'OT minutes') + '</div>' +
-      '<h3 class="rules-hd">Fouls</h3><div class="form rules">' + num('foulOut', 'Foul out at (0 = never)') + num('techOut', 'Ejected at techs (0 = never)') +
+      '<h3 class="rules-hd">Fouls</h3><div class="form rules">' + num('foulOut', 'Foul out at (0 = never)') + num('techOut', 'Ejected at techs (0 = never)') + num('flagrantOut', 'Ejected at flagrants (0 = never)') +
       num('bonusAt', 'Bonus on team foul (0 = none)') + num('doubleBonusAt', 'Double bonus on (0 = none)') +
       sel('bonusReset', 'Team fouls reset', [['quarter', 'Each period'], ['half', 'Each half'], ['game', 'Never']]) +
       sel('otFoulsCarry', 'Team fouls in OT', [['1', 'Carry over'], ['0', 'Start at 0']]) +
@@ -1937,6 +1976,14 @@
       pctSel('two', '2-pointers') + pctSel('three', '3-pointers') + pctSel('ft', 'Free throws') +
       '</div><p class="note">Switch a shot type to N/A if you don’t record its misses, so it doesn’t show a false 100%. FG% counts 2s and 3s, so it shows N/A if either is off. Applies to all reports and season stats.</p>');
 
+    var gi = gsInfo(), au = gi.manual ? gi.auto : gi;
+    h.push('<h2>Game Score</h2><p class="note">Game Score = 50 × (raw score ÷ A)<sup>0.65</sup>, so 50 is an average game. <b>A = ' + (Math.round(gi.a * 100) / 100) + '</b>' +
+      (gi.manual ? ' (set here).' : au.fallback ? ' (a starting value: there are no finished games to work it out from yet).'
+        : ', the average raw score per player per game over ' + au.n + ' player-games in ' + au.games + ' finished game' + (au.games === 1 ? '' : 's') +
+        (au.newOnly ? ' recorded with extra passes, defensive stops, grenades and clutch shots' : '') + '.') +
+      ' It updates as games finish.</p><div class="form"><div class="fld xs" style="flex-basis:14rem"><label for="s-gsb">A (blank = work it out)</label><input id="s-gsb" type="number" step="0.1" min="0" inputmode="decimal" data-setting="gsBase" value="' +
+      esc(meta.settings.gsBase || '') + '" placeholder="' + (au && !au.fallback ? Math.round(au.a * 100) / 100 : '') + '"></div></div>' +
+      '<p class="note">Set A by hand to match another book, or to keep scores comparable across seasons. Older games don’t have extra passes, defensive stops, grenades or clutch shots, so once 3 games have been scored with them, A comes from those games only.</p>');
     h.push('<h2>Player ratings</h2><div class="form"><div class="fld"><label for="s-rt">Player ratings (OVR)</label><select id="s-rt" data-setting="ratings">' +
       '<option value="1"' + (s.ratings !== false ? ' selected' : '') + '>Show on player pages and stats</option>' +
       '<option value="0"' + (s.ratings === false ? ' selected' : '') + '>Hide them (EFF, PER and the rest stay)</option></select></div></div>' +
@@ -2046,8 +2093,9 @@
 
   // Live: our team stat
   actions.act = function (x) {
-    var g = gameById(route.id), parts = x.split(':'), t = parts[0], v = parts[1];
+    var g = gameById(route.id), parts = x.split(':'), t = parts[0], v = parts[1], tag = parts[2];
     clearFtPrompt();
+    if (tag) ui.drawer = null;   // the grenade / clutch shot popup
     if (!ui.sel && t === 'foul' && v === 't') { ui.drawer = 'tech-us'; ui.techBench = false; return render(); }
     if (!ui.sel) { padMsg('Pick a player first'); return render(); }
     if (t === 'make' || t === 'miss') v = parseInt(v, 10);
@@ -2056,7 +2104,10 @@
       padMsg(C.outReason(pl, c.rules) === 'ejected' ? 'That player has been ejected' : 'That player has already fouled out');
       return render();
     }
-    var e = addEvent(g, 'us', ui.sel, t, v === '' ? undefined : v);
+    var extra = null;
+    if (tag === 'gr') extra = { gr: 1 };
+    if (tag === 'cl') extra = { cl: 1 };
+    var e = addEvent(g, 'us', ui.sel, t, v === '' ? undefined : v, extra);
     ui.flash = ui.sel;
     if (t === 'make' && v > 1) ui.prompt = { k: 'ast', p: ui.sel };
     else if (t === 'miss') ui.prompt = { k: 'reb', p: ui.sel };
@@ -2064,11 +2115,12 @@
     else if (t === 'make' && v === 1) askFreeThrow(g, e);
     if (t === 'foul') {
       var after = C.computeGame(g), p = player(ui.sel);
-      var notes = [foulNotice(pTag(p), after.players[ui.sel], after.rules, v === 't', true)];
+      var notes = [foulNotice(pTag(p), after.players[ui.sel], after.rules, v === 't', true, v === 'f')];
       if (after.shooting.them && after.currentFouls.us === after.rules.bonusAt - 1) notes.push(g.opponent + ' shoot on the next foul (bonus).');
       notes = notes.filter(Boolean);
       if (notes.length) toast(notes.join(' '), notes.length > 1 || C.outReason(after.players[ui.sel], after.rules) ? 5000 : 0);
       if (v === 'p') startFtPrompt(g, 'them');
+      if (v === 'f') startFtPrompt(g, 'them', true);
     }
     // Free throws usually come in pairs: keep the shooter selected. After a rebound or steal the same
     // player often scores next (a putback, a layup), so they stay selected too; tap another player to switch.
@@ -2076,6 +2128,15 @@
     render();
     return e;
   };
+
+  // GRENADE and CLUTCH keys: pick the player first, then the popup asks what the shot was.
+  actions.shotAsk = function (x) {
+    clearFtPrompt();
+    if (!ui.sel) { padMsg('Pick a player first'); return render(); }
+    ui.drawer = x; ui.prompt = null;
+    render();
+  };
+  actions.grMiss = function (x) { ui.grMiss = parseInt(x, 10) === 3 ? 3 : 2; render(); };
 
   actions.promptPick = function (x) {
     var g = gameById(route.id), pr = ui.prompt;
@@ -2098,11 +2159,12 @@
   // ----- Free throws after a foul -----
   // tm = the team shooting. Offered after every personal foul (it may be a shooting foul even before the
   // bonus); nothing is recorded until a shooter is picked. Scrimmage rules score fouled shots their own way.
-  function startFtPrompt(g, tm) {
+  // flagrant: always two shots, no question first.
+  function startFtPrompt(g, tm, flagrant) {
     var c = C.computeGame(g), r = c.rules;
     if (r.shotFoulAward) return;
-    var bonus = c.inBonus[tm];
-    ui.prompt = { k: 'ftWho', tm: tm, bonus: bonus, ask: !bonus, n: 2, oneAndOne: bonus && r.doubleBonusAt > 0 && !c.inDoubleBonus[tm] };
+    var bonus = c.inBonus[tm] || !!flagrant;
+    ui.prompt = { k: 'ftWho', tm: tm, bonus: bonus, flag: !!flagrant, ask: !bonus, n: 2, oneAndOne: !flagrant && bonus && r.doubleBonusAt > 0 && !c.inDoubleBonus[tm] };
     if (bonus) ui.side = tm;   // show the shooting team's players / numbers
   }
   // Taps that answer the prompt strip (any other tap dismisses it).
@@ -2147,7 +2209,7 @@
     var e = addEvent(g, 'them', num, 'foul', v);
     if (link) { e.of = link; saveGame(g); }
     var c = C.computeGame(g);
-    var note = num ? foulNotice(g.opponent + ' #' + num, c.opp[num], c.rules, v === 't') : '';
+    var note = num ? foulNotice(g.opponent + ' #' + num, c.opp[num], c.rules, v === 't', false, v === 'f') : (v === 'f' ? 'Flagrant foul on ' + g.opponent + '. Two free throws.' : '');
     if (confirm) note = confirm + (note ? ' ' + note : '');
     if (note) toast(note, num && C.outReason(c.opp[num], c.rules) ? 5000 : 0);
   }
@@ -2159,7 +2221,7 @@
     clearFtPrompt();
     if (t === 'make') v = parseInt(v, 10);
     if (t === 'foul' && v === 't' && !ui.oppSel) { ui.drawer = 'tech-them'; ui.techBench = false; return render(); }
-    if (t === 'foul') { oppFoul(g, ui.oppSel || '', v); if (v === 'p') startFtPrompt(g, 'us'); }
+    if (t === 'foul') { oppFoul(g, ui.oppSel || '', v); if (v === 'p') startFtPrompt(g, 'us'); if (v === 'f') startFtPrompt(g, 'us', true); }
     else {
       var e = addEvent(g, 'them', ui.oppSel || '', t, v);
       if (t === 'make' && v === 1) askFreeThrow(g, e);
@@ -2300,14 +2362,14 @@
     var c = C.computeGame(g), r = c.rules, us = c.score.us, them = c.score.them, res = us > them ? 'win' : us < them ? 'loss' : 'tie';
     var scrim = g.type === 'scrimmage', ot = !r.openEnded && c.periods > r.periods;
     var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    // Top performer by game score.
-    var star = null, Calc = window.SBStatsCalc;
+    // Top performer by Game Score.
+    var star = null, A = gsBase();
     Object.keys(c.players).forEach(function (id) {
-      var l = c.players[id], v = Calc ? Calc.gmsc(l) : l.pts;
+      var l = c.players[id], v = C.rawScore(l);
       if (!star || v > star.v) star = { id: id, l: l, v: v };
     });
     var sp = star && (player(star.id) || R.findPlayer(g, meta, star.id));
-    var starText = star && star.l.pts + star.l.oreb + star.l.dreb + star.l.ast > 0 ? esc(pTag(sp || {}) || 'Player') + ' · <b>' + star.l.pts + '</b> pts · ' +
+    var starText = star && star.l.pts + star.l.oreb + star.l.dreb + star.l.ast > 0 ? esc(pTag(sp || {}) || 'Player') + ' · Game Score <b>' + C.fmtGs(C.gameScore(star.l, A)) + '</b> · <b>' + star.l.pts + '</b> pts · ' +
       (star.l.oreb + star.l.dreb) + ' reb · ' + star.l.ast + ' ast' + (star.l.stl ? ' · ' + star.l.stl + ' stl' : '') : '';
     // Period boxes, each marked with who won it.
     // Only periods actually played (a game ended early doesn't show empty ones).
@@ -2485,22 +2547,6 @@
     render();
   };
 
-  // SUB key on the pad: with one of our players picked, go straight to "who replaces them?".
-  actions.subKey = function () {
-    var g = gameById(route.id);
-    ui.pendSub = null; ui.lineup = null;
-    if (ui.sel && g.onCourt.indexOf(ui.sel) >= 0) { ui.subOut = ui.sel; ui.drawer = 'replace'; }
-    else ui.drawer = 'bench';
-    render();
-  };
-  actions.replaceWith = function (x) {
-    var g = gameById(route.id);
-    if (blockedFromCourt(g, x)) return;
-    swapPlayers(g, ui.subOut, x);
-    toast(subName(x) + ' in for ' + subName(ui.subOut));
-    ui.drawer = null; ui.subOut = null;
-    render();
-  };
 
   actions.drawer = function (x) {
     // 'keypad-chg' is the number keypad opened from the charge sheet: the number gets the offensive foul.
@@ -2532,7 +2578,7 @@
   actions.printReport = function (x) {
     var g = gameById(route.id);
     if (!g) return;
-    var names = ui.reportNames || meta.settings.names || 'first', o = { names: names, logo: LOGO, oppLogo: oppLogo(g.opponent) };
+    var names = ui.reportNames || meta.settings.names || 'first', o = { names: names, logo: LOGO, oppLogo: oppLogo(g.opponent), gsBase: gsBase() };
     // Both: our page (with the game sections), then only their own numbers, so nothing prints twice.
     if (x === 'overview') return printHtml(R.overview(g, meta, o));
     var sides = x === 'both' ? ['us', 'them'] : [x];
@@ -2712,7 +2758,7 @@
       id: uid(), seasonId: meta.currentSeasonId, opponent: name, date: draft.date || today(), location: (draft.location || '').trim(),
       homeAway: draft.homeAway, rules: C.copyRules(draft.rules || meta.settings.rules), quarter: 1, status: 'live', events: [], seq: 0,
       onCourt: draft.starters.slice(), appeared: draft.starters.slice(), starters: draft.starters.slice(), roster: roster,
-      oppNums: parseNums(draft.oppNumsText), created: Date.now(), publishedUrl: '', publishId: '', subLog: true,
+      oppNums: parseNums(draft.oppNumsText), created: Date.now(), publishedUrl: '', publishId: '', subLog: true, statsV: 2,
       type: draft.type === 'scrimmage' ? 'scrimmage' : 'game'
     };
     games.push(g);
@@ -2954,7 +3000,7 @@
 
   actions.dlReport = function () {
     var g = gameById(route.id), names = ui.reportNames || meta.settings.names;
-    download(reportFileName(g), R.standalone(g, meta, { names: names, logo: tigerData, oppLogo: logoData(oppLogo(g.opponent)) }), 'text/html');
+    download(reportFileName(g), R.standalone(g, meta, { names: names, logo: tigerData, oppLogo: logoData(oppLogo(g.opponent)), gsBase: gsBase() }), 'text/html');
     toast('Report file saved to Downloads.');
   };
 
@@ -2962,15 +3008,15 @@
   // works without Wi-Fi for Bluetooth. The email-style summary goes along as the message text.
   actions.shareReport = function () {
     var g = gameById(route.id), names = ui.reportNames || meta.settings.names;
-    var file = new File([R.standalone(g, meta, { names: names, logo: tigerData, oppLogo: logoData(oppLogo(g.opponent)) })], reportFileName(g), { type: 'text/html' });
+    var file = new File([R.standalone(g, meta, { names: names, logo: tigerData, oppLogo: logoData(oppLogo(g.opponent)), gsBase: gsBase() })], reportFileName(g), { type: 'text/html' });
     if (!canShareFiles([file])) { toast('This browser can’t share files. Use Save file instead.'); return; }
-    navigator.share({ files: [file], title: R.title(g, meta), text: R.plainText(g, meta, { names: names, url: g.publishedUrl }) })['catch'](function (err) {
+    navigator.share({ files: [file], title: R.title(g, meta), text: R.plainText(g, meta, { names: names, url: g.publishedUrl, gsBase: gsBase() }) })['catch'](function (err) {
       if (err && err.name !== 'AbortError') toast('Couldn’t share the file (' + err.name + '). Use Save file instead.');
     });
   };
   actions.email = function () {
     var g = gameById(route.id), names = ui.reportNames || meta.settings.names;
-    var subject = R.title(g, meta), body = R.plainText(g, meta, { names: names, url: g.publishedUrl });
+    var subject = R.title(g, meta), body = R.plainText(g, meta, { names: names, url: g.publishedUrl, gsBase: gsBase() });
     if (navigator.share && g.publishedUrl) {
       navigator.share({ title: subject, text: body, url: g.publishedUrl })['catch'](function () {});
       return;
@@ -2998,7 +3044,7 @@
     };
     xhr.onerror = xhr.ontimeout = function () { toast('Publish failed: no response from the server.'); };
     toast('Publishing…');
-    xhr.send(R.standalone(g, meta, { names: names, logo: tigerData, oppLogo: logoData(oppLogo(g.opponent)) }));
+    xhr.send(R.standalone(g, meta, { names: names, logo: tigerData, oppLogo: logoData(oppLogo(g.opponent)), gsBase: gsBase() }));
   };
 
   actions.deleteGame = function () {
@@ -3399,9 +3445,9 @@
       meta.settings.pct[k] = el.value === '1';
       saveMeta();
     } else if ((k = el.getAttribute('data-setting'))) {
-      meta.settings[k] = k === 'ratings' ? el.value === '1' : el.value.trim();
+      meta.settings[k] = k === 'ratings' ? el.value === '1' : k === 'gsBase' ? (parseFloat(el.value) > 0 ? parseFloat(el.value) : '') : el.value.trim();
       saveMeta();
-      if (k === 'keepAwake') { syncWake(); render(); }
+      if (k === 'keepAwake' || k === 'gsBase') { if (k === 'keepAwake') syncWake(); render(); }
     } else if (el.getAttribute('data-season')) {
       var sid = el.value, sn = find(meta.seasons, sid);
       ask({ title: 'Switch to ' + (sn ? sn.name : 'that season') + '?', ok: 'Switch season', body: '<p class="note">It becomes the current season on every device: the roster, schedule and stats shown are that season’s. Nothing is deleted.</p>' },

@@ -7,7 +7,10 @@
  *                p: playerId (us) or jersey string (them, '' = unknown),
  *                t: type, v: value }
  * Types: 'make' (v 1|2|3), 'miss' (v 1|2|3), 'reb' (v 'o'|'d'), 'ast', 'stl',
- *        'blk', 'to', 'chg' (charge taken), 'foul' (v 'p'|'t'), 'timeout' (v 'full'|'short'),
+ *        'blk', 'to', 'chg' (charge taken), 'foul' (v 'p'|'t'|'f' flagrant), 'timeout' (v 'full'|'short'),
+ *        'xp' (extra pass), 'dstop' (defensive stop).
+ *        Shots can carry gr: 1 (a grenade: counts as a field goal attempt and a grenade attempt) and
+ *        makes cl: 1 (a clutch shot: last 30 seconds, score within 8).
  *        Technicals off the court carry w: 'hc' head coach, 'ac' assistant, 'team' (p ''), or
  *        'bench' for a bench player (p = the player; counts against the head coach too).
  *        'sub' (v 'in'|'out'; only in games with subLog: true, which start from game.starters),
@@ -23,6 +26,7 @@
     periodMinutes: 8,
     foulOut: 5,            // 0 = players never foul out
     techOut: 2,            // technical fouls that eject a player (NFHS); 0 = no limit
+    flagrantOut: 1,        // flagrant fouls that eject a player (NFHS: the first); 0 = no limit
     coachTechDirect: 2,    // head coach ejected at this many direct technicals; 0 = never
     coachTechTotal: 3,     // …or this many in all (direct + assistant + bench players); 0 = never
     benchTechTeamFoul: true, // coach, assistant and team technicals count as team fouls
@@ -54,7 +58,7 @@
   function scrimmageRules(base) {
     var r = copyRules(base);
     r.name = 'Scrimmage';
-    r.periods = 6; r.foulOut = 0; r.techOut = 0; r.bonusAt = 0; r.doubleBonusAt = 0;
+    r.periods = 6; r.foulOut = 0; r.techOut = 0; r.flagrantOut = 0; r.bonusAt = 0; r.doubleBonusAt = 0;
     r.coachTechDirect = 0; r.coachTechTotal = 0;
     r.timeoutsUnlimited = true; r.scoreResets = true; r.openEnded = true; r.shotFoulAward = true;
     return r;
@@ -82,7 +86,10 @@
 
   function emptyLine() {
     return { pts: 0, fgm: 0, fga: 0, tpm: 0, tpa: 0, ftm: 0, fta: 0,
-             oreb: 0, dreb: 0, ast: 0, stl: 0, blk: 0, to: 0, pf: 0, tf: 0, chg: 0, awd: 0 };
+             oreb: 0, dreb: 0, ast: 0, stl: 0, blk: 0, to: 0, pf: 0, tf: 0, chg: 0, awd: 0,
+             // ff flagrant fouls (in pf), ep extra passes, dfs defensive stops, ga/gm grenades tried/made
+             // (in fga/fgm), cs clutch shots made (in fgm), ej ejected (games, set by computeGame).
+             ff: 0, ep: 0, dfs: 0, ga: 0, gm: 0, cs: 0, ej: 0 };
   }
 
   function addShot(line, made, v) {
@@ -95,9 +102,15 @@
   }
 
   function applyToLine(line, e) {
+    if ((e.t === 'make' || e.t === 'miss') && e.v !== 1) {
+      if (e.gr) { line.ga++; if (e.t === 'make') line.gm++; }
+      if (e.cl && e.t === 'make') line.cs++;
+    }
     switch (e.t) {
       case 'make': addShot(line, true, e.v); break;
       case 'miss': addShot(line, false, e.v); break;
+      case 'xp': line.ep++; break;
+      case 'dstop': line.dfs++; break;
       case 'reb': if (e.v === 'o') line.oreb++; else line.dreb++; break;
       case 'ast': line.ast++; break;
       case 'stl': line.stl++; break;
@@ -105,7 +118,7 @@
       case 'to': line.to++; break;
       case 'chg': line.chg++; break;
       case 'award': line.pts += e.v; line.awd += e.v; break;
-      case 'foul': line.pf++; if (e.v === 't') line.tf++; break;
+      case 'foul': line.pf++; if (e.v === 't') line.tf++; if (e.v === 'f') line.ff++; break;
     }
   }
 
@@ -179,6 +192,11 @@
       }
     }
     r.periods = r.byPeriod.us.length;
+    // Ejected (technicals or flagrants): one per game, for Game Score.
+    [r.players, r.opp].forEach(function (lines) {
+      for (var id in lines) if (lines.hasOwnProperty(id)) lines[id].ej = outReason(lines[id], rules) === 'ejected' ? 1 : 0;
+    });
+    r.team.us.ej = 0; for (var pid in r.players) if (r.players.hasOwnProperty(pid)) r.team.us.ej += r.players[pid].ej;
 
     // Timeouts available = regulation + per-OT allotment for OT periods reached.
     // With timeouts per half, only the current half's timeouts count, and OT adds to the second half's.
@@ -261,20 +279,24 @@
 
   function fmtPm(n) { return n === undefined || n === null ? '—' : (n > 0 ? '+' + n : String(n)); }
 
-  // tf = technical fouls (already included in pf). 'warn' = one foul, or one technical, from leaving.
-  function foulState(pf, rules, tf) {
+  // tf = technical fouls, ff = flagrant fouls (both already included in pf).
+  // 'warn' = one foul, one technical or one flagrant from leaving.
+  function foulState(pf, rules, tf, ff) {
     rules = rules || DEFAULT_RULES;
-    var why = outReason({ pf: pf, tf: tf || 0 }, rules);
+    var why = outReason({ pf: pf, tf: tf || 0, ff: ff || 0 }, rules);
     if (why) return 'out';
     var lim = rules.foulOut > 0;
-    if ((lim && pf === rules.foulOut - 1) || (rules.techOut > 1 && tf === rules.techOut - 1)) return 'warn';
+    if ((lim && pf === rules.foulOut - 1) || (rules.techOut > 1 && tf === rules.techOut - 1) ||
+      (rules.flagrantOut > 1 && ff === rules.flagrantOut - 1)) return 'warn';
     return lim && pf >= rules.foulOut - 2 ? 'caution' : 'ok';
   }
 
-  // Why a player can no longer play: 'ejected' (technicals), 'fouled' (foul total) or ''.
+  // Why a player can no longer play: 'ejected' (technicals or flagrants), 'fouled' (foul total) or ''.
   function outReason(line, rules) {
     rules = rules || DEFAULT_RULES;
     if (rules.techOut > 0 && (line.tf || 0) >= rules.techOut) return 'ejected';
+    var fo = rules.flagrantOut === undefined ? DEFAULT_RULES.flagrantOut : rules.flagrantOut;
+    if (fo > 0 && (line.ff || 0) >= fo) return 'ejected';
     return rules.foulOut > 0 && line.pf >= rules.foulOut ? 'fouled' : '';
   }
 
@@ -332,6 +354,60 @@
       }
     }
     return { bestRun: best, biggestLead: biggest, leadChanges: changes, ties: ties };
+  }
+
+  /*
+   * Game Score. Raw score S from a stat line (one game, or several added together):
+   *   PTS + 0.4 FGM − 0.75 FGA − 0.4 FTA + 0.45 FTM + 0.75 OREB + 0.5 DREB + STL + AST + BLK
+   *   − 0.75 PF − 3 TECH − 2 FF − 10 EJ − TO + 1.25 CHG + 0.25 EP + 1.25 DFS + 0.7 GA + 0.25 CS
+   * A grenade attempt is also a field goal attempt, so it costs −0.75 + 0.7 = −0.05 in all.
+   * PF is the box score's PF (technicals and flagrants included).
+   * Game Score = 50 × (max(0, S) / A)^0.65, where A is the average raw score per player per game in the
+   * team's history, so 50 is an average game. No ceiling.
+   */
+  var GS_EXP = 0.65, GS_DEFAULT_BASE = 5;
+  function rawScore(l) {
+    return l.pts + 0.4 * l.fgm - 0.75 * l.fga - 0.4 * l.fta + 0.45 * l.ftm + 0.75 * l.oreb + 0.5 * l.dreb +
+      l.stl + l.ast + l.blk - 0.75 * l.pf - 3 * (l.tf || 0) - 2 * (l.ff || 0) - 10 * (l.ej || 0) - l.to +
+      1.25 * (l.chg || 0) + 0.25 * (l.ep || 0) + 1.25 * (l.dfs || 0) + 0.7 * (l.ga || 0) + 0.25 * (l.cs || 0);
+  }
+  function gameScoreOf(raw, base) {
+    var a = base > 0 ? base : GS_DEFAULT_BASE;
+    return 50 * Math.pow(Math.max(0, raw) / a, GS_EXP);
+  }
+  // Game Score of one game's stat line.
+  function gameScore(l, base) { return gameScoreOf(rawScore(l), base); }
+  // The performance scale. raw < 0 is Poor (the score itself stops at 0).
+  var GS_SCALE = [[100, 'Amazing', 'amz'], [85, 'Outstanding', 'out'], [70, 'Excellent', 'exc'], [51, 'Good', 'good'],
+    [50, 'Average', 'avg'], [25, 'Above Average', 'abv'], [0, 'Below Average', 'blw']];
+  function gsLevel(gs, raw) {
+    if (raw !== undefined && raw < 0) return { label: 'Poor', cls: 'poor' };
+    var r = Math.round(gs);
+    for (var i = 0; i < GS_SCALE.length; i++) if (r >= GS_SCALE[i][0]) return { label: GS_SCALE[i][1], cls: GS_SCALE[i][2] };
+    return { label: 'Poor', cls: 'poor' };
+  }
+  function fmtGs(gs) { return gs === null || gs === undefined || isNaN(gs) ? '—' : String(Math.round(gs)); }
+  /*
+   * A: the average raw score per player per game, from finished games (every player who appeared).
+   * Games recorded with the full pad (statsV 2: extra passes, defensive stops, grenades, clutch shots)
+   * are used once there are 3 of them, so older games without those plays don't drag A down.
+   * Returns { a, n (player-games), games, fallback (no data yet: the default is used) }.
+   */
+  function gsBaseline(games) {
+    var done = (games || []).filter(function (g) { return g.status === 'final' && g.type !== 'scrimmage' && (g.events || []).length; });
+    var newer = done.filter(function (g) { return (g.statsV || 0) >= 2; });
+    var use = newer.length >= 3 ? newer : done, sum = 0, n = 0;
+    use.forEach(function (g) {
+      var c = computeGame(g), seen = {};
+      (g.appeared || []).concat(Object.keys(c.players)).forEach(function (id) {
+        if (!id || seen[id]) return;
+        seen[id] = true;
+        sum += rawScore(c.players[id] || emptyLine()); n++;
+      });
+    });
+    var a = n ? sum / n : 0;
+    if (!n || a < 0.5) return { a: GS_DEFAULT_BASE, n: n, games: use.length, fallback: true, raw: n ? a : null };
+    return { a: a, n: n, games: use.length, fallback: false, newOnly: use === newer && newer.length > 0 };
   }
 
   /*
@@ -448,6 +524,14 @@
     applyToLine: applyToLine,
     addLines: addLines,
     fmtPm: fmtPm,
+    rawScore: rawScore,
+    gameScore: gameScore,
+    gameScoreOf: gameScoreOf,
+    gsLevel: gsLevel,
+    fmtGs: fmtGs,
+    gsBaseline: gsBaseline,
+    GS_SCALE: GS_SCALE,
+    GS_DEFAULT_BASE: GS_DEFAULT_BASE,
     pct: pct,
     fmtPct: fmtPct,
     pctShown: pctShown,

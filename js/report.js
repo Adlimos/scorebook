@@ -132,6 +132,16 @@
     '.rpt table.ov-box{font-size:1rem;max-width:34rem}',
     '.rpt table.ov-box td{padding:0.38rem 0.6rem}',
     '.rpt table.ov-box td.nm{font-size:0.95rem}',
+    /* Game Score chips, colored by the performance scale */
+    '.rpt .gsv,.gsv{display:inline-block;min-width:2.1rem;padding:0.05rem 0.35rem;border-radius:0.25rem;text-align:center;font-weight:700;font-family:"Roboto Condensed",Bahnschrift,"Arial Narrow",sans-serif;line-height:1.35}',
+    '.gs-amz{background:#5B21B6;color:#fff}.gs-out{background:#2340C8;color:#fff}.gs-exc{background:#1D5C55;color:#fff}.gs-good{background:#3C9A6B;color:#fff}',
+    '.gs-avg{background:#C7D5D1;color:#101820}.gs-abv{background:#E4ECEA;color:#101820}.gs-blw{background:#F6E3BF;color:#6B4600}.gs-poor{background:#C62828;color:#fff}',
+    '.rpt .gsl{color:var(--ink2);font-size:0.75rem;margin-left:0.25rem}',
+    '.rpt .sb .trk i.gs-avg,.rpt .sb .trk i.gs-abv{background:#9DB3AE}.rpt .sb .trk i.gs-blw{background:#E8C27A}',
+    '.rpt .ov-lead>div.gs{border-top-color:#5B21B6}',
+    '.rpt .ledq{display:flex;flex-wrap:wrap;gap:0.3rem 0.9rem;margin:0.35rem 0 0;font-size:0.78rem}',
+    '.rpt .ledq span{white-space:nowrap}.rpt .ledq b{font-family:"Roboto Condensed",Bahnschrift,sans-serif}',
+    '.rpt td.q0{color:#B5C4C0}',
     '.rpt .foot{margin-top:1.6rem;font-size:0.7rem;color:var(--ink2);border-top:1px solid var(--rule);padding-top:0.4rem;display:flex;justify-content:space-between}',
     /* Phones */
     '@media (max-width:600px){.rpt{padding:0.9rem 0.7rem 1.2rem;font-size:0.85rem}.rpt-hd{flex-wrap:wrap;gap:0.5rem}.rpt h1{font-size:1.45rem}.rpt h1 .vs{font-size:0.9rem}',
@@ -219,8 +229,60 @@
   // Fouls with technicals noted, e.g. "3 (2T)"; bold with a mark when the player had to leave.
   function pfCell(l, rules) {
     var why = C.outReason(l, rules);
-    return '<td' + (why ? ' class="b"' : '') + '>' + l.pf + (l.tf ? ' (' + l.tf + 'T)' : '') +
+    return '<td' + (why ? ' class="b"' : '') + '>' + l.pf + (l.tf || l.ff ? ' (' + [l.tf ? l.tf + 'T' : '', l.ff ? l.ff + 'F' : ''].filter(Boolean).join(' ') + ')' : '') +
       (why === 'ejected' ? ' EJ' : why ? ' FO' : '') + '</td>';
+  }
+
+  // Game Score as a chip colored by the performance scale (base = A, the team's average raw score).
+  function gsChip(l, base, lab) {
+    var raw = C.rawScore(l), gs = C.gameScoreOf(raw, base), lv = C.gsLevel(gs, raw);
+    return '<span class="gsv gs-' + lv.cls + '" title="' + lv.label + '">' + C.fmtGs(gs) + '</span>' + (lab ? '<span class="gsl">' + lv.label + '</span>' : '');
+  }
+
+  // Points each player scored in each period, for checking against another book. Team row = line score.
+  function ptsByPeriod(game, tm) {
+    var out = {};
+    (game.events || []).forEach(function (e) {
+      var p = C.points(e);
+      if (!p || e.tm !== tm) return;
+      var k = e.p || '', row = out[k] || (out[k] = []);
+      row[e.q - 1] = (row[e.q - 1] || 0) + p;
+    });
+    return out;
+  }
+  function ourQuarters(game, meta, c, names) {
+    var byQ = ptsByPeriod(game, 'us'), n = c.periods, q, head = '';
+    for (q = 1; q <= n; q++) head += '<th>' + C.periodLabel(q, c.rules) + '</th>';
+    var rows = boxPlayers(game, meta, c).filter(function (r) { return r.line.pts > 0; });
+    var h = ['<div class="tw"><table><thead><tr><th class="l">#</th><th class="l">Player</th>' + head + '<th class="b">PTS</th></tr></thead><tbody>'];
+    rows.forEach(function (r) {
+      var qs = '';
+      for (q = 0; q < n; q++) { var v = (byQ[r.id] && byQ[r.id][q]) || 0; qs += '<td' + (v ? '' : ' class="q0"') + '>' + (v || '·') + '</td>'; }
+      h.push('<tr><td class="jr">' + esc(r.num) + '</td><td class="nm">' + esc(playerName(r.p, names)) + '</td>' + qs + '<td class="b">' + r.line.pts + '</td></tr>');
+    });
+    if (byQ['']) {
+      var tq = '';
+      for (q = 0; q < n; q++) tq += '<td>' + (byQ[''][q] || '·') + '</td>';
+      h.push('<tr><td class="jr dim">–</td><td class="nm dim">No player</td>' + tq + '<td class="b">' + (c.players[''] ? c.players[''].pts : 0) + '</td></tr>');
+    }
+    var tot = '', run = 0, cum = '';
+    for (q = 0; q < n; q++) { tot += '<td>' + c.byPeriod.us[q] + '</td>'; run += c.byPeriod.us[q]; cum += '<td class="dim">' + run + '</td>'; }
+    h.push('<tr class="tot"><td class="l" colspan="2">Team</td>' + tot + '<td>' + c.score.us + '</td></tr>');
+    if (!c.rules.scoreResets) h.push('<tr class="pct"><td class="l" colspan="2">Running total</td>' + cum + '<td></td></tr>');
+    h.push('</tbody></table></div>');
+    return h.join('');
+  }
+  // Grenades, clutch shots and flagrants, when there were any (they're inside the box score's FG and PF).
+  function extrasLine(rows) {
+    var parts = [];
+    function list(fn, word) {
+      var xs = rows.filter(function (r) { return fn(r.line); }).map(function (r) { return '#' + r.num + ' ' + fn(r.line); });
+      if (xs.length) parts.push(word + ': ' + xs.join(', '));
+    }
+    list(function (l) { return l.ga ? ma(l.gm, l.ga) : ''; }, 'Grenades (made-attempted, in FG)');
+    list(function (l) { return l.cs || ''; }, 'Clutch shots');
+    list(function (l) { return l.ff || ''; }, 'Flagrant fouls');
+    return parts.length ? '<p class="key">' + esc(parts.join(' · ')) + '.</p>' : '';
   }
 
   function foulsByPeriod(game, n) {
@@ -272,27 +334,29 @@
   function hasSF(c) { return !!(c.rules.shotFoulAward || c.team.us.awd || c.team.them.awd); }
   var SF_KEY = '<p class="key">SF = points for being fouled on a shot. They count in PTS but not as shots or free throws, so percentages aren’t affected.</p>';
 
-  function ourBox(game, meta, c, names) {
+  function ourBox(game, meta, c, names, base) {
     var rows = boxPlayers(game, meta, c), t = c.team.us, pm = c.pm, sf = hasSF(c);
     var h = ['<div class="tw"><table><thead><tr><th class="l">#</th><th class="l">Player</th>',
-      '<th class="b">PTS</th><th>FG</th><th>3P</th><th>FT</th>' + (sf ? '<th>SF</th>' : '') + '<th>OR</th><th>DR</th><th>REB</th>',
-      '<th>AST</th><th>STL</th><th>BLK</th><th>CHG</th><th>TO</th><th>PF</th>' + (pm ? '<th>+/−</th>' : '') + '</tr></thead><tbody>'];
+      '<th class="b">PTS</th><th class="b" title="Game Score: 50 = an average game">GS</th><th>FG</th><th>3P</th><th>FT</th>' + (sf ? '<th>SF</th>' : '') + '<th>OR</th><th>DR</th><th>REB</th>',
+      '<th>AST</th><th>STL</th><th>BLK</th><th>CHG</th><th title="Extra passes">XP</th><th title="Defensive stops">DSTP</th><th>TO</th><th>PF</th>' + (pm ? '<th>+/−</th>' : '') +
+      '</tr></thead><tbody>'];
     rows.forEach(function (r) {
       var l = r.line, pmCell = pm ? '<td>' + C.fmtPm(pm[r.id]) + '</td>' : '';
       h.push('<tr><td class="jr">' + esc(r.num) + '</td><td class="nm">' + esc(playerName(r.p, names)) +
-        '</td><td class="b">' + l.pts + '</td><td>' + ma(l.fgm, l.fga) + '</td><td>' + ma(l.tpm, l.tpa) +
+        '</td><td class="b">' + l.pts + '</td><td>' + gsChip(l, base) + '</td><td>' + ma(l.fgm, l.fga) + '</td><td>' + ma(l.tpm, l.tpa) +
         '</td><td>' + ma(l.ftm, l.fta) + (sf ? '</td><td>' + (l.awd || 0) : '') + '</td><td>' + l.oreb + '</td><td>' + l.dreb + '</td><td>' +
         (l.oreb + l.dreb) + '</td><td>' + l.ast + '</td><td>' + l.stl + '</td><td>' + l.blk +
-        '</td><td>' + (l.chg || 0) + '</td><td>' + l.to + '</td>' + pfCell(l, c.rules) + pmCell + '</tr>');
+        '</td><td>' + (l.chg || 0) + '</td><td>' + (l.ep || 0) + '</td><td>' + (l.dfs || 0) + '</td><td>' + l.to + '</td>' + pfCell(l, c.rules) + pmCell + '</tr>');
     });
-    h.push('<tr class="tot"><td class="l" colspan="2">Team</td><td>' + t.pts + '</td><td>' + ma(t.fgm, t.fga) +
+    h.push('<tr class="tot"><td class="l" colspan="2">Team</td><td>' + t.pts + '</td><td></td><td>' + ma(t.fgm, t.fga) +
       '</td><td>' + ma(t.tpm, t.tpa) + '</td><td>' + ma(t.ftm, t.fta) + (sf ? '</td><td>' + (t.awd || 0) : '') + '</td><td>' + t.oreb + '</td><td>' +
       t.dreb + '</td><td>' + (t.oreb + t.dreb) + '</td><td>' + t.ast + '</td><td>' + t.stl + '</td><td>' +
-      t.blk + '</td><td>' + (t.chg || 0) + '</td><td>' + t.to + '</td><td>' + t.pf + (t.tf ? ' (' + t.tf + 'T)' : '') + '</td>' + (pm ? '<td></td>' : '') + '</tr>');
+      t.blk + '</td><td>' + (t.chg || 0) + '</td><td>' + (t.ep || 0) + '</td><td>' + (t.dfs || 0) + '</td><td>' + t.to + '</td><td>' + t.pf + (t.tf ? ' (' + t.tf + 'T)' : '') + '</td>' + (pm ? '<td></td>' : '') + '</tr>');
     var on = C.pctShown(meta.settings);
-    h.push('<tr class="pct"><td colspan="3"></td><td>' + pctText(on.fg, t.fgm, t.fga) + '</td><td>' +
-      pctText(on.tp, t.tpm, t.tpa) + '</td><td>' + pctText(on.ft, t.ftm, t.fta) + '</td><td colspan="' + (9 + (pm ? 1 : 0) + (sf ? 1 : 0)) + '"></td></tr>');
-    h.push('</tbody></table></div>' + staffLine(c, 'us') + (sf ? SF_KEY : ''));
+    h.push('<tr class="pct"><td colspan="4"></td><td>' + pctText(on.fg, t.fgm, t.fga) + '</td><td>' +
+      pctText(on.tp, t.tpm, t.tpa) + '</td><td>' + pctText(on.ft, t.ftm, t.fta) + '</td><td colspan="' + (11 + (pm ? 1 : 0) + (sf ? 1 : 0)) + '"></td></tr>');
+    h.push('</tbody></table></div>' + extrasLine(rows) + staffLine(c, 'us') + (sf ? SF_KEY : '') +
+      '<p class="key">XP = extra passes · DSTP = defensive stops · GS = Game Score, 50 × (raw score ÷ ' + (Math.round((base || C.GS_DEFAULT_BASE) * 10) / 10) + ')^0.65: 50 is an average game for this team, no ceiling.</p>');
     return h.join('');
   }
 
@@ -315,7 +379,7 @@
     return h.join('');
   }
 
-  function flowBlock(game, meta, c, names) {
+  function flowBlock(game, meta, c, names, base) {
     var f = C.gameFlow(game.events || []);
     var top = boxPlayers(game, meta, c).sort(function (a, b) { return b.line.pts - a.line.pts; })[0];
     var to = c.timeoutLog.map(function (t) {
@@ -323,8 +387,8 @@
         (t.v === 'short' ? ' (30s)' : '');
     });
     function item(k, v, wide) { return '<div' + (wide ? ' style="flex-basis:100%"' : '') + '><dt>' + k + '</dt><dd>' + v + '</dd></div>'; }
-    var star = boxPlayers(game, meta, c).sort(function (a, b) { return gameScore(b.line) - gameScore(a.line); })[0];
-    var starText = star && gameScore(star.line) > 0 ? (esc(hashNum(star.p)) + esc(playerName(star.p, names === 'jersey' ? 'first' : names))).trim() + ' — ' + star.line.pts + ' pts, ' +
+    var star = boxPlayers(game, meta, c).sort(function (a, b) { return C.rawScore(b.line) - C.rawScore(a.line); })[0];
+    var starText = star && C.rawScore(star.line) > 0 ? gsChip(star.line, base) + ' ' + (esc(hashNum(star.p)) + esc(playerName(star.p, names === 'jersey' ? 'first' : names))).trim() + ' — ' + star.line.pts + ' pts, ' +
       (star.line.oreb + star.line.dreb) + ' reb, ' + star.line.ast + ' ast' + (star.line.stl ? ', ' + star.line.stl + ' stl' : '') : '—';
     var topName = top && top.line.pts ? (esc(hashNum(top.p)) + esc(playerName(top.p, names))).trim() + ' — ' + top.line.pts : '—';
     return '<dl>' +
@@ -378,6 +442,14 @@
       h.push('<div class="led-blk"><div class="led-tm"><span>' + esc(meta.team.short || 'US') +
         '</span><span>OPP</span></div><div class="led-rows">' + row('us', from) + row('them', from) + '</div></div>');
     }
+    // Score at the end of each period and points in it, the numbers other books compare at each break.
+    var run = { us: 0, them: 0 }, chk = [];
+    for (i = 0; i < c.periods; i++) {
+      run.us += c.byPeriod.us[i]; run.them += c.byPeriod.them[i];
+      chk.push('<span>' + C.periodLabel(i + 1, c.rules) + ' <b>' + c.byPeriod.us[i] + '–' + c.byPeriod.them[i] + '</b>' +
+        (c.rules.scoreResets ? '' : ' · end <b>' + run.us + '–' + run.them + '</b>') + '</span>');
+    }
+    h.push('<p class="ledq">' + chk.join('') + '</p>');
     h.push('<div class="led-key">Slash = 2 pts · circled = 3 pts · dot = free throw' + (hasSF(c) ? ' · green slash = shooting-foul point' : '') +
       ' · jersey under the last point of each basket · heavy line = end of period</div></div>');
     return h.join('');
@@ -387,10 +459,6 @@
 
   // Possessions estimate from our plays (no clock; the opponent's misses aren't recorded).
   function possOf(l) { return Math.max(0, l.fga - l.oreb + l.to + 0.44 * l.fta); }
-  // Game score: a stat line in one number (10 is a solid game).
-  function gameScore(l) {
-    return l.pts + 0.4 * l.fgm - 0.7 * l.fga - 0.4 * (l.fta - l.ftm) + 0.7 * l.oreb + 0.3 * l.dreb + l.stl + 0.7 * l.ast + 0.7 * l.blk - 0.4 * l.pf - l.to;
-  }
   function pct1(m, a) { return a ? (Math.round(m / a * 1000) / 10).toFixed(1) : '—'; }
 
   // Headline team numbers for this game.
@@ -589,10 +657,23 @@
   }
 
 
+  // Everyone's Game Score in this game, best first, as bars with the level.
+  function gsBars(game, meta, c, names, base) {
+    var rows = boxPlayers(game, meta, c).map(function (r) { var raw = C.rawScore(r.line); return { r: r, raw: raw, gs: C.gameScoreOf(raw, base) }; })
+      .sort(function (a, b) { return b.raw - a.raw; });
+    if (!rows.length) return '<p class="key">No players yet.</p>';
+    var max = Math.max(100, rows[0].gs);
+    return '<div class="sbars">' + rows.map(function (x) {
+      var lv = C.gsLevel(x.gs, x.raw);
+      return '<div class="sb"><span class="who"><span class="jn">' + esc(x.r.num) + '</span>' + esc(playerName(x.r.p, names === 'jersey' ? 'first' : names)) + '</span><span class="trk"><i class="gs-' + lv.cls +
+        '" style="width:' + (x.gs / max * 100).toFixed(1) + '%"></i></span><b style="width:auto;min-width:5.6rem;text-align:left;padding-left:0.4rem">' + gsChip(x.r.line, base) + '<span class="gsl">' + lv.label + '</span></b></div>';
+    }).join('') + '</div>';
+  }
+
   function render(game, meta, opts) {
     opts = opts || {};
     var names = opts.names || (meta.settings && meta.settings.names) || 'first';
-    var c = C.computeGame(game);
+    var c = C.computeGame(game), base = opts.gsBase;
     var us = c.score.us, them = c.score.them;
     var status = (game.type === 'scrimmage' ? 'Scrimmage · ' : '') +
       (game.status === 'final' ? (game.type === 'scrimmage' ? 'Final' : resultWord(c, c.rules)) : 'In progress · ' + C.periodLabel(c.quarter, c.rules));
@@ -625,8 +706,10 @@
       h.push('<h2>Score by period</h2>' + lineScore(game, meta, c));
       if (c.rules.scoreResets) h.push('<p class="pw">' + esc(periodsWonText(game, meta, c)) + '</p>');
       if (mc) h.push('<h2>Score margin</h2>' + mc);
-      h.push('<h2>' + esc(meta.team.name) + '</h2>' + ourBox(game, meta, c, names));
-      h.push('<div class="rpt-grid"><div><h2>Head to head</h2>' + headToHead(game, meta, c) + '</div><div><h2>Game flow</h2>' + flowBlock(game, meta, c, names) + '</div></div>');
+      h.push('<h2>' + esc(meta.team.name) + '</h2>' + ourBox(game, meta, c, names, base));
+      h.push('<h2>' + esc(meta.team.name) + ' points by ' + (c.rules.periods === 2 ? 'half' : 'quarter') + ' <small>for checking against the other book</small></h2>' + ourQuarters(game, meta, c, names));
+      h.push('<h2>Game Score</h2>' + gsBars(game, meta, c, names, base));
+      h.push('<div class="rpt-grid"><div><h2>Head to head</h2>' + headToHead(game, meta, c) + '</div><div><h2>Game flow</h2>' + flowBlock(game, meta, c, names, base) + '</div></div>');
       h.push('<div class="rpt-grid"><div><h2>Who scored · ' + esc(meta.team.short || meta.team.name) + '</h2>' + scorerBars(ourRows) + '</div><div><h2>Who scored · ' + esc(oppName(game)) + '</h2>' + scorerBars(oppRows) + '</div></div>');
       h.push('<div class="rpt-grid"><div><h2>' + esc(oppName(game)) + '</h2>' + oppBox(game, c) + '</div>');
       h.push(lu ? '<div><h2>Lineups used</h2>' + lu + '</div></div>' : '</div>');
@@ -641,14 +724,16 @@
       h.push('<h2>Score by period</h2>' + lineScore(game, meta, c));
       if (c.rules.scoreResets) h.push('<p class="pw">' + esc(periodsWonText(game, meta, c)) + '</p>');
       if (mc) h.push('<h2>Score margin</h2>' + mc);
-      h.push('<div class="rpt-grid"><div><h2>Head to head</h2>' + headToHead(game, meta, c) + '</div><div><h2>Game flow</h2>' + flowBlock(game, meta, c, names) + '</div></div>');
+      h.push('<div class="rpt-grid"><div><h2>Head to head</h2>' + headToHead(game, meta, c) + '</div><div><h2>Game flow</h2>' + flowBlock(game, meta, c, names, base) + '</div></div>');
       h.push('<h2>Running score</h2>' + ledger(game, meta, c));
     }
 
     if (side === 'us') {
       h.push(band('us', esc(meta.team.name) + ' stats', '', opts.logo));
       h.push('<h2>' + esc(meta.team.name) + ' at a glance</h2>' + glance(game, meta, c));
-      h.push('<h2>' + esc(meta.team.name) + ' box score</h2>' + ourBox(game, meta, c, names));
+      h.push('<h2>' + esc(meta.team.name) + ' box score</h2>' + ourBox(game, meta, c, names, base));
+      h.push('<h2>' + esc(meta.team.name) + ' points by ' + (c.rules.periods === 2 ? 'half' : 'quarter') + ' <small>for checking against the other book</small></h2>' + ourQuarters(game, meta, c, names));
+      h.push('<h2>Game Score <small>50 = an average game for this team</small></h2>' + gsBars(game, meta, c, names, base));
       h.push('<div class="rpt-grid"><div><h2>Who scored · ' + esc(meta.team.name) + '</h2>' + scorerBars(ourRows) + '</div>' +
         (lu ? '<div><h2>' + esc(meta.team.name) + ' lineups used</h2>' + lu + '</div>' : '') + '</div>');
     } else {
@@ -671,7 +756,7 @@
   function overview(game, meta, opts) {
     opts = opts || {};
     var names = opts.names || (meta.settings && meta.settings.names) || 'first';
-    var c = C.computeGame(game), us = c.score.us, them = c.score.them, l = c.team.us, on = C.pctShown(meta.settings);
+    var c = C.computeGame(game), us = c.score.us, them = c.score.them, l = c.team.us, on = C.pctShown(meta.settings), base = opts.gsBase;
     var final = game.status === 'final', f = C.gameFlow(game.events || []), team = meta.team.name, opp = oppName(game);
     var status = (game.type === 'scrimmage' ? 'Scrimmage · ' : '') +
       (final ? (game.type === 'scrimmage' ? 'Final' : resultWord(c, c.rules)) : 'In progress · ' + C.periodLabel(c.quarter, c.rules));
@@ -716,7 +801,9 @@
     }
     var oppTop = null;
     Object.keys(c.opp).forEach(function (k) { var v = c.opp[k].pts; if (v > 0 && (!oppTop || v > oppTop.v)) oppTop = { v: v, k: k }; });
+    var gsTop = top(function (x) { return C.rawScore(x); });
     h.push('<h2>Leaders</h2><div class="ov-lead">' +
+      '<div class="gs"><span>Game Score</span>' + (gsTop ? '<b>' + C.fmtGs(C.gameScoreOf(gsTop.v, base)) + '</b><small>' + C.gsLevel(C.gameScoreOf(gsTop.v, base), gsTop.v).label + '</small><em>' + esc(nm(gsTop.r.p)) + '</em>' : '<b>—</b><em>&nbsp;</em>') + '</div>' +
       card('Points', top(function (x) { return x.pts; }), 'pts') +
       card('Rebounds', top(function (x) { return x.oreb + x.dreb; }), 'reb') +
       card('Assists', top(function (x) { return x.ast; }), 'ast') +
@@ -732,13 +819,14 @@
       cell(l.oreb + l.dreb, 'Rebounds') + cell(l.to, 'Turnovers') + cell(l.pf, 'Fouls') + '</div>');
 
     // Short box: everyone who did something, most points first.
-    var list = rows.filter(function (r) { var x = r.line; return x.pts || x.oreb || x.dreb || x.ast || x.fga || x.fta || x.pf || x.to || x.stl || x.blk; })
-      .sort(function (a, b) { return b.line.pts - a.line.pts || (b.line.oreb + b.line.dreb) - (a.line.oreb + a.line.dreb); });
-    h.push('<h2>Who did what</h2><div class="tw"><table class="ov-box"><thead><tr><th class="l">#</th><th class="l">Player</th><th class="b">PTS</th><th>REB</th><th>AST</th></tr></thead><tbody>' +
+    var list = rows.filter(function (r) { var x = r.line; return x.pts || x.oreb || x.dreb || x.ast || x.fga || x.fta || x.pf || x.to || x.stl || x.blk || x.ep || x.dfs || x.chg; })
+      .sort(function (a, b) { return C.rawScore(b.line) - C.rawScore(a.line) || b.line.pts - a.line.pts; });
+    h.push('<h2>Who did what <small>best Game Score first</small></h2><div class="tw"><table class="ov-box"><thead><tr><th class="l">#</th><th class="l">Player</th><th class="l b">Game Score</th><th>PTS</th><th>REB</th><th>AST</th></tr></thead><tbody>' +
       (list.length ? list.map(function (r) {
-        return '<tr><td class="jr">' + esc(r.num) + '</td><td class="nm">' + esc(playerName(r.p, names)) + '</td><td class="b">' + r.line.pts + '</td><td>' + (r.line.oreb + r.line.dreb) + '</td><td>' + r.line.ast + '</td></tr>';
-      }).join('') : '<tr><td class="l dim" colspan="5">No stats yet.</td></tr>') +
-      '<tr class="tot"><td class="l" colspan="2">Team</td><td>' + l.pts + '</td><td>' + (l.oreb + l.dreb) + '</td><td>' + l.ast + '</td></tr></tbody></table></div>');
+        return '<tr><td class="jr">' + esc(r.num) + '</td><td class="nm">' + esc(playerName(r.p, names)) + '</td><td class="l">' + gsChip(r.line, base, true) + '</td><td class="b">' + r.line.pts + '</td><td>' + (r.line.oreb + r.line.dreb) + '</td><td>' + r.line.ast + '</td></tr>';
+      }).join('') : '<tr><td class="l dim" colspan="6">No stats yet.</td></tr>') +
+      '<tr class="tot"><td class="l" colspan="3">Team</td><td>' + l.pts + '</td><td>' + (l.oreb + l.dreb) + '</td><td>' + l.ast + '</td></tr></tbody></table></div>');
+    h.push('<h2>Points by ' + (c.rules.periods === 2 ? 'half' : 'quarter') + '</h2>' + ourQuarters(game, meta, c, names));
     h.push('<div class="foot"><span>' + esc(team) + ' scorebook · overview</span><span>' + esc(c.rules.name) + ' rules</span></div></article>');
     return h.join('');
   }
@@ -766,7 +854,7 @@
   }
 
   function plainText(game, meta, opts) {
-    var names = (opts && opts.names) || 'first';
+    var names = (opts && opts.names) || 'first', base = opts && opts.gsBase;
     var c = C.computeGame(game), t = c.team.us, lines = [];
     lines.push(title(game, meta) + (game.status === 'final' ? ' (' + resultWord(c, c.rules) + ')' : ''));
     if (game.location) lines.push(game.location);
@@ -782,8 +870,19 @@
     boxPlayers(game, meta, c).forEach(function (r) {
       if (!r.line.pts && !(r.line.oreb + r.line.dreb) && !r.line.ast && !r.line.chg) return;
       var nm = playerName(r.p, names);
+      var gsv = C.gameScore(r.line, base);
       lines.push((hashNum(r.p) + nm).trim() + ' — ' + r.line.pts + ' pts, ' + (r.line.oreb + r.line.dreb) +
-        ' reb, ' + r.line.ast + ' ast' + (r.line.chg ? ', ' + r.line.chg + ' charge' + (r.line.chg > 1 ? 's' : '') + ' taken' : ''));
+        ' reb, ' + r.line.ast + ' ast' + (r.line.chg ? ', ' + r.line.chg + ' charge' + (r.line.chg > 1 ? 's' : '') + ' taken' : '') +
+        ' · Game Score ' + C.fmtGs(gsv) + ' (' + C.gsLevel(gsv, C.rawScore(r.line)).label + ')');
+    });
+    lines.push('');
+    lines.push('Points by ' + (c.rules.periods === 2 ? 'half' : 'quarter') + ' (' + hdr.join(' ') + ')');
+    var byQ = ptsByPeriod(game, 'us');
+    boxPlayers(game, meta, c).forEach(function (r) {
+      if (!r.line.pts) return;
+      var qs = [];
+      for (var q = 0; q < c.periods; q++) qs.push((byQ[r.id] && byQ[r.id][q]) || 0);
+      lines.push((hashNum(r.p) + playerName(r.p, names)).trim() + ': ' + qs.join(' ') + ' = ' + r.line.pts);
     });
     lines.push('');
     var on = C.pctShown(meta.settings);
@@ -797,10 +896,10 @@
   }
 
   // Box score for the live game's sheet: the line score, then one team's box.
-  function liveBox(game, meta, names, side) {
+  function liveBox(game, meta, names, side, base) {
     var c = C.computeGame(game);
-    return '<article class="rpt rpt-mini">' + lineScore(game, meta, c) + (side === 'them' ? '<h2>' + esc(oppName(game)) + ' by jersey</h2>' + oppBox(game, c)
-      : '<h2>' + esc(meta.team.name) + '</h2>' + ourBox(game, meta, c, names)) + '</article>';
+    return '<article class="rpt rpt-mini">' + lineScore(game, meta, c) + (side === 'them' ? '<h2>' + esc(oppName(game)) + ' by jersey</h2>' + oppBoxFull(game, c)
+      : '<h2>' + esc(meta.team.name) + '</h2>' + ourBox(game, meta, c, names, base) + '<h2>Points by ' + (c.rules.periods === 2 ? 'half' : 'quarter') + '</h2>' + ourQuarters(game, meta, c, names)) + '</article>';
   }
 
   root.SBReport = {

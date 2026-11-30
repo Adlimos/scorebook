@@ -64,8 +64,52 @@ test('advanced formulas', function () {
   assert.strictEqual(Math.round(S.ts(l) * 1000), Math.round(20 / (2 * (14 + 2.2)) * 1000));
   assert.strictEqual(S.poss(l), 14 - 2 + 2 + 0.44 * 5);
   assert.strictEqual(S.doubles(l), 2);
-  // 20 + 2.8 - 9.8 - 0.4 + 1.4 + 2.4 + 1 + 2.1 + 0.7 - 0.8 - 2
-  assert.strictEqual(Math.round(S.gmsc(l) * 10) / 10, 17.4);
+  // Raw score: 20 + 2.8 - 10.5 - 2 + 1.8 + 1.5 + 4 + 1 + 3 + 1 - 1.5 - 2
+  assert.strictEqual(Math.round(C.rawScore(l) * 10) / 10, 19.1);
+  // Game Score = 50 × (19.1 / A)^0.65
+  assert.strictEqual(Math.round(C.gameScore(l, 19.1)), 50);
+  assert.strictEqual(Math.round(C.gameScore(l, 10) * 10) / 10, 76.1);
+});
+
+test('Game Score: grenades, clutch shots, extra passes, stops, flagrants and the scale', function () {
+  var c = C.computeGame({ quarter: 4, events: [
+    { s: 1, q: 1, tm: 'us', p: 'a', t: 'miss', v: 3, gr: 1 },   // grenade miss: -0.75 + 0.7
+    { s: 2, q: 1, tm: 'us', p: 'b', t: 'make', v: 3, gr: 1 },   // grenade make: 3 + 0.4 - 0.75 + 0.7
+    { s: 3, q: 4, tm: 'us', p: 'c', t: 'make', v: 2, cl: 1 },   // clutch: 2 + 0.4 - 0.75 + 0.25
+    { s: 4, q: 2, tm: 'us', p: 'd', t: 'xp' }, { s: 5, q: 2, tm: 'us', p: 'd', t: 'dstop' },
+    { s: 6, q: 3, tm: 'us', p: 'e', t: 'foul', v: 'f' }         // flagrant: ejected under NFHS
+  ] });
+  var P = c.players;
+  assert.deepStrictEqual([P.a.fga, P.a.ga, P.a.gm, P.a.tpa], [1, 1, 0, 1]);
+  assert.strictEqual(Math.round(C.rawScore(P.a) * 100) / 100, -0.05);
+  assert.strictEqual(Math.round(C.rawScore(P.b) * 100) / 100, 3.35);
+  assert.strictEqual(Math.round(C.rawScore(P.c) * 100) / 100, 1.9);
+  assert.strictEqual(C.rawScore(P.d), 1.5);
+  assert.deepStrictEqual([P.e.pf, P.e.ff, P.e.ej], [1, 1, 1]);
+  assert.strictEqual(C.outReason(P.e, c.rules), 'ejected');
+  assert.strictEqual(C.rawScore(P.e), -0.75 - 2 - 10);
+  assert.strictEqual(C.gameScore(P.e, 5), 0);
+  assert.strictEqual(C.gsLevel(0, -12.75).label, 'Poor');
+  assert.strictEqual(C.gsLevel(50).label, 'Average');
+  assert.strictEqual(C.gsLevel(69.4).label, 'Good');
+  assert.strictEqual(C.gsLevel(100).label, 'Amazing');
+  // Flagrants don't eject when the rules say so.
+  c = C.computeGame({ rules: C.copyRules({ flagrantOut: 0 }), events: [{ s: 1, q: 1, tm: 'us', p: 'e', t: 'foul', v: 'f' }] });
+  assert.strictEqual(c.players.e.ej, 0);
+});
+
+test('Game Score baseline: average raw score per player per game', function () {
+  var g1 = game('b1', '2026-12-01', [ev(1, 'us', 'a', 'make', 2), ev(1, 'us', 'b', 'make', 3)]);
+  var B = C.gsBaseline([g1]);
+  // a: 2 + 0.4 - 0.75, b: 3 + 0.4 - 0.75, c d e appeared with nothing: 4.3 / 5
+  assert.strictEqual(B.n, 5);
+  assert.strictEqual(Math.round(B.a * 100) / 100, 0.86);
+  assert.strictEqual(B.fallback, false);
+  assert.strictEqual(C.gsBaseline([]).fallback, true);
+  var R = S.compute([g1], [], B.a);
+  // Everyone who played counts: a and b's Game Scores plus three zeros, over five player-games.
+  var want = (C.gameScoreOf(1.65, B.a) + C.gameScoreOf(2.65, B.a)) / 5;
+  assert.strictEqual(Math.round(R.team.gsSum / R.team.gsN * 10) / 10, Math.round(want * 10) / 10);
 });
 
 test('sample season: player totals add up to the team, every sheet renders', function () {
@@ -73,7 +117,7 @@ test('sample season: player totals add up to the team, every sheet renders', fun
   var out = ctx.SBSample.build(meta, function () { return 'id' + (++n); });
   var finals = out.games.filter(function (g) { return g.status === 'final'; });
   assert.strictEqual(finals.length, 6);
-  var R = S.compute(finals, out.players), pts = 0, ast = 0;
+  var R = S.compute(finals, out.players, C.gsBaseline(finals).a), pts = 0, ast = 0;
   Object.keys(R.players).forEach(function (id) { pts += R.players[id].line.pts; ast += R.players[id].line.ast; });
   assert.strictEqual(pts, R.team.us.pts);
   assert.strictEqual(ast, R.team.us.ast);
@@ -85,9 +129,13 @@ test('sample season: player totals add up to the team, every sheet renders', fun
     find: function (id) { return out.players.filter(function (p) { return p.id === id; })[0] || null; },
     name: function (p) { return p.first || ''; }, jersey: function (p) { return p.num || '?'; }, full: function (p) { return p.first + ' ' + p.last; },
     periodLabel: function (q) { return 'Q' + q; } };
-  ['team', 'leaders', 'lineups', 'games'].forEach(function (k) { assert.ok(/class="sx/.test(Sheets[k](R, c2)), k); });
+  ['overview', 'team', 'leaders', 'lineups', 'games'].forEach(function (k) { assert.ok(/class="sx/.test(Sheets[k](R, c2)), k); });
   Object.keys(Sheets.VIEWS).forEach(function (v) { assert.ok(/sx-players/.test(Sheets.players(R, c2, v)), v); });
   assert.ok(/sx-hero/.test(Sheets.player(R, c2, out.players[0].id)));
+  assert.ok(/sx-gshero/.test(Sheets.player(R, c2, out.players[0].id, true)));
+  // The average Game Score over the games A came from is near 50 (the power curve pulls it a little under).
+  var avg = R.team.gsSum / R.team.gsN;
+  assert.ok(avg > 30 && avg < 55, 'average Game Score ' + avg);
   // No finished games: sheets say so instead of breaking.
   var E = S.compute([], out.players);
   assert.ok(/No finished games/.test(Sheets.team(E, c2)));

@@ -19,6 +19,15 @@ working on that device.
   *Assist?*; after a miss it asks *Rebound?* — one tap or ignore it. After a free throw the shooter stays
   selected for the second shot. After a rebound or steal that player stays selected too (they often score
   next); tap another card to switch.
+- **The pad** has five rows: +2 / +3 / +1 / AST, the misses and STL, OREB / DREB / BLK / TO, then
+  **XP** (extra pass), **STOP** (defensive stop), **CHG** and **GRENADE**, then **FOUL**, **TECH**, **FLAG** (flagrant
+  foul) and **CLUTCH**. **GRENADE** asks *Made 3-pointer / Made 2-pointer / Missed* (a small switch says whether a
+  miss was a 2- or 3-point try; it's remembered); a grenade is a normal field goal attempt (and make) plus a grenade
+  attempt. **CLUTCH** is a made shot with 30 seconds or less left and the score within 8: it asks *Made 2 / Made 3*
+  and shows the current margin. After either, the usual *Assist?* / *Rebound?* follows. **FLAG** is a personal foul
+  (it counts toward fouling out and team fouls) that goes straight to *2 shots · who shoots?*; under NFHS rules the
+  player is ejected (Rules → *Ejected at flagrants*, 0 = never; scrimmages default to 0). The opponent's pad has
+  FLAG too.
 - **Free throws after a foul:** after any personal foul the strip above the pad guides the free throws.
   In the bonus it asks straight away *who shoots?* (tap the jersey in the strip, the player card, or their
   number in the opponent column); before the bonus it first asks *Fouled on a shot? / Their shooting foul?*
@@ -38,9 +47,7 @@ working on that device.
   Q2, Q2**, so "when did he get his third?" is two taps and a number.
 - **Reloading mid-game** (reload button, pull-to-refresh) asks first; pull-to-refresh is also turned off on
   the live screen. Everything is saved either way. (Safari on iPad doesn't show this question.)
-- **Subs, one at a time:** tap the player coming off, then **SUB**, then who's coming in (3 taps). The new
-  player takes the same spot on screen.
-- **Subs, several at once:** open **Subs** and tap anyone to take them off (dashed amber) or put them in
+- **Subs:** open **Subs** (bottom left; the pad's old SUB key is now GRENADE) and tap anyone to take them off (dashed amber) or put them in
   (blue), in any order and with any count along the way. Nothing changes until **Save lineup**, which only
   works with exactly five picked (or everyone still eligible, if fewer than five can play); **Cancel**
   throws the changes away. Each player going in takes the card spot of one coming off, in the order tapped.
@@ -102,6 +109,30 @@ are plain HTML/SVG, so they also show in the saved file, the published link and 
 - **Names on reports:** jersey only / first name + initial / full name, per report or as a default in Settings.
 - **Shooting percentages:** in Settings, set 2s, 3s or free throws to N/A if you don't record their misses.
   FG% shows N/A if either 2s or 3s are off.
+
+**Game Score** is the main one-number stat for a player's game:
+
+- Raw score S = PTS + 0.4 FGM − 0.75 FGA − 0.4 FTA + 0.45 FTM + 0.75 OREB + 0.5 DREB + STL + AST + BLK − 0.75 PF
+  − 3 TECH − 2 FF − 10 EJ − TO + 1.25 CHG + 0.25 XP + 1.25 STOP + 0.7 GA + 0.25 CS (GA = grenade attempts, which
+  are also FGA, so a grenade try costs −0.05 in all; CS = clutch shots made; EJ = ejected; PF is the box score's
+  PF, technicals and flagrants included).
+- Game Score = 50 × (max(0, S) ÷ A)^0.65, where **A** is the average raw score per player per game over every
+  finished game (all seasons, everyone who played). 50 is an average game; there's no ceiling. Once 3 games have
+  been scored with the new keys (XP, STOP, GRENADE, CLUTCH), A comes from those games only, since older games
+  don't have them. Settings → **Game Score** shows A and how it was worked out, and can fix it by hand (e.g. to
+  match another book). Because of the 0.65 curve, the average of everyone's Game Scores sits a little under 50.
+- Scale: 100+ Amazing · 85–99 Outstanding · 70–84 Excellent · 51–69 Good · 50 Average · 25–49 Above Average ·
+  0–24 Below Average · Poor = a raw score below 0. Chips are colored by the scale everywhere.
+- Where it shows: the game report (a GS column next to PTS, a Game Score chart, the top performer, the Overview's
+  leaders and *Who did what*), the live Box score, the email text, Home's season leaders, the Stats overview (average
+  Game Score, leader card, best games, players table sorted by it, the scale), Team (average and by game), Players
+  (per game and advanced columns, sortable), Leaders (average and single-game high), Game log (top Game Score) and
+  each player page (a big Game Score on top, Game Score by game, the scale, splits and the game log).
+
+**Points by quarter** for checking against another book: the report (both pages' versions and the Overview), the live
+Box score and the email list every Dalton player's points in each period, with the team row (it matches the line
+score) and the running total. The running-score grid ends with each period's score and the score at the end of it.
+The live Box score's opponent tab shows their points by period too.
 
 **Plus/minus** (+/−) is our points minus theirs while each player was on court. It's counted for games
 started after subs were recorded (Nov 2026 onward); older games show —.

@@ -48,13 +48,21 @@
   }
 
   // One possession each way. Shared by the finished sample games and the live demo game.
-  function adder(game) { return function (tm, p, t, v, q) { game.seq++; game.events.push({ s: game.seq, q: q, tm: tm, p: p, t: t, v: v }); }; }
+  function adder(game) {
+    return function (tm, p, t, v, q, extra) {
+      game.seq++;
+      var e = { s: game.seq, q: q, tm: tm, p: p, t: t, v: v };
+      if (extra) for (var k in extra) e[k] = extra[k];
+      game.events.push(e);
+    };
+  }
   function foulsOf(game, id) {
     var ev = game.events, n = 0;
     for (var i = 0; i < ev.length; i++) if (ev[i].tm === 'us' && ev[i].p === id && ev[i].t === 'foul') n++;
     return n;
   }
-  function ourPoss(game, add, on, oppNums, r, styles, strength, q) {
+  // late: the last couple of possessions of the last period (a made shot then may be a clutch shot).
+  function ourPoss(game, add, on, oppNums, r, styles, strength, q, late) {
     var shooter = weighted(r, on, 'w', styles), x = r(), st = styles[shooter] || { two: 0.48, three: 0.34, tr: 0.3 };
     if (x < 0.12) add('us', shooter, 'to', undefined, q);
     else if (x < 0.22) {
@@ -62,9 +70,15 @@
       add('them', fouler, 'foul', 'p', q);
       for (var f = 0; f < 2; f++) add('us', shooter, r() < 0.68 ? 'make' : 'miss', 1, q);
     } else {
-      var three = r() < st.tr, made = r() < (three ? st.three : st.two) + strength, v = three ? 3 : 2;
-      add('us', shooter, made ? 'make' : 'miss', v, q);
-      if (made && r() < 0.55) add('us', pick(r, on.filter(function (id) { return id !== shooter; })), 'ast', undefined, q);
+      var three = r() < st.tr, made = r() < (three ? st.three : st.two) + strength, v = three ? 3 : 2, extra = null;
+      if (r() < 0.05) extra = { gr: 1 };   // a grenade: forced up as the clock runs out
+      else if (made && late) { var cg = C.computeGame(game); if (Math.abs(cg.score.us - cg.score.them) <= 8) extra = { cl: 1 }; }
+      add('us', shooter, made ? 'make' : 'miss', v, q, extra);
+      var others = on.filter(function (id) { return id !== shooter; });
+      if (made && r() < 0.55) {
+        if (r() < 0.4) add('us', pick(r, others), 'xp', undefined, q);   // the pass before the assist
+        add('us', pick(r, others), 'ast', undefined, q);
+      }
       if (!made && r() < 0.3) add('us', weighted(r, on, 'rb', styles), 'reb', 'o', q);
     }
   }
@@ -78,8 +92,9 @@
       for (var k = 0; k < 2; k++) if (r() < 0.64) add('them', ft, 'make', 1, q);
     } else {
       var t3 = r() < 0.28, mk = r() < (t3 ? 0.31 : 0.45) - strength;
-      if (mk) add('them', pick(r, oppNums), 'make', t3 ? 3 : 2, q);
-      else if (r() < 0.06) add('us', pick(r, on), 'blk', undefined, q);
+      if (mk) { add('them', pick(r, oppNums), 'make', t3 ? 3 : 2, q); return; }
+      if (r() < 0.3) add('us', pick(r, on), 'dstop', undefined, q);   // the miss came from a good stop
+      if (r() < 0.06) add('us', pick(r, on), 'blk', undefined, q);
       else if (r() < 0.72) add('us', weighted(r, on, 'rb', styles), 'reb', 'd', q);
     }
   }
@@ -99,7 +114,7 @@
       for (var i = 0; i < on.length; i++) if (game.appeared.indexOf(on[i]) < 0) game.appeared.push(on[i]);
       game.onCourt = on.slice();
       for (var n = 0; n < step.poss; n++) {
-        ourPoss(game, add, on, oppNums, r, styles, strength, q);
+        ourPoss(game, add, on, oppNums, r, styles, strength, q, q === 4 && n >= step.poss - 2);
         theirPoss(game, add, on, oppNums, r, styles, strength, q);
       }
     });
@@ -136,7 +151,7 @@
       id: id, seasonId: seasonId, opponent: opts.opponent, date: opts.date, location: opts.location,
       homeAway: opts.homeAway, rules: C.copyRules(rules), quarter: 1, status: 'live', events: [], seq: 0,
       onCourt: roster.slice(0, 5), appeared: roster.slice(0, 5), starters: roster.slice(0, 5), roster: [], oppNums: opts.oppNums.slice(),
-      created: Date.now(), publishedUrl: '', publishId: '', sample: true, subLog: true
+      created: Date.now(), publishedUrl: '', publishId: '', sample: true, subLog: true, statsV: 2
     };
   }
 
