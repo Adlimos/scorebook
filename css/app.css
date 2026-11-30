@@ -1308,3 +1308,7 @@ html.player [data-x="#new"], html.player [data-a="startScheduled"] { display: no
 .gs-legend span { white-space: nowrap; }
 .gs-legend .gsv { margin-right: 0.3rem; font-style: normal; }
 .gs-legend b { color: var(--ink); margin-right: 0.15rem; }
+
+/* CLUTCH before Q4: shown, but greyed out (tapping it says when it works). */
+.k.off { opacity: 0.45; border-style: dashed; }
+.k.off small { text-transform: none; }

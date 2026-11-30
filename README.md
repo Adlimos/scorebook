@@ -24,7 +24,8 @@ working on that device.
   **XP** (extra pass), **STOP** (defensive stop), **CHG** and **GRENADE**, then **FOUL**, **TECH**, **FLAG** (flagrant
   foul) and **CLUTCH**. **GRENADE** asks *Made 3-pointer / Made 2-pointer / Missed*: a made grenade is a normal made shot (a field goal
   attempt and make, with its points) plus a grenade; a missed grenade counts for nothing (not a shot attempt, not
-  a miss, nothing in Game Score), only as a grenade try. **CLUTCH** is a made shot (a normal field goal attempt and make) with 30 seconds or less left and the score within 8: it asks *Made 2 / Made 3*
+  a miss, nothing in Game Score), only as a grenade try. **CLUTCH** (only in Q4 — the 2nd half when games are played in halves — and overtime; before that the key is greyed
+  out) is a made shot (a normal field goal attempt and make) with 30 seconds or less left and the score within 8: it asks *Made 2 / Made 3*
   and shows the current margin. After either, the usual *Assist?* / *Rebound?* follows. **FLAG** is a personal foul
   (it counts toward fouling out and team fouls) that goes straight to *2 shots · who shoots?*; under NFHS rules the
   player is ejected (Rules → *Ejected at flagrants*, 0 = never; scrimmages default to 0). The opponent's pad has

@@ -1430,7 +1430,7 @@
     }
     h.push('</section><section class="lv-pad">');
     h.push(padHead(g, c));
-    h.push(ui.side === 'us' ? ourPad() : oppPad());
+    h.push(ui.side === 'us' ? ourPad(g) : oppPad());
     h.push('</section></main>');
 
     var last = g.events[g.events.length - 1];
@@ -1641,7 +1641,10 @@
 
   // Five rows: shots, misses, rebounds and the rest, the extra plays (extra pass, defensive stop,
   // charge, grenade), then fouls and the clutch shot. Grenade and clutch shot ask what the shot was.
-  function ourPad() {
+  // A clutch shot can only happen in the last regulation period (Q4, or the 2nd half) or overtime.
+  function clutchOk(g) { return !!g && g.quarter >= ((g.rules && g.rules.periods) || 4); }
+  function ourPad(g) {
+    var cOk = clutchOk(g), last = g && g.rules && g.rules.periods === 2 ? '2nd half' : 'Q4';
     return '<div class="pad five">' +
       key('act', 'make:2', '+2', 'Made 2', 'make') + key('act', 'make:3', '+3', 'Made 3', 'make') +
       key('act', 'make:1', '+1', 'Made FT', 'make') + key('act', 'ast:', 'AST', 'Assist', 'stat') +
@@ -1652,7 +1655,7 @@
       key('act', 'xp:', 'XP', 'Extra pass', 'stat') + key('act', 'dstop:', 'STOP', 'Def. stop', 'stat') +
       key('act', 'chg:', 'CHG', 'Took a charge', 'stat') + key('shotAsk', 'grenade', 'GRENADE', 'Made 3 · 2 · or missed', 'stat long') +
       key('act', 'foul:p', 'FOUL', 'Personal foul', 'foul') + key('act', 'foul:t', 'TECH', 'Technical', 'foul') +
-      key('act', 'foul:f', 'FLAG', 'Flagrant foul', 'foul') + key('shotAsk', 'clutch', 'CLUTCH', 'Clutch shot', 'make long') +
+      key('act', 'foul:f', 'FLAG', 'Flagrant foul', 'foul') + (cOk ? key('shotAsk', 'clutch', 'CLUTCH', 'Clutch shot', 'make long') : key('shotAsk', 'clutch', 'CLUTCH', last + ' and OT only', 'stat long off')) +
       '</div>';
   }
 
@@ -2128,7 +2131,7 @@
     }
     var extra = null;
     if (tag === 'gr') extra = { gr: 1 };
-    if (tag === 'cl') extra = { cl: 1 };
+    if (tag === 'cl' && clutchOk(g)) extra = { cl: 1 };
     var e = addEvent(g, 'us', ui.sel, t, v === '' ? undefined : v, extra);
     ui.flash = ui.sel;
     if (t === 'make' && v > 1) ui.prompt = { k: 'ast', p: ui.sel };
@@ -2154,6 +2157,8 @@
   // GRENADE and CLUTCH keys: pick the player first, then the popup asks what the shot was.
   actions.shotAsk = function (x) {
     clearFtPrompt();
+    var sg = gameById(route.id);
+    if (x === 'clutch' && !clutchOk(sg)) { padMsg('Clutch shots only count in ' + (sg && sg.rules && sg.rules.periods === 2 ? 'the 2nd half' : 'Q4') + ' and overtime'); return render(); }
     if (!ui.sel) { padMsg('Pick a player first'); return render(); }
     ui.drawer = x; ui.prompt = null;
     render();
