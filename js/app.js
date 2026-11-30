@@ -405,12 +405,19 @@
   // ---------- cloud sign-in and sync ----------
   var Cloud = window.SBCloud, syncing = false, gate = null, syncState = 'synced', viewer = false, playerAcct = false;
   // role from the access list: '' (full), 'view' (coaches: roster and schedule only) or 'player' (looks, changes nothing).
-  function setViewer(role) {
+  // A full account can look at the app as a coach or a player sees it (View as, in Settings). This tab
+  // only; the limits are real while it's on (a player view changes nothing).
+  var realRole = '', viewAs = null;
+  try { viewAs = JSON.parse(sessionStorage.getItem('sb-view-as') || 'null'); } catch (e) { viewAs = null; }
+  function setViewer(role) { realRole = role || ''; applyRole(realRole === '' && viewAs ? viewAs.role : realRole); }
+  function viewingAs() { return realRole === '' && viewAs ? viewAs : null; }
+  function applyRole(role) {
     viewer = role === 'view' || role === 'player'; playerAcct = role === 'player';
     Cloud.setReadOnly(playerAcct ? 'player' : viewer);
     document.documentElement.classList.toggle('viewer', viewer);
     document.documentElement.classList.toggle('player', playerAcct);
   }
+  if (viewAs) applyRole(viewAs.role);
 
   function startCloud() {
     Cloud.load(function (err) {
@@ -603,6 +610,10 @@
     var fn = screens[route.name] || screens.home;
     app.innerHTML = route.name === 'game' ? fn() : '<div class="pg">' + fn() + '</div>';
     if (ui.ask) app.insertAdjacentHTML('beforeend', askSheet());
+    var va = viewingAs();
+    if (va) app.insertAdjacentHTML('beforeend', '<div class="viewas-bar no-print"><span>Viewing as <b>' + (va.role === 'player' ? 'a player' : 'a coach') + '</b>' +
+      (va.role === 'player' && player(va.id) ? ' · ' + esc(pTag(player(va.id))) : '') + '</span><button data-a="viewAsOff">Back to my view</button></div>');
+    if (ui.ask && ui.ask.code) { var ci = document.getElementById('ask-code'); if (ci && document.activeElement !== ci) try { ci.focus(); } catch (e) {} }
     document.documentElement.classList.toggle('readonly', readOnlyNow());
     if (readOnlyNow()) lockFields();
     // No pull-to-refresh on the live screen, where a downward swipe is easy to make by accident.
@@ -674,6 +685,8 @@
 
   // The roster player whose school email is the signed-in account's (this season), or null.
   function myPlayer() {
+    var va = viewingAs();
+    if (va && va.role === 'player') return va.id ? player(va.id) : null;
     var u = syncing && Cloud.currentUser && Cloud.currentUser(), e = u && u.email ? u.email.toLowerCase() : '';
     if (!e) return null;
     var ps = seasonPlayers();
@@ -1142,6 +1155,7 @@
       (x.type === 'scrimmage' ? ' <span class="tag-scrim">Scrimmage</span>' : '') + (x.location ? '<small>' + esc(x.location) + '</small>' : '') + '</span>' +
       // Scout (upcoming games against a team already played) sits left of Start game, so those line up.
       (!(g && g.status === 'final') && hasPlayed(x.opponent) ? scoutLink(x.opponent) : '') + right +
+      (full && !g && !playerAcct ? '<button class="btn sm" data-a="schedEdit" data-x="' + x.id + '">Edit</button>' : '') +
       (full ? '<button class="btn sm danger' + (armed ? ' armed' : '') + '" data-a="rmSched" data-x="' + x.id + '">' + (armed ? 'Confirm' : 'Remove') + '</button>' : '') + '</li>';
   }
 
@@ -1184,6 +1198,17 @@
     else h.push('<ul class="games sched">' + list.map(function (x) { return schedRow(x, true); }).join('') + '</ul>');
     // Adding games lives in a section at the bottom that opens on demand (open when the schedule is empty).
     var open = !pv && (ui.schedOpen === undefined ? !list.length : ui.schedOpen);
+    var se = ui.drawer === 'schedEdit' && find(meta.schedule, ui.schedEditId);
+    if (se) {
+      h.push(sheet('Edit game', '<form class="form" id="se-form" data-form="editSched">' +
+        '<div class="fld xs" style="flex-basis:11rem"><label for="se-date">Date</label><input id="se-date" name="date" type="date" required value="' + esc(se.date) + '"></div>' +
+        '<div class="fld xs" style="flex-basis:8rem"><label for="se-time">Time</label><input id="se-time" name="time" placeholder="4:30 PM" autocomplete="off" value="' + esc(se.time || '') + '"></div>' +
+        '<div class="fld"><label for="se-opp">Opponent</label><input id="se-opp" name="opponent" required autocomplete="off" value="' + esc(se.opponent) + '"></div>' +
+        '<div class="fld xs" style="flex-basis:9rem"><label for="se-side">Side</label><select id="se-side" name="homeAway"><option value="home"' + (se.homeAway === 'away' ? '' : ' selected') + '>Home</option><option value="away"' + (se.homeAway === 'away' ? ' selected' : '') + '>Away</option></select></div>' +
+        '<div class="fld xs" style="flex-basis:10rem"><label for="se-type">Type</label><select id="se-type" name="type"><option value="game"' + (se.type === 'scrimmage' ? '' : ' selected') + '>Game</option><option value="scrimmage"' + (se.type === 'scrimmage' ? ' selected' : '') + '>Scrimmage</option></select></div>' +
+        '<div class="fld"><label for="se-loc">Location</label><input id="se-loc" name="location" autocomplete="off" value="' + esc(se.location || '') + '"></div></form>',
+        '<button class="btn ghost" data-a="closeDrawer">Cancel</button><button class="btn pri" type="submit" form="se-form">Save changes</button>'));
+    }
     if (!pv && !playerAcct) {
       h.push('<div class="add-area' + (open ? ' open' : '') + '"><button class="add-toggle" data-a="schedToggle"><span class="pm">' + (open ? '−' : '+') + '</span>' +
         '<b>Add games</b><small>Upload a CSV, paste a schedule, or add one game</small></button>');
@@ -1937,6 +1962,14 @@
     var r = C.copyRules(meta.settings.rules), s = meta.settings;
     var h = [pageHead('Settings', backBtn('#home', 'Home'), '')];
     h.push('<div class="pg-bd">');
+    if (!viewer) {
+      var vps = seasonPlayers(), vme = myPlayer();
+      h.push('<h2>View as</h2><p class="note">See the app the way a coach or a player sees it, on this device until you switch back. The limits are real while it’s on: a player view can’t change anything, and a coach view can only edit the roster and schedule.</p>' +
+        '<div class="form"><div class="fld xs" style="flex-basis:12rem"><span class="lab">&nbsp;</span><button class="btn" data-a="viewAs" data-x="view">Coach view</button></div>' +
+        '<div class="fld"><label for="va-player">Player (for their My stats button)</label><select id="va-player"><option value="">No player (My stats hidden)</option>' +
+        vps.map(function (p) { return '<option value="' + p.id + '"' + (vme && vme.id === p.id ? ' selected' : '') + '>' + esc(pTag(p)) + '</option>'; }).join('') + '</select></div>' +
+        '<div class="fld xs" style="flex-basis:12rem"><span class="lab">&nbsp;</span><button class="btn" data-a="viewAs" data-x="player">Player view</button></div></div>');
+    }
     h.push('<h2>Team</h2><div class="form">' +
       '<div class="fld"><label for="t-name">Team name</label><input id="t-name" data-team="name" value="' + esc(meta.team.name) + '"></div>' +
       '<div class="fld xs" style="flex-basis:8rem"><label for="t-short">Short</label><input id="t-short" data-team="short" maxlength="4" value="' + esc(meta.team.short) + '"></div>' +
@@ -2562,6 +2595,22 @@
   };
   actions.boxTab = function (x) { ui.boxTab = x; render(); };
   actions.goBack = function () { if (window.history.length > 1) window.history.back(); else go('#home'); };
+  actions.viewAs = function (x) {
+    if (realRole !== '' || viewer) return;
+    var sel = document.getElementById('va-player');
+    viewAs = x === 'player' ? { role: 'player', id: (sel && sel.value) || '' } : { role: 'view' };
+    try { sessionStorage.setItem('sb-view-as', JSON.stringify(viewAs)); } catch (e) {}
+    setViewer(realRole);
+    toast('Now viewing as ' + (x === 'player' ? 'a player' : 'a coach') + '. Tap Back to my view to switch back.', 4000);
+    go('#home');
+  };
+  actions.viewAsOff = function () {
+    viewAs = null;
+    try { sessionStorage.removeItem('sb-view-as'); } catch (e) {}
+    setViewer(realRole);
+    toast('Back to your own view.');
+    go('#settings');
+  };
   actions.reportSide = function (x) { ui.reportSide = x; render(); window.scrollTo(0, 0); };
   actions.playerFull = function (x) { ui.playerFull = x === '1'; render(); window.scrollTo(0, 0); };
   actions.reportFull = function (x) { ui.reportFull = x === '1'; render(); window.scrollTo(0, 0); };
@@ -2665,6 +2714,7 @@
     toast('Added ' + rows.length + ' game' + (rows.length === 1 ? '' : 's') + ' to the schedule.');
     render();
   };
+  actions.schedEdit = function (x) { if (playerAcct || !find(meta.schedule, x)) return; ui.drawer = 'schedEdit'; ui.schedEditId = x; ui.armed = null; render(); };
   actions.rmSched = function (x) {
     if (ui.armed !== 'sch' + x) { ui.armed = 'sch' + x; return render(); }
     ui.armed = null;
@@ -2735,7 +2785,7 @@
     if (!name) { toast('Enter the opponent’s name.'); var el = document.getElementById('ng-opp'); if (el) el.focus(); return; }
     if (!confirmed) {
       var scr = draft.type === 'scrimmage', st = draft.starters.map(function (id) { return pTag(player(id)); }).filter(Boolean), on = parseNums(draft.oppNumsText).length;
-      return ask({ title: 'Start ' + (scr ? 'scrimmage' : 'game') + (draft.homeAway === 'away' ? ' at ' : ' vs ') + name + '?', ok: scr ? 'Start scrimmage' : 'Start game',
+      return ask({ title: 'Start ' + (scr ? 'scrimmage' : 'game') + (draft.homeAway === 'away' ? ' at ' : ' vs ') + name + '?', ok: scr ? 'Start scrimmage' : 'Start game', code: newCode(),
         body: '<p>' + esc(R.fmtDate(draft.date || today())) + (draft.location ? ' · ' + esc(draft.location) : '') + '</p>' +
           '<p>' + (st.length ? 'Starters: ' + esc(st.join(', ')) : 'No starters picked: you can put players on the court in the game.') + '</p>' +
           (on ? '<p>' + on + ' opponent number' + (on === 1 ? '' : 's') + ' entered.</p>' : '') +
@@ -3124,15 +3174,22 @@
   // ask() shows a sheet with Cancel and the step's own button; that button runs the action again with
   // `confirmed` set. a is an action name (with x), or a function.
   var confirmed = false;
-  function ask(o, a, x) { ui.ask = { title: o.title, body: o.body || '', ok: o.ok, danger: !!o.danger, a: a, x: x }; render(); }
+  // o.code: a short code the person has to type before the step's button works (starting a game).
+  function ask(o, a, x) { ui.ask = { title: o.title, body: o.body || '', ok: o.ok, danger: !!o.danger, a: a, x: x, code: o.code || '' }; render(); }
+  var CODE_CHARS = 'ACDEFHJKLMNPRTUVWXY3479';
+  function newCode() { var c = ''; for (var i = 0; i < 4; i++) c += CODE_CHARS.charAt(Math.floor(Math.random() * CODE_CHARS.length)); return c; }
+  function codeTyped() { var el = document.getElementById('ask-code'); return el ? el.value.replace(/\s+/g, '').toUpperCase() : ''; }
   function askSheet() {
     var q = ui.ask;
     return '<div class="scrim ask" data-a="askNo" data-self="1"><div class="sheet sm ask-sheet" role="alertdialog" aria-labelledby="ask-t">' +
-      '<div class="sheet-bd"><h3 id="ask-t">' + esc(q.title) + '</h3>' + q.body + '</div>' +
-      '<div class="sheet-ft"><button class="btn" data-a="askNo">Cancel</button><button class="btn ' + (q.danger ? 'danger' : 'pri') + '" data-a="askYes">' + esc(q.ok) + '</button></div></div></div>';
+      '<div class="sheet-bd"><h3 id="ask-t">' + esc(q.title) + '</h3>' + q.body +
+      (q.code ? '<div class="ask-code"><label for="ask-code">To confirm, type <b class="code">' + q.code.split('').join(' ') + '</b></label>' +
+        '<input id="ask-code" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" maxlength="8" aria-label="Confirmation code"></div>' : '') + '</div>' +
+      '<div class="sheet-ft"><button class="btn" data-a="askNo">Cancel</button><button class="btn ' + (q.danger ? 'danger' : 'pri') + '" data-a="askYes"' + (q.code ? ' disabled' : '') + '>' + esc(q.ok) + '</button></div></div></div>';
   }
   actions.askYes = function () {
     var q = ui.ask;
+    if (q && q.code && codeTyped() !== q.code) { toast('Type ' + q.code + ' to confirm.'); var ci = document.getElementById('ask-code'); if (ci) ci.focus(); return; }
     ui.ask = null;
     if (!q) return render();
     confirmed = true;
@@ -3349,14 +3406,14 @@
     printReport: 1, repNames: 1, print: 1, statView: 1, statSort: 1, sqGo: 1, sqOpen: 1, sqClose: 1, sqClear: 1, printStats: 1, printToggle: 1, printGo: 1,
     dlReport: 1, shareReport: 1, email: 1, checkUpdate: 1, reload: 1, signIn: 1, signInOther: 1, signOut: 1, exportAll: 1, testStart: 1, testExit: 1,
     loadHistory: 1, askYes: 1, askNo: 1, battStart: 1, hideViewerNote: 1, hideVoBar: 1, logTeam: 1, logType: 1, statIds: 1,
-    rosterToggle: 1, rmPlayer: 1, copyRoster: 1, schedToggle: 1, schedRead: 1, schedCancel: 1, schedAdd: 1, rmSched: 1 };
+    rosterToggle: 1, rmPlayer: 1, copyRoster: 1, schedToggle: 1, schedRead: 1, schedCancel: 1, schedAdd: 1, rmSched: 1, schedEdit: 1, viewAsOff: 1 };
   // Test mode lifts the limits (nothing is saved), except the view-only preview: “Start with sample games”
   // on a view-only account shows the app as that account sees it, with a sample game scored live.
   function readOnlyNow() { return viewer && (!testMode || voPreview); }
   var PLAYER_WHAT = 'This is a player account: you can follow live games and see every game, stat and the schedule, but nothing can be changed from it.';
   var PLAYER_OK = { go: 1, goBack: 1, fullscreen: 1, closeDrawer: 1, reportSide: 1, reportFull: 1, playerFull: 1, printReportPick: 1, printReport: 1,
     repNames: 1, print: 1, statView: 1, statSort: 1, sqGo: 1, sqOpen: 1, sqClose: 1, sqClear: 1, printStats: 1, printToggle: 1, printGo: 1,
-    dlReport: 1, shareReport: 1, checkUpdate: 1, reload: 1, signIn: 1, signInOther: 1, signOut: 1, askNo: 1, statIds: 1, boxTab: 1 };
+    dlReport: 1, shareReport: 1, checkUpdate: 1, reload: 1, signIn: 1, signInOther: 1, signOut: 1, askNo: 1, statIds: 1, boxTab: 1, viewAsOff: 1 };
   // A phone (either way up): the scoring screen doesn't fit, so live games open as the live overview.
   function phoneNow() { return Math.min(window.innerWidth, window.innerHeight) < 520; }
   function viewerToast() { toast('View only: this account can edit the roster and schedule, but can’t start or score games or change settings.', 4000); }
@@ -3404,6 +3461,7 @@
   // Form inputs: edits save immediately; no submit buttons for settings.
   app.addEventListener('change', function (ev) {
     var el = ev.target, k;
+    if (el.id === 'ask-code' || el.id === 'va-player' || (el.form && /^(addSched|addPlayer|editSched)$/.test(el.form.getAttribute('data-form') || ''))) return;
     if (playerAcct && !el.getAttribute('data-statfilter') && !el.getAttribute('data-statq')) { render(); return; }
     if (readOnlyNow() && !(el.getAttribute('data-devname') || el.getAttribute('data-statfilter') || el.getAttribute('data-batt') || el.getAttribute('data-edit') || el.getAttribute('data-schedfile'))) { viewerToast(); render(); return; }
     if ((k = el.getAttribute('data-edit'))) {
@@ -3458,6 +3516,12 @@
   });
 
   app.addEventListener('input', function (ev) {
+    if (ev.target.id === 'ask-code' && ui.ask) {
+      var ok = codeTyped() === ui.ask.code, yb = document.querySelector('.ask-sheet [data-a="askYes"]');
+      if (yb) yb.disabled = !ok;
+      ev.target.classList.toggle('good', ok);
+      return;
+    }
     var k = ev.target.getAttribute('data-draft');
     if (k) draft[k] = ev.target.value;
     if (k === 'oppNumsText') draft.oppEdited = { key: oppKey(draft.opponent), fromAuto: !!draft.oppAuto };
@@ -3474,7 +3538,18 @@
   app.addEventListener('submit', function (ev) {
     ev.preventDefault();
     var f = ev.target;
-    if (playerAcct || (readOnlyNow() && !/^(addSched|addPlayer)$/.test(f.getAttribute('data-form') || ''))) { viewerToast(); return; }
+    if (playerAcct || (readOnlyNow() && !/^(addSched|addPlayer|editSched)$/.test(f.getAttribute('data-form') || ''))) { viewerToast(); return; }
+    if (f.getAttribute('data-form') === 'editSched') {
+      var es = find(meta.schedule, ui.schedEditId), eOpp = f.opponent.value.trim();
+      if (!es || !f.date.value || !eOpp) return;
+      es.date = f.date.value; es.time = f.time.value.trim(); es.opponent = eOpp; es.homeAway = f.homeAway.value;
+      es.location = f.location.value.trim(); if (f.type.value === 'scrimmage') es.type = 'scrimmage'; else delete es.type;
+      saveMeta();
+      ui.drawer = null; ui.schedEditId = null;
+      toast('Saved: ' + (es.homeAway === 'away' ? '@ ' : 'vs ') + eOpp + ', ' + R.fmtDate(es.date) + '.');
+      render();
+      return;
+    }
     if (f.getAttribute('data-form') === 'addSched') {
       var sOpp = f.opponent.value.trim();
       if (!f.date.value || !sOpp) return;

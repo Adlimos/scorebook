@@ -214,6 +214,9 @@ home/away, location, time), with or without a header row; lines like "Tue Dec 2 
 "12/5 vs Riverdale" work too. Dates without a year are placed in the current season. Games already on the
 schedule are skipped. You can also add games one at a time.
 
+**Edit** on an upcoming game changes its date, time, opponent, home/away, game or scrimmage, and location (full
+and coach accounts; games already played can't be edited).
+
 The next three games show under **Up next** on the home screen; **Start game** opens New game with the
 opponent, date, place and home/away filled in, and the schedule then shows Resume or the final score.
 
@@ -262,7 +265,9 @@ Battery test, so you can compare devices.
 
 ## Confirmations
 
-Starting a game, ending a game (it says if it's early or tied), reopening one, starting or switching a
+Starting a game also asks you to type a short code shown in the box (4 letters and numbers, new each time; capitals
+don't matter): **Start game** stays greyed out until it matches, so a game can't be started by a stray tap.
+Ending a game (it says if it's early or tied), reopening one, starting or switching a
 season, copying last season's roster and publishing a report each ask first, with Cancel and the step's own
 button. Removing plays, players, scheduled games and deleting a game keep their tap-twice buttons.
 
@@ -388,6 +393,11 @@ the app doesn't try any.
 adding a player). Anyone who signs in with that email, on any kind of account, gets a **My stats** button at the
 top of Home that opens their own player page; a player account's Account page says whether it's linked. Emails
 only show on the Roster screen for coaches and full-access accounts.
+
+**View as** (Settings, full-access accounts only): see the app the way a coach or a player sees it, on that device
+until **Back to my view** (the purple button at the bottom left). Player view asks which roster player to be, for
+their **My stats** button. The limits are real while it's on: a player view can't change anything, and a coach
+view can only edit the roster and schedule.
 
 **Full screen** (the button, and going full screen when a game opens) is only for full-access accounts; view-only
 and player accounts don't get it.
