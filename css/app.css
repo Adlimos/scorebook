@@ -1278,6 +1278,4 @@ html.player [data-x="#new"], html.player [data-a="startScheduled"] { display: no
 .pad.five .k b { font-size: 1.6rem; }
 .pad.five .k.stat b { font-size: 1.2rem; }
 .k.long b { font-size: 1.02rem !important; letter-spacing: 0.06em; }
-.gr-miss { height: 2.6rem; margin-top: 0.3rem; align-items: center; }
-.gr-miss span { padding: 0 0.6rem; font-size: 0.8rem; color: var(--ink2); white-space: nowrap; }
 .warn-t { color: var(--out); }

@@ -279,7 +279,7 @@
       var xs = rows.filter(function (r) { return fn(r.line); }).map(function (r) { return '#' + r.num + ' ' + fn(r.line); });
       if (xs.length) parts.push(word + ': ' + xs.join(', '));
     }
-    list(function (l) { return l.ga ? ma(l.gm, l.ga) : ''; }, 'Grenades (made-attempted, in FG)');
+    list(function (l) { return l.ga ? ma(l.gm, l.ga) : ''; }, 'Grenades (made-tried; made ones count as field goals)');
     list(function (l) { return l.cs || ''; }, 'Clutch shots');
     list(function (l) { return l.ff || ''; }, 'Flagrant fouls');
     return parts.length ? '<p class="key">' + esc(parts.join(' · ')) + '.</p>' : '';
@@ -604,7 +604,7 @@
       var p = C.points(e);
       if (p) { if (e.tm === 'us') u.pf += p; else u.pa += p; }
       if (e.tm === 'us') {
-        if (e.t === 'make' || e.t === 'miss') u.poss += e.v === 1 ? 0.44 : 1;
+        if ((e.t === 'make' || e.t === 'miss') && !(e.t === 'miss' && e.gr)) u.poss += e.v === 1 ? 0.44 : 1;
         else if (e.t === 'reb' && e.v === 'o') u.poss -= 1;
         else if (e.t === 'to') u.poss += 1;
       }

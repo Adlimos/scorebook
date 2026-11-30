@@ -1630,7 +1630,7 @@
       key('act', 'reb:o', 'OREB', 'Off. rebound', 'stat') + key('act', 'reb:d', 'DREB', 'Def. rebound', 'stat') +
       key('act', 'blk:', 'BLK', 'Block', 'stat') + key('act', 'to:', 'TO', 'Turnover', 'stat') +
       key('act', 'xp:', 'XP', 'Extra pass', 'stat') + key('act', 'dstop:', 'STOP', 'Def. stop', 'stat') +
-      key('act', 'chg:', 'CHG', 'Took a charge', 'stat') + key('shotAsk', 'grenade', 'GRENADE', 'Made 3 · 2 · miss', 'stat long') +
+      key('act', 'chg:', 'CHG', 'Took a charge', 'stat') + key('shotAsk', 'grenade', 'GRENADE', 'Made 3 · 2 · or missed', 'stat long') +
       key('act', 'foul:p', 'FOUL', 'Personal foul', 'foul') + key('act', 'foul:t', 'TECH', 'Technical', 'foul') +
       key('act', 'foul:f', 'FLAG', 'Flagrant foul', 'foul') + key('shotAsk', 'clutch', 'CLUTCH', 'Clutch shot', 'make long') +
       '</div>';
@@ -1696,12 +1696,10 @@
     if (d === 'grenade' || d === 'clutch') {
       var sp = player(ui.sel) || {}, who2 = pTag(sp) || 'Player';
       if (d === 'grenade') {
-        h = '<p class="note" style="margin-top:0">A grenade counts as a field goal attempt either way.</p><div class="stack">' +
+        h = '<p class="note" style="margin-top:0">A made grenade counts as a made shot (and a shot attempt). A miss counts for nothing.</p><div class="stack">' +
           '<button class="btn pri" data-a="act" data-x="make:3:gr">Made 3-pointer<small>+3</small></button>' +
           '<button class="btn pri" data-a="act" data-x="make:2:gr">Made 2-pointer<small>+2</small></button>' +
-          '<button class="btn" data-a="act" data-x="miss:' + (ui.grMiss || 2) + ':gr">Missed<small>' + (ui.grMiss === 3 ? '3-point try' : '2-point try') + '</small></button>' +
-          '<div class="seg gr-miss"><span>A miss counts as a</span><button data-a="grMiss" data-x="2" class="' + (ui.grMiss === 3 ? '' : 'on') + '">2-point try</button>' +
-          '<button data-a="grMiss" data-x="3" class="' + (ui.grMiss === 3 ? 'on' : '') + '">3-point try</button></div></div>';
+          '<button class="btn" data-a="act" data-x="miss:2:gr">Missed<small>not counted</small></button></div>';
         return sheet('Grenade · ' + who2, h, '<button class="btn ghost" data-a="closeDrawer">Cancel</button>', true);
       }
       var mg = c.score.us - c.score.them, close = Math.abs(mg) <= 8;
@@ -2136,7 +2134,6 @@
     ui.drawer = x; ui.prompt = null;
     render();
   };
-  actions.grMiss = function (x) { ui.grMiss = parseInt(x, 10) === 3 ? 3 : 2; render(); };
 
   actions.promptPick = function (x) {
     var g = gameById(route.id), pr = ui.prompt;

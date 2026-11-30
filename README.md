@@ -21,9 +21,9 @@ working on that device.
   next); tap another card to switch.
 - **The pad** has five rows: +2 / +3 / +1 / AST, the misses and STL, OREB / DREB / BLK / TO, then
   **XP** (extra pass), **STOP** (defensive stop), **CHG** and **GRENADE**, then **FOUL**, **TECH**, **FLAG** (flagrant
-  foul) and **CLUTCH**. **GRENADE** asks *Made 3-pointer / Made 2-pointer / Missed* (a small switch says whether a
-  miss was a 2- or 3-point try; it's remembered); a grenade is a normal field goal attempt (and make) plus a grenade
-  attempt. **CLUTCH** is a made shot with 30 seconds or less left and the score within 8: it asks *Made 2 / Made 3*
+  foul) and **CLUTCH**. **GRENADE** asks *Made 3-pointer / Made 2-pointer / Missed*: a made grenade is a normal made shot (a field goal
+  attempt and make, with its points) plus a grenade; a missed grenade counts for nothing (not a shot attempt, not
+  a miss, nothing in Game Score), only as a grenade try. **CLUTCH** is a made shot (a normal field goal attempt and make) with 30 seconds or less left and the score within 8: it asks *Made 2 / Made 3*
   and shows the current margin. After either, the usual *Assist?* / *Rebound?* follows. **FLAG** is a personal foul
   (it counts toward fouling out and team fouls) that goes straight to *2 shots · who shoots?*; under NFHS rules the
   player is ejected (Rules → *Ejected at flagrants*, 0 = never; scrimmages default to 0). The opponent's pad has
@@ -113,8 +113,8 @@ are plain HTML/SVG, so they also show in the saved file, the published link and 
 **Game Score** is the main one-number stat for a player's game:
 
 - Raw score S = PTS + 0.4 FGM − 0.75 FGA − 0.4 FTA + 0.45 FTM + 0.75 OREB + 0.5 DREB + STL + AST + BLK − 0.75 PF
-  − 3 TECH − 2 FF − 10 EJ − TO + 1.25 CHG + 0.25 XP + 1.25 STOP + 0.7 GA + 0.25 CS (GA = grenade attempts, which
-  are also FGA, so a grenade try costs −0.05 in all; CS = clutch shots made; EJ = ejected; PF is the box score's
+  − 3 TECH − 2 FF − 10 EJ − TO + 1.25 CHG + 0.25 XP + 1.25 STOP + 0.7 GM + 0.25 CS (GM = grenades made, which
+  are also FGA, so a made grenade's attempt costs −0.05 in all; a missed grenade counts for nothing; CS = clutch shots made; EJ = ejected; PF is the box score's
   PF, technicals and flagrants included).
 - Game Score = 50 × (max(0, S) ÷ A)^0.65, where **A** is the average raw score per player per game over every
   finished game (all seasons, everyone who played). 50 is an average game; there's no ceiling. Once 3 games have

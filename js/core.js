@@ -9,8 +9,9 @@
  * Types: 'make' (v 1|2|3), 'miss' (v 1|2|3), 'reb' (v 'o'|'d'), 'ast', 'stl',
  *        'blk', 'to', 'chg' (charge taken), 'foul' (v 'p'|'t'|'f' flagrant), 'timeout' (v 'full'|'short'),
  *        'xp' (extra pass), 'dstop' (defensive stop).
- *        Shots can carry gr: 1 (a grenade: counts as a field goal attempt and a grenade attempt) and
- *        makes cl: 1 (a clutch shot: last 30 seconds, score within 8).
+ *        Shots can carry gr: 1 (a grenade: a made one is a normal field goal attempt and make; a missed one
+ *        counts for nothing, only as a grenade try) and makes cl: 1 (a clutch shot: last 30 seconds, score
+ *        within 8; a normal field goal attempt and make).
  *        Technicals off the court carry w: 'hc' head coach, 'ac' assistant, 'team' (p ''), or
  *        'bench' for a bench player (p = the player; counts against the head coach too).
  *        'sub' (v 'in'|'out'; only in games with subLog: true, which start from game.starters),
@@ -88,7 +89,8 @@
     return { pts: 0, fgm: 0, fga: 0, tpm: 0, tpa: 0, ftm: 0, fta: 0,
              oreb: 0, dreb: 0, ast: 0, stl: 0, blk: 0, to: 0, pf: 0, tf: 0, chg: 0, awd: 0,
              // ff flagrant fouls (in pf), ep extra passes, dfs defensive stops, ga/gm grenades tried/made
-             // (in fga/fgm), cs clutch shots made (in fgm), ej ejected (games, set by computeGame).
+             // (made ones are in fga/fgm; missed ones aren't shots), cs clutch shots made (in fga/fgm),
+             // ej ejected (games, set by computeGame).
              ff: 0, ep: 0, dfs: 0, ga: 0, gm: 0, cs: 0, ej: 0 };
   }
 
@@ -103,7 +105,11 @@
 
   function applyToLine(line, e) {
     if ((e.t === 'make' || e.t === 'miss') && e.v !== 1) {
-      if (e.gr) { line.ga++; if (e.t === 'make') line.gm++; }
+      if (e.gr) {
+        line.ga++;
+        if (e.t === 'make') line.gm++;
+        else return;   // a missed grenade isn't worth anything: not a shot, not a miss
+      }
       if (e.cl && e.t === 'make') line.cs++;
     }
     switch (e.t) {
@@ -359,8 +365,9 @@
   /*
    * Game Score. Raw score S from a stat line (one game, or several added together):
    *   PTS + 0.4 FGM − 0.75 FGA − 0.4 FTA + 0.45 FTM + 0.75 OREB + 0.5 DREB + STL + AST + BLK
-   *   − 0.75 PF − 3 TECH − 2 FF − 10 EJ − TO + 1.25 CHG + 0.25 EP + 1.25 DFS + 0.7 GA + 0.25 CS
-   * A grenade attempt is also a field goal attempt, so it costs −0.75 + 0.7 = −0.05 in all.
+   *   − 0.75 PF − 3 TECH − 2 FF − 10 EJ − TO + 1.25 CHG + 0.25 EP + 1.25 DFS + 0.7 GM + 0.25 CS
+   * A made grenade is also a field goal attempt, so its attempt costs −0.75 + 0.7 = −0.05 in all.
+   * A missed grenade counts for nothing.
    * PF is the box score's PF (technicals and flagrants included).
    * Game Score = 50 × (max(0, S) / A)^0.65, where A is the average raw score per player per game in the
    * team's history, so 50 is an average game. No ceiling.
@@ -369,7 +376,7 @@
   function rawScore(l) {
     return l.pts + 0.4 * l.fgm - 0.75 * l.fga - 0.4 * l.fta + 0.45 * l.ftm + 0.75 * l.oreb + 0.5 * l.dreb +
       l.stl + l.ast + l.blk - 0.75 * l.pf - 3 * (l.tf || 0) - 2 * (l.ff || 0) - 10 * (l.ej || 0) - l.to +
-      1.25 * (l.chg || 0) + 0.25 * (l.ep || 0) + 1.25 * (l.dfs || 0) + 0.7 * (l.ga || 0) + 0.25 * (l.cs || 0);
+      1.25 * (l.chg || 0) + 0.25 * (l.ep || 0) + 1.25 * (l.dfs || 0) + 0.7 * (l.gm || 0) + 0.25 * (l.cs || 0);
   }
   function gameScoreOf(raw, base) {
     var a = base > 0 ? base : GS_DEFAULT_BASE;

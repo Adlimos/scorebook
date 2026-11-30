@@ -31,6 +31,7 @@
   // Changes to our possession count from one of our plays (see the possessions estimate above).
   function possDelta(e) {
     if (e.tm !== 'us') return 0;
+    if (e.t === 'miss' && e.gr) return 0;   // a missed grenade isn't a shot
     if (e.t === 'make' || e.t === 'miss') return e.v === 1 ? 0.44 : 1;
     if (e.t === 'reb' && e.v === 'o') return -1;
     if (e.t === 'to') return 1;
@@ -467,7 +468,7 @@
       ['Assist-to-turnover', f1(ratio(us.ast, us.to))], ['Offensive rebounds / game', per(us.oreb, n)],
       ['Defensive rebounds / game', per(us.dreb, n)], ['Steals / game', per(us.stl, n)], ['Blocks / game', per(us.blk, n)],
       ['Charges taken', String(us.chg || 0)], ['Extra passes / game', per(us.ep || 0, n)], ['Defensive stops / game', per(us.dfs || 0, n)],
-      ['Grenades', ma(us.gm || 0, us.ga || 0), 'made-attempted · in the field goals'], ['Clutch shots made', String(us.cs || 0), 'last 30 seconds, within 8']
+      ['Grenades', ma(us.gm || 0, us.ga || 0), 'made-tried · makes count as field goals, misses count for nothing'], ['Clutch shots made', String(us.cs || 0), 'last 30 seconds, within 8']
     ]) + '</div>');
     h.push('</div><div class="sx-cols">');
     h.push('<div>' + h2('Game situations', 'record') + dl([
@@ -665,7 +666,7 @@
       totc('to', 'TO', function (l) { return l.to; }), totc('pf', 'PF', function (l) { return l.pf; }), totc('tf', 'TF', function (l) { return l.tf || 0; }),
       totc('chg', 'CHG', function (l) { return l.chg || 0; }),
       totc('ep', 'XP', function (l) { return l.ep || 0; }, '', 'Extra passes'), totc('dfs', 'DSTP', function (l) { return l.dfs || 0; }, '', 'Defensive stops'),
-      show(c('gm', 'GRN', function (s) { return s.line.gm || 0; }, null, '', 'Grenades made-attempted'), function (s) { return ma(s.line.gm || 0, s.line.ga || 0); }),
+      show(c('gm', 'GRN', function (s) { return s.line.gm || 0; }, null, '', 'Grenades made-tried (made ones count as field goals)'), function (s) { return ma(s.line.gm || 0, s.line.ga || 0); }),
       totc('cs', 'CLT', function (l) { return l.cs || 0; }, '', 'Clutch shots made'), totc('ff', 'FF', function (l) { return l.ff || 0; }, '', 'Flagrant fouls'),
       c('pm', '+/−', function (s) { return s.pmGp ? s.pm : null; }, sgn)];
     if (view === 'shooting') return [gp,
@@ -1197,7 +1198,7 @@
       ['Offensive / defensive rebounds', per(l.oreb, gp) + ' / ' + per(l.dreb, gp), 'per game'],
       ['Charges taken', String(l.chg || 0)], ['Fouls / game', per(l.pf, gp) + (l.tf ? ' <small>' + l.tf + ' tech</small>' : '') + (l.ff ? ' <small>' + l.ff + ' flagrant</small>' : '')],
       ['Extra passes / game', per(l.ep || 0, gp)], ['Defensive stops / game', per(l.dfs || 0, gp)],
-      ['Grenades', ma(l.gm || 0, l.ga || 0), 'made-attempted · counted in FG'], ['Clutch shots made', String(l.cs || 0), 'last 30 seconds, within 8'],
+      ['Grenades', ma(l.gm || 0, l.ga || 0), 'made-tried · makes count as field goals, misses count for nothing'], ['Clutch shots made', String(l.cs || 0), 'last 30 seconds, within 8'],
       ['Double-doubles', String(s.dd)],
       ['Plus/minus / game', s.pmGp ? sgn1(s.pm / s.pmGp) : '—'],
       ['Team net / 100, on court', sgn1(oo.on), 'possessions estimated'], ['Team net / 100, off court', sgn1(oo.off)]

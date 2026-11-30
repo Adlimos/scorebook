@@ -73,15 +73,18 @@ test('advanced formulas', function () {
 
 test('Game Score: grenades, clutch shots, extra passes, stops, flagrants and the scale', function () {
   var c = C.computeGame({ quarter: 4, events: [
-    { s: 1, q: 1, tm: 'us', p: 'a', t: 'miss', v: 3, gr: 1 },   // grenade miss: -0.75 + 0.7
+    { s: 1, q: 1, tm: 'us', p: 'a', t: 'miss', v: 3, gr: 1 },   // grenade miss: counts for nothing
     { s: 2, q: 1, tm: 'us', p: 'b', t: 'make', v: 3, gr: 1 },   // grenade make: 3 + 0.4 - 0.75 + 0.7
     { s: 3, q: 4, tm: 'us', p: 'c', t: 'make', v: 2, cl: 1 },   // clutch: 2 + 0.4 - 0.75 + 0.25
     { s: 4, q: 2, tm: 'us', p: 'd', t: 'xp' }, { s: 5, q: 2, tm: 'us', p: 'd', t: 'dstop' },
     { s: 6, q: 3, tm: 'us', p: 'e', t: 'foul', v: 'f' }         // flagrant: ejected under NFHS
   ] });
   var P = c.players;
-  assert.deepStrictEqual([P.a.fga, P.a.ga, P.a.gm, P.a.tpa], [1, 1, 0, 1]);
-  assert.strictEqual(Math.round(C.rawScore(P.a) * 100) / 100, -0.05);
+  assert.deepStrictEqual([P.a.fga, P.a.ga, P.a.gm, P.a.tpa, P.a.pts], [0, 1, 0, 0, 0]);
+  assert.strictEqual(C.rawScore(P.a), 0);
+  // A made grenade and a clutch shot are normal attempts and makes.
+  assert.deepStrictEqual([P.b.fga, P.b.fgm, P.b.tpa, P.b.tpm, P.b.pts], [1, 1, 1, 1, 3]);
+  assert.deepStrictEqual([P.c.fga, P.c.fgm, P.c.cs, P.c.pts], [1, 1, 1, 2]);
   assert.strictEqual(Math.round(C.rawScore(P.b) * 100) / 100, 3.35);
   assert.strictEqual(Math.round(C.rawScore(P.c) * 100) / 100, 1.9);
   assert.strictEqual(C.rawScore(P.d), 1.5);
