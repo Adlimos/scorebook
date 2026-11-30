@@ -535,7 +535,7 @@
 
   // ---------- Players table (per game / totals / shooting / advanced) ----------
   var VIEWS = {
-    pergame: 'Per game', totals: 'Totals', shooting: 'Shooting', advanced: 'Advanced', ratings: '2K stats'
+    pergame: 'Per game', totals: 'Totals', shooting: 'Shooting', advanced: 'Advanced', ratings: 'Impact'
   };
   function onOff(s) {
     if (s.onPoss < 10) return { on: null, off: null };
@@ -545,34 +545,11 @@
   }
   function usage(s) { var t = s.team; return ratio(s.line.fga + 0.44 * s.line.fta + s.line.to, t.fga + 0.44 * t.fta + t.to); }
 
-  // ---------- 2K-style numbers: efficiency, PER, ratings and badges ----------
+  // ---------- Impact: efficiency, PER and player ratings ----------
   // Efficiency (the NBA's EFF): points + rebounds + assists + steals + blocks − missed shots − missed free throws − turnovers.
   function eff(l) { return l.pts + reb(l) + l.ast + l.stl + l.blk - (l.fga - l.fgm) - (l.fta - l.ftm) - l.to; }
-  var TIERS = ['Bronze', 'Silver', 'Gold', 'Hall of Fame'];
-  // name, what it's for, value from a player's season, thresholds for bronze/silver/gold/HoF, how to show the value.
-  function badgeDefs(ctx) {
-    var on = ctx.on;
-    function pg(fn) { return function (s) { return fn(s.line) / s.gp; }; }
-    return [
-      ['Bucket Getter', 'points per game', pg(function (l) { return l.pts; }), [6, 10, 14, 18], f1],
-      ['Sharpshooter', '3-point %, 10+ tries', function (s) { return on.tp && s.line.tpa >= 10 ? s.line.tpm / s.line.tpa * 100 : null; }, [30, 34, 38, 44], function (v) { return Math.round(v) + '%'; }],
-      ['Deadeye', 'true shooting %, 20+ shots', function (s) { return on.fg && on.ft && s.line.fga >= 20 ? ts(s.line) * 100 : null; }, [48, 52, 57, 62], function (v) { return Math.round(v) + '%'; }],
-      ['Free Throw Ace', 'free throw %, 10+ tries', function (s) { return on.ft && s.line.fta >= 10 ? s.line.ftm / s.line.fta * 100 : null; }, [65, 72, 80, 88], function (v) { return Math.round(v) + '%'; }],
-      ['Glass Cleaner', 'rebounds per game', pg(reb), [4, 6, 8, 10], f1],
-      ['Putback Boss', 'offensive rebounds per game', pg(function (l) { return l.oreb; }), [1.5, 2.5, 3.5, 5], f1],
-      ['Floor General', 'assists per game', pg(function (l) { return l.ast; }), [2, 3, 4.5, 6], f1],
-      ['Ball Security', 'assists per turnover, 2+ assists a game', function (s) { return s.line.ast / s.gp >= 2 ? s.line.ast / Math.max(1, s.line.to) : null; }, [1.5, 2, 2.5, 3.5], function (v) { return v.toFixed(1); }],
-      ['Pickpocket', 'steals per game', pg(function (l) { return l.stl; }), [1.5, 2.5, 3.5, 4.5], f1],
-      ['Rim Protector', 'blocks per game', pg(function (l) { return l.blk; }), [0.8, 1.5, 2.2, 3], f1],
-      ['Charge Card', 'charges taken', function (s) { return s.line.chg || 0; }, [1, 3, 5, 8], String],
-      ['Clutch Performer', 'points late in close games', function (s) { return s.clutch; }, [4, 8, 14, 20], String],
-      ['Double-Double Machine', 'double-doubles', function (s) { return s.dd; }, [1, 3, 5, 8], String],
-      ['Microwave', 'points per game off the bench', function (s) { return s.benchGp >= 2 ? s.benchPts / s.benchGp : null; }, [4, 6, 8, 11], f1],
-      ['Iron Man', 'share of periods played, 3+ games', function (s) { return s.gp >= 3 && s.periodsAvail ? s.periods / s.periodsAvail * 100 : null; }, [80, 88, 95, 100], function (v) { return Math.round(v) + '%'; }]
-    ];
-  }
   /*
-   * For every player who played: EFF, PER, per-full-game numbers, extra rates, 2K-style ratings and badges.
+   * For every player who played: EFF, PER, per-full-game numbers, extra rates and ratings.
    * PER here has no minutes: efficiency per period played, scaled so the team's average is 15.
    * Ratings (40–99) are against teammates (the team's best in each area sets the top of the scale) and
    * are pulled down a little for players with only a game or two. OVR leans on each player's best areas.
@@ -582,7 +559,7 @@
     var rows = rosterRows(S, ctx).filter(function (r) { return r.s.gp; }), out = {}, effSum = 0, perSum = 0;
     var T = S.team.us, teamTs = ts(T) || 0.45, teamPps = ratio(T.pts - T.ftm - (T.awd || 0), T.fga) || 0.9;
     rows.forEach(function (r) { effSum += eff(r.s.line); perSum += r.s.periods; });
-    var teamRate = perSum ? effSum / perSum : 0, defs = badgeDefs(ctx);
+    var teamRate = perSum ? effSum / perSum : 0;
     rows.forEach(function (r) {
       var s = r.s, l = s.line, gp = s.gp, sure = gp / (gp + 1.5), n = l.fga + 0.44 * l.fta, x = { s: s };
       x.eff = eff(l) / gp;
@@ -598,14 +575,6 @@
         : ((ratio(l.pts - l.ftm - (l.awd || 0), l.fga) || 0) * l.fga + teamPps * 12) / (l.fga + 12) - teamPps;
       x.raw = { sco: l.pts / gp * sure, sht: shot, pla: (l.ast / gp) * (0.8 + 0.2 * Math.min(3, l.ast / Math.max(1, l.to)) / 3) * sure,
         reb: (1.3 * l.oreb + l.dreb) / gp * sure, def: (l.stl + l.blk + 1.5 * (l.chg || 0)) / gp * sure };
-      x.badges = [];
-      defs.forEach(function (b) {
-        var v = b[2](s), t = -1;
-        if (v === null || v === undefined || isNaN(v)) return;
-        b[3].forEach(function (th, i) { if (v >= th) t = i; });
-        if (t >= 0) x.badges.push({ name: b[0], tier: t, what: b[1], val: b[4](v) });
-      });
-      x.badges.sort(function (a, b) { return b.tier - a.tier; });
       out[r.p.id] = x;
     });
     var max = { sco: 0, pla: 0, reb: 0, def: 0 }, ids = Object.keys(out);
@@ -626,18 +595,15 @@
     return out;
   }
   var RT = [['sco', 'Scoring'], ['sht', 'Shooting'], ['pla', 'Playmaking'], ['reb', 'Rebounding'], ['def', 'Defense']];
-  function tierCls(t) { return ['br', 'si', 'go', 'hof'][t]; }
-  // The player card: OVR, five ratings and badges (Settings can turn ratings off).
+  // The player ratings: OVR and five ratings (Settings can turn them off).
   function ratingCard(S, ctx, id) {
     if (!ctx.ratings) return '';
     var x = adv(S, ctx)[id];
     if (!x) return '';
-    return '<div class="sx-card2k"><div class="ovr"><b>' + x.ovr + '</b><span>OVR</span></div><div class="attrs">' + RT.map(function (k) {
+    return '<div class="sx-rcard"><div class="ovr"><b>' + x.ovr + '</b><span>OVR</span></div><div class="attrs">' + RT.map(function (k) {
       var v = x.rt[k[0]];
       return '<div class="at"><span>' + k[1] + '</span><span class="sx-bar r' + (v >= 85 ? ' hi' : v >= 70 ? ' md' : '') + '"><i style="width:' + ((v - 40) / 59 * 100).toFixed(1) + '%"></i></span><b>' + v + '</b></div>';
-    }).join('') + '</div><div class="bdg">' + (x.badges.length ? x.badges.map(function (b) {
-      return '<span class="b2k ' + tierCls(b.tier) + '" title="' + esc(TIERS[b.tier] + ': ' + b.what + ' ' + b.val) + '"><i></i><b>' + esc(b.name) + '</b><small>' + TIERS[b.tier] + ' · ' + esc(b.val) + '</small></span>';
-    }).join('') : '<p class="sx-none">No badges yet.</p>') + '</div></div>';
+    }).join('') + '</div></div>';
   }
   function playerCols(view, ctx) {
     function c(k, lab, v, fmt, cls, title) { return { k: k, lab: lab, v: v, fmt: fmt || function (x) { return x === null ? '—' : String(x); }, cls: cls, title: title }; }
@@ -671,7 +637,7 @@
       var ax = function (fn) { return function (s) { var x = A[s.id]; return x ? fn(x) : null; }; };
       var rcols = ctx.ratings ? [c('ovr', 'OVR', ax(function (x) { return x.ovr; }), null, 'b', 'Overall rating')].concat(RT.map(function (k) {
         return c(k[0], k[1].slice(0, 3).toUpperCase(), ax(function (x) { return x.rt[k[0]]; }), null, '', k[1] + ' rating');
-      })).concat([c('bdg', 'BADGES', ax(function (x) { return x.badges.length; }), null, '', 'Badges earned')]) : [];
+      })) : [];
       return [gp].concat(rcols).concat([
         c('eff', 'EFF', ax(function (x) { return x.eff; }), f1, ctx.ratings ? '' : 'b', 'Efficiency per game'),
         c('per', 'PER', ax(function (x) { return x.per; }), f1, '', 'Efficiency per period played; team average 15'),
@@ -1093,7 +1059,7 @@
         [per(l.stl, gp), 'Steals / game', '', rk(avgOf(function (x) { return x.stl; }))],
         ctx.on.fg ? [pcs(ratio(l.fgm, l.fga)), 'Shooting', '', ma(l.fgm, l.fga) + ' field goals'] : [per(l.fgm, gp), 'Baskets / game', '', '']
       ]));
-      if (ctx.ratings) h.push(h2('Player card', 'ratings against teammates · badges for what they do well') + ratingCard(S, ctx, id));
+      if (ctx.ratings) h.push(h2('Player ratings', 'against teammates, 40–99') + ratingCard(S, ctx, id));
       h.push(h2('Points by game', 'line = season average · tap a game to open it') + spark());
       h.push('<div class="sx-cols"><div>' + h2('Season highs') + dl([high('Points', function (x) { return x.pts; }), high('Rebounds', reb),
         high('Assists', function (x) { return x.ast; }), high('3-pointers', function (x) { return x.tpm; })]) + '</div>');
@@ -1117,8 +1083,8 @@
     ]));
 
     var X = adv(S, ctx)[id] || {}, effRank = rk(function (x) { var a = adv(S, ctx)[x.id]; return a ? a.eff : null; });
-    if (ctx.ratings) h.push(h2('Player card', 'ratings against teammates · badges for what they do well') + ratingCard(S, ctx, id));
-    h.push(h2('Advanced', '2K-style numbers') + '<div class="sx-cols"><div>' + dl([
+    if (ctx.ratings) h.push(h2('Player ratings', 'against teammates, 40–99') + ratingCard(S, ctx, id));
+    h.push(h2('Impact', 'efficiency, PER and more') + '<div class="sx-cols"><div>' + dl([
       ['Efficiency (EFF) / game', f1(X.eff) + (effRank ? ' <small>' + effRank + '</small>' : ''), 'points + rebounds + assists + steals + blocks − misses − turnovers'],
       ['PER', f1(X.per), 'efficiency per period played; team average = 15'],
       ['Points created / game', f1(X.created), 'points + 2 × assists'],

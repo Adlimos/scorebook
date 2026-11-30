@@ -1113,27 +1113,19 @@ html.readonly label[for="imp"] { display: none !important; }
 .sx-t.ov-games td.ov-wl { width: 1.6rem; font-weight: 700; }
 .sx-t.ov-games td.nm, .sx-t.ov-pl td.nm { font-size: 0.95rem; }
 
-/* 2K-style player card: overall rating, five ratings, badges by tier */
-.sx-card2k { display: grid; grid-template-columns: auto 1fr; gap: 0.8rem 1.6rem; align-items: center; margin-top: 0.7rem; }
-.sx-card2k .ovr { width: 6.2rem; height: 6.2rem; border-radius: 50%; background: var(--ink); color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; box-shadow: inset 0 0 0 4px var(--accent); }
-.sx-card2k .ovr b { font-family: var(--f-num); font-size: 2.7rem; line-height: 1; }
-.sx-card2k .ovr span { font-size: 0.66rem; letter-spacing: 0.16em; font-weight: 700; color: #C9D6D3; }
-.sx-card2k .attrs { min-width: 0; }
-.sx-card2k .at { display: grid; grid-template-columns: 7rem 1fr 2.2rem; align-items: center; gap: 0.6rem; padding: 0.18rem 0; font-size: 0.86rem; }
-.sx-card2k .at .sx-bar { width: 100%; height: 0.7rem; }
-.sx-card2k .at .sx-bar i { background: #8FA7A2; }
-.sx-card2k .at .sx-bar.md i { background: var(--ledger); }
-.sx-card2k .at .sx-bar.hi i { background: var(--accent); }
-.sx-card2k .at b { font-family: var(--f-num); font-size: 1.1rem; text-align: right; }
-.sx-card2k .bdg { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 0.45rem; }
-.b2k { display: inline-grid; grid-template-columns: auto auto; column-gap: 0.45rem; align-items: center; border: 1.5px solid var(--rule); border-radius: 2rem; padding: 0.25rem 0.8rem 0.25rem 0.3rem; background: var(--card); }
-.b2k i { grid-row: span 2; width: 1.6rem; height: 1.6rem; display: block; clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); }
-.b2k b { font-size: 0.84rem; line-height: 1.15; }
-.b2k small { font-size: 0.68rem; color: var(--ink2); line-height: 1.1; }
-.b2k.br i { background: #B87333; } .b2k.si i { background: #9AA6AD; } .b2k.go i { background: #D4A017; } .b2k.hof i { background: #7B3FC4; }
-.b2k.hof { border-color: #7B3FC4; }
-.b2k.go { border-color: #D4A017; }
-@media print { .sx-card2k { break-inside: avoid; } .sx-card2k .ovr { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
+/* Player ratings: overall rating and five ratings */
+.sx-rcard { display: grid; grid-template-columns: auto 1fr; gap: 0.8rem 1.6rem; align-items: center; margin-top: 0.7rem; }
+.sx-rcard .ovr { width: 6.2rem; height: 6.2rem; border-radius: 50%; background: var(--ink); color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; box-shadow: inset 0 0 0 4px var(--accent); }
+.sx-rcard .ovr b { font-family: var(--f-num); font-size: 2.7rem; line-height: 1; }
+.sx-rcard .ovr span { font-size: 0.66rem; letter-spacing: 0.16em; font-weight: 700; color: #C9D6D3; }
+.sx-rcard .attrs { min-width: 0; }
+.sx-rcard .at { display: grid; grid-template-columns: 7rem 1fr 2.2rem; align-items: center; gap: 0.6rem; padding: 0.18rem 0; font-size: 0.86rem; }
+.sx-rcard .at .sx-bar { width: 100%; height: 0.7rem; }
+.sx-rcard .at .sx-bar i { background: #8FA7A2; }
+.sx-rcard .at .sx-bar.md i { background: var(--ledger); }
+.sx-rcard .at .sx-bar.hi i { background: var(--accent); }
+.sx-rcard .at b { font-family: var(--f-num); font-size: 1.1rem; text-align: right; }
+@media print { .sx-rcard { break-inside: avoid; } .sx-rcard .ovr { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
 
 /* Player accounts: nothing that changes anything. */
 html.player [data-a="rmSched"], html.player [data-a="schedToggle"], html.player .add-area, html.player [data-x="#roster"],
@@ -1191,11 +1183,11 @@ html.player [data-x="#new"], html.player [data-a="startScheduled"] { display: no
   .sx-spark > div > span { display: none; }
   .sx-spark { margin-bottom: 0.6rem; }
   .sx-ldrs, .sx-ldrs.ov { grid-template-columns: 1fr; }
-  .sx-card2k { grid-template-columns: 1fr; justify-items: start; }
-  .sx-card2k .ovr { width: 5rem; height: 5rem; }
-  .sx-card2k .ovr b { font-size: 2.2rem; }
-  .sx-card2k .attrs { width: 100%; }
-  .sx-card2k .at { grid-template-columns: 6.2rem 1fr 2rem; }
+  .sx-rcard { grid-template-columns: 1fr; justify-items: start; }
+  .sx-rcard .ovr { width: 5rem; height: 5rem; }
+  .sx-rcard .ovr b { font-size: 2.2rem; }
+  .sx-rcard .attrs { width: 100%; }
+  .sx-rcard .at { grid-template-columns: 6.2rem 1fr 2rem; }
   .sx-t { font-size: 0.86rem; }
   .sx-t.ov-games, .sx-t.ov-pl { font-size: 0.92rem; }
   .sx-t.ov-games td, .sx-t.ov-pl td { padding: 0.4rem 0.3rem; }

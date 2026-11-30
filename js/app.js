@@ -855,7 +855,7 @@
     ['Leaders', 'leaders top best', 'leaders', ''], ['Single-game highs', 'single game highs career high records', 'leaders', 'Single-game highs'],
     ['Lineups', 'lineups five units groups combinations', 'lineups', ''], ['Starting lineups', 'starting lineups starters', 'lineups', 'Starting lineups'],
     ['Game log', 'game log games results schedule', 'games', ''],
-    ['Overall rating', 'ovr overall rating 2k ratings', 'ratings', 'ovr'], ['Badges', 'badges 2k', 'ratings', 'bdg'],
+    ['Overall rating', 'ovr overall rating ratings impact', 'ratings', 'ovr'],
     ['Efficiency (EFF)', 'efficiency eff rating', 'ratings', 'eff'], ['PER', 'per player efficiency rating', 'ratings', 'per'],
     ['Points created', 'points created assists', 'ratings', 'crt'], ['Clutch points', 'clutch close late', 'ratings', 'clu'],
     ['Hustle plays', 'hustle effort', 'ratings', 'hus'], ['Assist rate', 'assist rate ast%', 'ratings', 'astr'],
@@ -1071,7 +1071,7 @@
   // Print: pick any of the stat sheets; each prints on its own page (wide tables in landscape).
   function printPicker(pid) {
     var sel = ui.printSel || {}, opts = [['overview', 'Overview'], ['team', 'Team summary'], ['players:pergame', 'Players · per game'], ['players:totals', 'Players · totals'],
-      ['players:shooting', 'Players · shooting'], ['players:advanced', 'Players · advanced'], ['players:ratings', 'Players · 2K stats'], ['leaders', 'Leaders and highs'], ['lineups', 'Lineups'],
+      ['players:shooting', 'Players · shooting'], ['players:advanced', 'Players · advanced'], ['players:ratings', 'Players · impact'], ['leaders', 'Leaders and highs'], ['lineups', 'Lineups'],
       ['games', 'Game log']];
     if (pid) opts.unshift(['playerov:' + pid, 'This player · overview'], ['player:' + pid, 'This player · detailed page']);
     opts.push(['allplayers', 'Every player’s page (one each)']);
@@ -1908,7 +1908,7 @@
       pctSel('two', '2-pointers') + pctSel('three', '3-pointers') + pctSel('ft', 'Free throws') +
       '</div><p class="note">Switch a shot type to N/A if you don’t record its misses, so it doesn’t show a false 100%. FG% counts 2s and 3s, so it shows N/A if either is off. Applies to all reports and season stats.</p>');
 
-    h.push('<h2>Player ratings</h2><div class="form"><div class="fld"><label for="s-rt">2K-style ratings and badges</label><select id="s-rt" data-setting="ratings">' +
+    h.push('<h2>Player ratings</h2><div class="form"><div class="fld"><label for="s-rt">Player ratings (OVR)</label><select id="s-rt" data-setting="ratings">' +
       '<option value="1"' + (s.ratings !== false ? ' selected' : '') + '>Show on player pages and stats</option>' +
       '<option value="0"' + (s.ratings === false ? ' selected' : '') + '>Hide them (EFF, PER and the rest stay)</option></select></div></div>' +
       '<p class="note">Ratings (40–99) compare players with their teammates. This applies to every account, including players.</p>');

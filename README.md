@@ -123,18 +123,15 @@ player to player); Print offers either one. Each player page has a row
 of every jersey along the top to jump straight to anyone. Print on the By player tab picks every player's
 page.
 
-**2K-style stats.** Each player page has a **player card**: an overall rating (OVR) and five ratings from 40 to
-99 (scoring, shooting, playmaking, rebounding, defense), measured against teammates and pulled down a little
-after only a game or two, plus **badges** in bronze, silver, gold and Hall of Fame (Bucket Getter, Sharpshooter,
-Deadeye, Free Throw Ace, Glass Cleaner, Putback Boss, Floor General, Ball Security, Pickpocket, Rim Protector,
-Charge Card, Clutch Performer, Double-Double Machine, Microwave, Iron Man). Detailed stats adds an **Advanced**
-block: efficiency (EFF: points + rebounds + assists + steals + blocks − missed shots − missed free throws −
-turnovers), PER (efficiency per period played, team average 15; there's no clock, so periods stand in for
-minutes), points created (points + 2 × assists), clutch points (last period or overtime, game within 5), hustle
-plays, triple-doubles, per-full-game numbers, assist and turnover rates, the record when playing and starting,
-and bench scoring. Players → **2K stats** has all of these in one sortable table, and Leaders adds EFF, PER,
-points created, clutch points, hustle plays and OVR. Settings → **Player ratings** hides the ratings and badges
-for every account (the numbers stay).
+**Impact numbers.** Each player page has **player ratings**: an overall rating (OVR) and five ratings from 40
+to 99 (scoring, shooting, playmaking, rebounding, defense), measured against teammates and pulled down a little
+after only a game or two. Detailed stats adds an **Impact** block: efficiency (EFF: points + rebounds + assists +
+steals + blocks − missed shots − missed free throws − turnovers), PER (efficiency per period played, team
+average 15; there's no clock, so periods stand in for minutes), points created (points + 2 × assists), clutch
+points (last period or overtime, game within 5), hustle plays, triple-doubles, per-full-game numbers, assist and
+turnover rates, the record when playing and starting, and bench scoring. Players → **Impact** has all of these
+in one sortable table, and Leaders adds EFF, PER, points created, clutch points, hustle plays and OVR.
+Settings → **Player ratings** hides the ratings for every account (the other numbers stay).
 
 **Search** (the magnifier at the top of Stats and player pages; it opens into a search field, and × or
 Escape closes it): as you type, a list of matching players, stats
