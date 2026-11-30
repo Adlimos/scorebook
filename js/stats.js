@@ -49,7 +49,7 @@
     var d = { g: g, c: c, players: {}, units: {}, tracked: !!g.subLog, flow: C.gameFlow(events),
       margin: c.score.us - c.score.them, poss: poss(c.team.us) };
     function P(id) {
-      return d.players[id] || (d.players[id] = { started: starters.indexOf(id) >= 0, periods: {}, onFor: 0, onAgainst: 0, onPoss: 0, byQ: [] });
+      return d.players[id] || (d.players[id] = { started: starters.indexOf(id) >= 0, periods: {}, onFor: 0, onAgainst: 0, onPoss: 0, byQ: [], clutch: 0 });
     }
     (g.appeared || []).forEach(P);
     Object.keys(c.players).forEach(P);
@@ -63,7 +63,11 @@
       if (pts) {
         if (e.tm === 'us') us += pts; else them += pts;
         if (d.first === undefined) d.first = e.tm;
-        if (e.tm === 'us' && e.p) { var pl = P(e.p); pl.byQ[e.q - 1] = (pl.byQ[e.q - 1] || 0) + pts; }
+        if (e.tm === 'us' && e.p) {
+          var pl = P(e.p); pl.byQ[e.q - 1] = (pl.byQ[e.q - 1] || 0) + pts;
+          // Clutch: points in the last period (or overtime) with the game within 5 before the basket.
+          if (e.q >= r.periods && !r.openEnded && Math.abs(us - them + (e.tm === 'us' ? -pts : pts)) <= 5) pl.clutch += pts;
+        }
       }
       after[e.q - 1] = { us: us, them: them };
       if (!on) return;
@@ -106,7 +110,8 @@
     var P = {}, units = {}, opps = {}, starts = {};
     function player(id) {
       return P[id] || (P[id] = { id: id, gp: 0, gs: 0, line: blank(), pm: 0, pmGp: 0, onFor: 0, onAgainst: 0, onPoss: 0,
-        tFor: 0, tAgainst: 0, tPoss: 0, periods: 0, periodsAvail: 0, byQ: [], byQn: [], team: blank(), dd: 0, td: 0, gs2: 0, games: [] });
+        tFor: 0, tAgainst: 0, tPoss: 0, periods: 0, periodsAvail: 0, byQ: [], byQn: [], team: blank(), dd: 0, td: 0, gs2: 0, games: [],
+        clutch: 0, rec: wl(), startRec: wl(), benchGp: 0, benchPts: 0 });
     }
     (players || []).forEach(function (p) { player(p.id); });
 
@@ -147,6 +152,8 @@
       Object.keys(d.players).forEach(function (id) {
         var x = d.players[id], s = player(id), line = c.players[id] || blank(), pm = c.pm ? c.pm[id] : undefined;
         s.gp++; if (x.started) s.gs++;
+        s.clutch += x.clutch || 0; addWL(s.rec, m); if (x.started) addWL(s.startRec, m);
+        else { s.benchGp++; s.benchPts += (c.players[id] || blank()).pts; }
         s.line = C.addLines(s.line, line);
         s.team = C.addLines(s.team, c.team.us);
         if (pm !== undefined) { s.pm += pm; s.pmGp++; }
@@ -528,7 +535,7 @@
 
   // ---------- Players table (per game / totals / shooting / advanced) ----------
   var VIEWS = {
-    pergame: 'Per game', totals: 'Totals', shooting: 'Shooting', advanced: 'Advanced'
+    pergame: 'Per game', totals: 'Totals', shooting: 'Shooting', advanced: 'Advanced', ratings: '2K stats'
   };
   function onOff(s) {
     if (s.onPoss < 10) return { on: null, off: null };
@@ -537,6 +544,101 @@
     return { on: on, off: off };
   }
   function usage(s) { var t = s.team; return ratio(s.line.fga + 0.44 * s.line.fta + s.line.to, t.fga + 0.44 * t.fta + t.to); }
+
+  // ---------- 2K-style numbers: efficiency, PER, ratings and badges ----------
+  // Efficiency (the NBA's EFF): points + rebounds + assists + steals + blocks − missed shots − missed free throws − turnovers.
+  function eff(l) { return l.pts + reb(l) + l.ast + l.stl + l.blk - (l.fga - l.fgm) - (l.fta - l.ftm) - l.to; }
+  var TIERS = ['Bronze', 'Silver', 'Gold', 'Hall of Fame'];
+  // name, what it's for, value from a player's season, thresholds for bronze/silver/gold/HoF, how to show the value.
+  function badgeDefs(ctx) {
+    var on = ctx.on;
+    function pg(fn) { return function (s) { return fn(s.line) / s.gp; }; }
+    return [
+      ['Bucket Getter', 'points per game', pg(function (l) { return l.pts; }), [6, 10, 14, 18], f1],
+      ['Sharpshooter', '3-point %, 10+ tries', function (s) { return on.tp && s.line.tpa >= 10 ? s.line.tpm / s.line.tpa * 100 : null; }, [30, 34, 38, 44], function (v) { return Math.round(v) + '%'; }],
+      ['Deadeye', 'true shooting %, 20+ shots', function (s) { return on.fg && on.ft && s.line.fga >= 20 ? ts(s.line) * 100 : null; }, [48, 52, 57, 62], function (v) { return Math.round(v) + '%'; }],
+      ['Free Throw Ace', 'free throw %, 10+ tries', function (s) { return on.ft && s.line.fta >= 10 ? s.line.ftm / s.line.fta * 100 : null; }, [65, 72, 80, 88], function (v) { return Math.round(v) + '%'; }],
+      ['Glass Cleaner', 'rebounds per game', pg(reb), [4, 6, 8, 10], f1],
+      ['Putback Boss', 'offensive rebounds per game', pg(function (l) { return l.oreb; }), [1.5, 2.5, 3.5, 5], f1],
+      ['Floor General', 'assists per game', pg(function (l) { return l.ast; }), [2, 3, 4.5, 6], f1],
+      ['Ball Security', 'assists per turnover, 2+ assists a game', function (s) { return s.line.ast / s.gp >= 2 ? s.line.ast / Math.max(1, s.line.to) : null; }, [1.5, 2, 2.5, 3.5], function (v) { return v.toFixed(1); }],
+      ['Pickpocket', 'steals per game', pg(function (l) { return l.stl; }), [1.5, 2.5, 3.5, 4.5], f1],
+      ['Rim Protector', 'blocks per game', pg(function (l) { return l.blk; }), [0.8, 1.5, 2.2, 3], f1],
+      ['Charge Card', 'charges taken', function (s) { return s.line.chg || 0; }, [1, 3, 5, 8], String],
+      ['Clutch Performer', 'points late in close games', function (s) { return s.clutch; }, [4, 8, 14, 20], String],
+      ['Double-Double Machine', 'double-doubles', function (s) { return s.dd; }, [1, 3, 5, 8], String],
+      ['Microwave', 'points per game off the bench', function (s) { return s.benchGp >= 2 ? s.benchPts / s.benchGp : null; }, [4, 6, 8, 11], f1],
+      ['Iron Man', 'share of periods played, 3+ games', function (s) { return s.gp >= 3 && s.periodsAvail ? s.periods / s.periodsAvail * 100 : null; }, [80, 88, 95, 100], function (v) { return Math.round(v) + '%'; }]
+    ];
+  }
+  /*
+   * For every player who played: EFF, PER, per-full-game numbers, extra rates, 2K-style ratings and badges.
+   * PER here has no minutes: efficiency per period played, scaled so the team's average is 15.
+   * Ratings (40–99) are against teammates (the team's best in each area sets the top of the scale) and
+   * are pulled down a little for players with only a game or two. OVR leans on each player's best areas.
+   */
+  function adv(S, ctx) {
+    if (S._adv) return S._adv;
+    var rows = rosterRows(S, ctx).filter(function (r) { return r.s.gp; }), out = {}, effSum = 0, perSum = 0;
+    var T = S.team.us, teamTs = ts(T) || 0.45, teamPps = ratio(T.pts - T.ftm - (T.awd || 0), T.fga) || 0.9;
+    rows.forEach(function (r) { effSum += eff(r.s.line); perSum += r.s.periods; });
+    var teamRate = perSum ? effSum / perSum : 0, defs = badgeDefs(ctx);
+    rows.forEach(function (r) {
+      var s = r.s, l = s.line, gp = s.gp, sure = gp / (gp + 1.5), n = l.fga + 0.44 * l.fta, x = { s: s };
+      x.eff = eff(l) / gp;
+      x.per = s.periods && teamRate > 0 ? eff(l) / s.periods / teamRate * 15 : null;
+      var full = ctx.fullGame || 4;
+      x.full = s.periods ? { pts: l.pts / s.periods * full, reb: reb(l) / s.periods * full, ast: l.ast / s.periods * full } : null;
+      x.created = (l.pts + 2 * l.ast) / gp;
+      x.astRate = ratio(l.ast, s.team.fgm - l.fgm);
+      x.tov = ratio(l.to, l.fga + 0.44 * l.fta + l.to);
+      x.hustle = (l.oreb + l.stl + l.blk + (l.chg || 0)) / gp;
+      // Raw numbers behind each rating.
+      var shot = ctx.on.fg && ctx.on.ft ? ((ts(l) || 0) * n + teamTs * 12) / (n + 12) - teamTs
+        : ((ratio(l.pts - l.ftm - (l.awd || 0), l.fga) || 0) * l.fga + teamPps * 12) / (l.fga + 12) - teamPps;
+      x.raw = { sco: l.pts / gp * sure, sht: shot, pla: (l.ast / gp) * (0.8 + 0.2 * Math.min(3, l.ast / Math.max(1, l.to)) / 3) * sure,
+        reb: (1.3 * l.oreb + l.dreb) / gp * sure, def: (l.stl + l.blk + 1.5 * (l.chg || 0)) / gp * sure };
+      x.badges = [];
+      defs.forEach(function (b) {
+        var v = b[2](s), t = -1;
+        if (v === null || v === undefined || isNaN(v)) return;
+        b[3].forEach(function (th, i) { if (v >= th) t = i; });
+        if (t >= 0) x.badges.push({ name: b[0], tier: t, what: b[1], val: b[4](v) });
+      });
+      x.badges.sort(function (a, b) { return b.tier - a.tier; });
+      out[r.p.id] = x;
+    });
+    var max = { sco: 0, pla: 0, reb: 0, def: 0 }, ids = Object.keys(out);
+    ids.forEach(function (id) { Object.keys(max).forEach(function (k) { max[k] = Math.max(max[k], out[id].raw[k]); }); });
+    function scale(v, m) { return m > 0 ? Math.round(40 + 59 * Math.pow(Math.max(0, Math.min(1, v / m)), 0.75)) : 40; }
+    var spread = ctx.on.fg && ctx.on.ft ? 0.12 : 0.25;
+    ids.forEach(function (id) {
+      var x = out[id], rw = x.raw;
+      x.rt = { sco: scale(rw.sco, max.sco), sht: Math.round(40 + 59 * Math.max(0, Math.min(1, (rw.sht + spread) / (2 * spread)))),
+        pla: scale(rw.pla, max.pla), reb: scale(rw.reb, max.reb), def: scale(rw.def, max.def) };
+      // A shooter with hardly any shots shouldn't rate high on shooting alone.
+      var vol = Math.min(1, (x.s.line.fga + 0.44 * x.s.line.fta) / (8 * x.s.gp));
+      x.rt.sht = Math.round(40 + (x.rt.sht - 40) * (0.5 + 0.5 * vol));
+      var v = [x.rt.sco, x.rt.sht, x.rt.pla, x.rt.reb, x.rt.def].sort(function (a, b) { return b - a; });
+      x.ovr = Math.min(99, Math.round(0.36 * v[0] + 0.26 * v[1] + 0.18 * v[2] + 0.12 * v[3] + 0.08 * v[4]));
+    });
+    S._adv = out;
+    return out;
+  }
+  var RT = [['sco', 'Scoring'], ['sht', 'Shooting'], ['pla', 'Playmaking'], ['reb', 'Rebounding'], ['def', 'Defense']];
+  function tierCls(t) { return ['br', 'si', 'go', 'hof'][t]; }
+  // The player card: OVR, five ratings and badges (Settings can turn ratings off).
+  function ratingCard(S, ctx, id) {
+    if (!ctx.ratings) return '';
+    var x = adv(S, ctx)[id];
+    if (!x) return '';
+    return '<div class="sx-card2k"><div class="ovr"><b>' + x.ovr + '</b><span>OVR</span></div><div class="attrs">' + RT.map(function (k) {
+      var v = x.rt[k[0]];
+      return '<div class="at"><span>' + k[1] + '</span><span class="sx-bar r' + (v >= 85 ? ' hi' : v >= 70 ? ' md' : '') + '"><i style="width:' + ((v - 40) / 59 * 100).toFixed(1) + '%"></i></span><b>' + v + '</b></div>';
+    }).join('') + '</div><div class="bdg">' + (x.badges.length ? x.badges.map(function (b) {
+      return '<span class="b2k ' + tierCls(b.tier) + '" title="' + esc(TIERS[b.tier] + ': ' + b.what + ' ' + b.val) + '"><i></i><b>' + esc(b.name) + '</b><small>' + TIERS[b.tier] + ' · ' + esc(b.val) + '</small></span>';
+    }).join('') : '<p class="sx-none">No badges yet.</p>') + '</div></div>';
+  }
   function playerCols(view, ctx) {
     function c(k, lab, v, fmt, cls, title) { return { k: k, lab: lab, v: v, fmt: fmt || function (x) { return x === null ? '—' : String(x); }, cls: cls, title: title }; }
     // Sorts by the value, shows something else (e.g. made-attempted, sorted by makes).
@@ -564,6 +666,23 @@
       c('pps', 'PTS/FGA', function (s) { return ratio(2 * (s.line.fgm - s.line.tpm) + 3 * s.line.tpm, s.line.fga); }, function (x) { return x === null ? '—' : x.toFixed(2); }),
       c('tpr', '3PA%', function (s) { return ratio(s.line.tpa, s.line.fga); }, pc, '', 'Share of shots that are 3s'),
       c('ftr', 'FTr', function (s) { return ratio(s.line.fta, s.line.fga); }, function (x) { return x === null ? '—' : x.toFixed(2); }, '', 'Free throw attempts per shot')];
+    if (view === 'ratings') {
+      var A = ctx.adv || {};
+      var ax = function (fn) { return function (s) { var x = A[s.id]; return x ? fn(x) : null; }; };
+      var rcols = ctx.ratings ? [c('ovr', 'OVR', ax(function (x) { return x.ovr; }), null, 'b', 'Overall rating')].concat(RT.map(function (k) {
+        return c(k[0], k[1].slice(0, 3).toUpperCase(), ax(function (x) { return x.rt[k[0]]; }), null, '', k[1] + ' rating');
+      })).concat([c('bdg', 'BADGES', ax(function (x) { return x.badges.length; }), null, '', 'Badges earned')]) : [];
+      return [gp].concat(rcols).concat([
+        c('eff', 'EFF', ax(function (x) { return x.eff; }), f1, ctx.ratings ? '' : 'b', 'Efficiency per game'),
+        c('per', 'PER', ax(function (x) { return x.per; }), f1, '', 'Efficiency per period played; team average 15'),
+        c('crt', 'PTS+2A', ax(function (x) { return x.created; }), f1, '', 'Points created per game: points + 2 × assists'),
+        c('p4', 'PTS/FULL', ax(function (x) { return x.full ? x.full.pts : null; }), f1, '', 'Points per full game played (every period)'),
+        c('astr', 'AST%', ax(function (x) { return x.astRate; }), pc, '', 'Share of teammates’ baskets assisted'),
+        c('tovr', 'TOV%', ax(function (x) { return x.tov; }), pc, '', 'Turnovers per 100 plays used'),
+        c('hus', 'HUSTLE', ax(function (x) { return x.hustle; }), f1, '', 'Offensive rebounds + steals + blocks + charges per game'),
+        c('clu', 'CLUTCH', function (s) { return s.clutch; }, null, '', 'Points in the last period or OT with the game within 5'),
+        c('td', 'TD', function (s) { return s.td; }, null, '', 'Triple-doubles')]);
+    }
     if (view === 'advanced') return [gp, gs,
       c('gmsc', 'GmSc', function (s) { return s.gp ? s.games.reduce(function (a, g) { return a + g.gmsc; }, 0) / s.gp : null; }, f1, 'b', 'Game score per game'),
       c('share', '%PTS', function (s) { return ratio(s.line.pts, s.team.pts); }, pc, '', 'Share of team points in games played'),
@@ -589,6 +708,8 @@
 
   function playersSheet(S, ctx, view) {
     view = VIEWS[view] ? view : 'pergame';
+    rosterRows(S, ctx).forEach(function (r) { r.s.id = r.p.id; });
+    if (view === 'ratings') ctx.adv = adv(S, ctx);
     // Default order: most games played first (ties keep jersey order).
     var cols = playerCols(view, ctx), rows = rosterRows(S, ctx), sort = ctx.sort || { k: 'gp', dir: 'desc' };
     var sc = null;
@@ -638,7 +759,7 @@
       onPoss: 0, tPoss: 0 };
     h.push('<tr class="tot"><td class="l">Team</td>');
     cols.forEach(function (c) {
-      var skip = { gs: 1, gmsc: 1, share: 1, usg: 1, dd: 1, qp: 1, onr: 1, offr: 1, diff: 1 }[c.k];
+      var skip = view === 'ratings' ? c.k !== 'gp' : { gs: 1, gmsc: 1, share: 1, usg: 1, dd: 1, qp: 1, onr: 1, offr: 1, diff: 1 }[c.k];
       h.push('<td>' + (skip || !T.n ? '' : c.show ? c.show(tl) : c.fmt(c.v(tl))) + '</td>');
     });
     h.push('</tr></tbody></table>');
@@ -646,6 +767,7 @@
       pergame: 'Averages per game played. +/− is per game, from games that recorded substitutions.',
       totals: 'Season totals. TF = technical fouls (included in PF). CHG = charges taken.',
       shooting: 'eFG% counts 3s as 1.5 makes. TS% adds free throws (0.44 × FTA). PTS/FGA = points per field goal attempt (free throws left out). 3PA% = share of shots that are 3s. FTr = free throw attempts per field goal attempt.',
+      ratings: 'Ratings run 40–99 against teammates (the team’s best in each area sets the top of the scale) and are pulled down a little after only a game or two; OVR leans on each player’s best areas. EFF = points + rebounds + assists + steals + blocks − missed shots − missed free throws − turnovers, per game. PER = efficiency per period played, scaled so the team average is 15 (there’s no clock, so periods stand in for minutes). PTS+2A = points created. PTS/FULL = points per full game played. AST% = share of teammates’ baskets assisted. TOV% = turnovers per 100 plays used. HUSTLE = offensive rebounds + steals + blocks + charges per game. CLUTCH = points in the last period or overtime with the game within 5.',
       advanced: 'GmSc = game score per game (points, shooting, rebounds, assists, steals, blocks, fouls and turnovers in one number; 10 is a solid game). %PTS = share of team points in games played. USG% = share of team possessions they used. QTRS = periods played per game. ON / OFF = team net points per 100 possessions with them on / off the court (shown from 10 possessions; possessions are estimated). DD = double-doubles.'
     };
     h.push('<p class="sx-foot">' + notes[view] + '</p>');
@@ -676,11 +798,17 @@
       { lab: 'Steals + blocks', unit: 'per game', v: avg(function (l) { return l.stl + l.blk; }), fmt: f1 },
       { lab: 'Charges taken', unit: 'total', v: function (s) { return s.line.chg || 0; }, fmt: String },
       { lab: 'Plus/minus', unit: 'total', v: function (s) { return s.pmGp ? s.pm : null; }, fmt: sgn, any: true },
-      { lab: 'Double-doubles', unit: 'total', v: function (s) { return s.dd; }, fmt: String }
-    ];
+      { lab: 'Double-doubles', unit: 'total', v: function (s) { return s.dd; }, fmt: String },
+      { lab: 'Efficiency (EFF)', unit: 'per game', v: function (s) { var x = ctx.adv[s.id]; return x ? x.eff : null; }, fmt: f1 },
+      { lab: 'PER', unit: '2+ games', v: function (s) { var x = ctx.adv[s.id]; return x && s.gp >= 2 ? x.per : null; }, fmt: f1 },
+      { lab: 'Points created', unit: 'per game', v: function (s) { var x = ctx.adv[s.id]; return x ? x.created : null; }, fmt: f1 },
+      { lab: 'Clutch points', unit: 'total', v: function (s) { return s.clutch; }, fmt: String },
+      { lab: 'Hustle plays', unit: 'per game', v: function (s) { var x = ctx.adv[s.id]; return x ? x.hustle : null; }, fmt: f1 }
+    ].concat(ctx.ratings ? [{ lab: 'Overall rating', unit: 'OVR', v: function (s) { var x = ctx.adv[s.id]; return x ? x.ovr : null; }, fmt: String }] : []);
   }
   function ranked(S, ctx, cat) {
     var rows = [];
+    ctx.adv = adv(S, ctx);
     rosterRows(S, ctx).forEach(function (r) {
       if (!r.s.gp) return;
       var v = cat.v(r.s);
@@ -910,7 +1038,7 @@
 
   // ---------- One player ----------
   function rankOf(S, ctx, id, fn, lowBetter) {
-    var rows = rosterRows(S, ctx).filter(function (r) { return r.s.gp; }).map(function (r) { return { id: r.p.id, v: fn(r.s) }; })
+    var rows = rosterRows(S, ctx).filter(function (r) { return r.s.gp; }).map(function (r) { r.s.id = r.p.id; return { id: r.p.id, v: fn(r.s) }; })
       .filter(function (x) { return x.v !== null && x.v !== undefined && !isNaN(x.v); });
     var me = null; rows.forEach(function (x) { if (x.id === id) me = x; });
     if (!me) return '';
@@ -965,6 +1093,7 @@
         [per(l.stl, gp), 'Steals / game', '', rk(avgOf(function (x) { return x.stl; }))],
         ctx.on.fg ? [pcs(ratio(l.fgm, l.fga)), 'Shooting', '', ma(l.fgm, l.fga) + ' field goals'] : [per(l.fgm, gp), 'Baskets / game', '', '']
       ]));
+      if (ctx.ratings) h.push(h2('Player card', 'ratings against teammates · badges for what they do well') + ratingCard(S, ctx, id));
       h.push(h2('Points by game', 'line = season average · tap a game to open it') + spark());
       h.push('<div class="sx-cols"><div>' + h2('Season highs') + dl([high('Points', function (x) { return x.pts; }), high('Rebounds', reb),
         high('Assists', function (x) { return x.ast; }), high('3-pointers', function (x) { return x.tpm; })]) + '</div>');
@@ -986,6 +1115,23 @@
       [s.pmGp ? sgn(s.pm) : '—', 'Plus/minus', s.pm >= 0 ? 'pos' : 'neg', s.pmGp ? rk(function (x) { return x.pmGp ? x.pm : null; }) : ''],
       [f1(s.games.reduce(function (a, g) { return a + g.gmsc; }, 0) / gp), 'Game score', '', rk(function (x) { return x.gp ? x.games.reduce(function (a, g) { return a + g.gmsc; }, 0) / x.gp : null; })]
     ]));
+
+    var X = adv(S, ctx)[id] || {}, effRank = rk(function (x) { var a = adv(S, ctx)[x.id]; return a ? a.eff : null; });
+    if (ctx.ratings) h.push(h2('Player card', 'ratings against teammates · badges for what they do well') + ratingCard(S, ctx, id));
+    h.push(h2('Advanced', '2K-style numbers') + '<div class="sx-cols"><div>' + dl([
+      ['Efficiency (EFF) / game', f1(X.eff) + (effRank ? ' <small>' + effRank + '</small>' : ''), 'points + rebounds + assists + steals + blocks − misses − turnovers'],
+      ['PER', f1(X.per), 'efficiency per period played; team average = 15'],
+      ['Points created / game', f1(X.created), 'points + 2 × assists'],
+      ['Clutch points', String(s.clutch), 'last period or OT, game within 5'],
+      ['Hustle plays / game', f1(X.hustle), 'offensive rebounds + steals + blocks + charges'],
+      ['Triple-doubles', String(s.td)]
+    ]) + '</div><div>' + dl([
+      ['Per full game played', X.full ? f1(X.full.pts) + ' pts · ' + f1(X.full.reb) + ' reb · ' + f1(X.full.ast) + ' ast' : '—', 'like per-36: scaled to every period of a game'],
+      ['Assist rate', pcs(X.astRate), 'share of teammates’ baskets they assisted'],
+      ['Turnover rate', pcs(X.tov), 'turnovers per 100 plays used'],
+      ['Record when playing', rec(s.rec)], ['Record as a starter', s.gs ? rec(s.startRec) : '—'],
+      ['Points / game off the bench', s.benchGp ? per(s.benchPts, s.benchGp) + ' <small>' + s.benchGp + ' game' + (s.benchGp === 1 ? '' : 's') + '</small>' : '—']
+    ]) + '</div></div>');
 
     h.push('<div class="sx-cols"><div>' + h2('Shooting') + shotBars(ctx, l) + dl([
       ['Effective FG%', efgIf(ctx, l), '3s count 1.5×'], ['True shooting %', tsIf(ctx, l), 'includes free throws'],

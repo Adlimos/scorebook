@@ -5,6 +5,7 @@ rules_version = '2';
 // e.g. access/coach@dalton.org. Only the project owner can add or remove them (from the Firebase
 // console or the admin API); the app itself can only check its own entry. An entry with role: 'view'
 // is view only (coaches on a laptop): it can read everything and edit the roster and schedule, nothing else.
+// An entry with role: 'player' can read everything and change nothing.
 service cloud.firestore {
   match /databases/{database}/documents {
     function email() { return request.auth.token.email.lower(); }
@@ -13,9 +14,10 @@ service cloud.firestore {
         && request.auth.token.email_verified == true
         && exists(/databases/$(database)/documents/access/$(email()));
     }
-    function canWrite() {
-      return allowed() && get(/databases/$(database)/documents/access/$(email())).data.get('role', '') != 'view';
-    }
+    function role() { return get(/databases/$(database)/documents/access/$(email())).data.get('role', ''); }
+    function canWrite() { return allowed() && !(role() in ['view', 'player']); }
+    // Everyone but a player account (coaches may edit the roster and schedule, and keep backups).
+    function canEditRecord() { return allowed() && role() != 'player'; }
     match /access/{address} {
       allow read: if request.auth != null && request.auth.token.email_verified == true && email() == address;
     }
@@ -41,7 +43,7 @@ service cloud.firestore {
     match /books/{book} {
       allow read: if allowed();
       allow create: if canWrite();
-      allow update: if allowed() && ('meta' in request.resource.data) && keepsRecord() && (canWrite() || onlyRosterSchedule());
+      allow update: if canEditRecord() && ('meta' in request.resource.data) && keepsRecord() && (canWrite() || onlyRosterSchedule());
     }
     // Games. A finished game locks an hour after it ends (game.ended, in ms): after that no tablet can
     // change or delete it, except to record its published report link. Only the project owner can
@@ -62,7 +64,8 @@ service cloud.firestore {
     }
     // Automatic backups of the record: tablets can add and refresh them, never delete them.
     match /books/{book}/history/{id} {
-      allow read, create, update: if allowed();
+      allow read: if allowed();
+      allow create, update: if canEditRecord();
     }
   }
 }

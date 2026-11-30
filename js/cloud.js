@@ -21,7 +21,7 @@
 
   // Is this account on the access list (access/{email} in the database)? cb(true | false | null, role);
   // role is 'view' for a view-only account (role: 'view' in its access document; coaches on a laptop),
-  // otherwise ''. onLate(role) is called if the server's answer arrives after the remembered one was
+  // 'player' for a player account (looks only), otherwise ''. onLate(role) is called if the server's answer arrives after the remembered one was
   // used and the role has changed.
   // null = couldn't check (offline before this account was ever checked). A yes is remembered on
   // the tablet so the app still opens offline; the server rules enforce access either way.
@@ -32,7 +32,7 @@
     var email = ((user && user.email) || '').toLowerCase(), memo = 'sb-access:' + email, known = null, done = false, given = '', gaveUp = false;
     if (!email) return cb(false);
     try { known = localStorage.getItem(memo); } catch (x) {}
-    var knownRole = known === 'view' ? 'view' : '';
+    var knownRole = known === 'view' || known === 'player' ? known : '';
     function finish(v, role) { if (!done) { done = true; given = role || ''; cb(v, given); } }
     if (!navigator.onLine) return finish(known ? true : null, knownRole);
     if (known) setTimeout(function () { finish(true, knownRole); }, 2500);
@@ -43,7 +43,7 @@
     accessOff = db.collection('access').doc(email).onSnapshot(function (d) {
       var cached = d.metadata && d.metadata.fromCache;
       if (cached && !d.exists) return;   // nothing kept on this tablet yet: wait for the server
-      var role = d.exists && (d.data() || {}).role === 'view' ? 'view' : '';
+      var rv = d.exists ? (d.data() || {}).role : '', role = rv === 'view' || rv === 'player' ? rv : '';
       if (!cached) try { if (d.exists) localStorage.setItem(memo, role || '1'); else localStorage.removeItem(memo); } catch (e) {}
       if (done && gaveUp) { done = false; gaveUp = false; }   // the check timed out, then the server answered
       if (done) { if (d.exists && role !== given && onLate) { given = role; onLate(role); } return; }
@@ -57,9 +57,10 @@
   var accessOff = null;
   function stopAccess() { if (accessOff) { accessOff(); accessOff = null; } }
   // A view-only account writes only the roster and schedule (the database rules refuse anything else):
-  // no games, and the record is updated field by field rather than replaced.
+  // no games, and the record is updated field by field rather than replaced. A player account
+  // (setReadOnly('player')) writes nothing at all.
   var readOnly = false;
-  function setReadOnly(v) { readOnly = !!v; }
+  function setReadOnly(v) { readOnly = v === 'player' ? 'player' : !!v; }
 
   // Loads the three SDK files in order, then sets up auth and Firestore.
   function load(cb) {
@@ -136,7 +137,7 @@
   // Each save also refreshes this hour's snapshot (books/{book}/history/meta-YYYY-MM-DDTHH), so an
   // earlier roster and schedule can always be recovered from the console.
   function pushMeta(meta) {
-    if (!book) return;
+    if (!book || readOnly === 'player') return;
     later('meta', function () {
       var doc = { meta: clean(meta), updated: meta.updated || Date.now() };
       if (readOnly) track(book.update({ 'meta.players': doc.meta.players || [], 'meta.schedule': doc.meta.schedule || [], 'meta.gone': doc.meta.gone || {}, 'meta.updated': doc.updated, updated: doc.updated }));

@@ -133,6 +133,12 @@
     '.rpt table.ov-box td{padding:0.38rem 0.6rem}',
     '.rpt table.ov-box td.nm{font-size:0.95rem}',
     '.rpt .foot{margin-top:1.6rem;font-size:0.7rem;color:var(--ink2);border-top:1px solid var(--rule);padding-top:0.4rem;display:flex;justify-content:space-between}',
+    /* Phones */
+    '@media (max-width:600px){.rpt{padding:0.9rem 0.7rem 1.2rem;font-size:0.85rem}.rpt-hd{flex-wrap:wrap;gap:0.5rem}.rpt h1{font-size:1.45rem}.rpt h1 .vs{font-size:0.9rem}',
+    ' .rpt .rpt-logo{width:2.6rem;height:2.6rem}.rpt .rpt-ologo{width:2.4rem;height:2.4rem}.rpt-meta{text-align:left;white-space:normal;flex:1 1 100%}',
+    ' .rpt .kp{grid-template-columns:repeat(2,1fr)}.rpt .ov-lead{grid-template-columns:1fr 1fr}.rpt .ov-lead b{font-size:1.7rem}.rpt .rpt-grid>div{flex-basis:100%}',
+    ' .rpt .h2h-row .lab{width:5.8rem;font-size:0.68rem}.rpt .sb .who{width:6.4rem}.rpt table.ov-line{font-size:0.95rem}.rpt table.ov-line td,.rpt table.ov-line th{padding:0.35rem 0.3rem}',
+    ' .rpt .ov-story{font-size:0.92rem}.rpt .rpt-band b{font-size:0.95rem}}',
     '@media print{@page{size:letter;margin:0.45in}',
     ' .rpt{max-width:none;padding:0;font-size:9.5pt}',
     ' .rpt .c.us.m{background:none}',

@@ -401,8 +401,14 @@
   }
 
   // ---------- cloud sign-in and sync ----------
-  var Cloud = window.SBCloud, syncing = false, gate = null, syncState = 'synced', viewer = false;
-  function setViewer(v) { viewer = !!v; Cloud.setReadOnly(viewer); document.documentElement.classList.toggle('viewer', viewer); }
+  var Cloud = window.SBCloud, syncing = false, gate = null, syncState = 'synced', viewer = false, playerAcct = false;
+  // role from the access list: '' (full), 'view' (coaches: roster and schedule only) or 'player' (looks, changes nothing).
+  function setViewer(role) {
+    viewer = role === 'view' || role === 'player'; playerAcct = role === 'player';
+    Cloud.setReadOnly(playerAcct ? 'player' : viewer);
+    document.documentElement.classList.toggle('viewer', viewer);
+    document.documentElement.classList.toggle('player', playerAcct);
+  }
 
   function startCloud() {
     Cloud.load(function (err) {
@@ -410,12 +416,12 @@
       Cloud.onAuth(function (user) {
         if (!user) { syncing = false; showGate('signin'); return; }
         Cloud.checkAccess(user, function (ok, role) {
-          setViewer(role === 'view');
+          setViewer(role);
           if (ok === null) { syncing = false; showGate('error', 'Couldn’t check access for ' + user.email + '. Connect to the internet the first time you sign in.'); return; }
           if (!ok) { syncing = false; showGate('denied', user.email); return; }
           gate = null;
           startSync(function () { openApp(); });
-        }, function (role) { setViewer(role === 'view'); if (!gate) { if (route.name === 'new' && viewer) go('#home'); else render(); } });
+        }, function (role) { setViewer(role); if (!gate) onRoute(); });
       });
     });
     Cloud.onStatus(function (s) { syncState = s; if (route.name === 'settings' && !gate) render(); });
@@ -576,6 +582,8 @@
     if (ui.updatePending && safeToReload()) return reloadNow();
     document.documentElement.classList.remove('print-stats');
     if (route.name === 'new' && readOnlyNow()) { viewerToast(); return go('#home'); }
+    if (playerAcct && route.name === 'roster') return go('#home');
+    if (route.name === 'game' && (playerAcct || phoneNow()) && !testMode) { var lg = gameById(route.id); if (lg) return go('#report/' + lg.id); }
     if (route.name === 'game') {
       var g = gameById(route.id);
       if (!g) return go('#home');
@@ -661,15 +669,15 @@
       (fsAvailable() ? '<button class="btn sm" data-a="fullscreen">' + (fsActive() ? 'Exit full screen' : 'Full screen') + '</button>' : '') +
       '<button class="btn sm" data-a="go" data-x="#stats/overview">Stats</button>' +
       '<button class="btn sm" data-a="go" data-x="#schedule">Schedule</button>' +
-      '<button class="btn sm" data-a="go" data-x="#roster">Roster</button>' +
-      '<button class="btn sm" data-a="go" data-x="#settings">Settings</button>' +
+      (playerAcct ? '' : '<button class="btn sm" data-a="go" data-x="#roster">Roster</button>') +
+      '<button class="btn sm" data-a="go" data-x="#settings">' + (playerAcct ? 'Account' : 'Settings') + '</button>' +
       '<button class="btn sm pri" data-a="go" data-x="#new">New game</button>'));
     h.push('<div class="pg-bd">');
-    if (readOnlyNow() && !viewerNoteHidden()) h.push('<p class="viewer-note"><b>View only</b><span>' + VIEWER_WHAT + '</span><button class="vn-x" data-a="hideViewerNote" aria-label="Close">×</button></p>');
+    if (readOnlyNow() && !playerAcct && !viewerNoteHidden()) h.push('<p class="viewer-note"><b>View only</b><span>' + VIEWER_WHAT + '</span><button class="vn-x" data-a="hideViewerNote" aria-label="Close">×</button></p>');
     h.push('<div class="home-top">');
     live.forEach(function (g) {
       var c = C.computeGame(g);
-      h.push('<button class="live-card" data-a="go" data-x="#game/' + g.id + '"><span class="sc">' + c.score.us + '–' +
+      h.push('<button class="live-card" data-a="go" data-x="' + (playerAcct || phoneNow() ? '#report/' : '#game/') + g.id + '"><span class="sc">' + c.score.us + '–' +
         c.score.them + '</span><div><b>' + (viewOnly(g) ? 'Live ' : 'Resume ') + (g.type === 'scrimmage' ? 'scrimmage ' : '') + 'vs ' + esc(g.opponent) + '</b><small>' +
         C.periodLabel(g.quarter, c.rules) + ' · ' + esc(R.fmtDate(g.date)) + (viewOnly(g) && scorerOf(g) ? ' · scoring on ' + esc(scorerOf(g).name) : '') + '</small></div><span class="btn sm">' +
         (viewOnly(g) ? 'Watch' : 'Resume') + '</span></button>');
@@ -694,7 +702,7 @@
       gs.forEach(function (g) {
         var c = C.computeGame(g), wl, cls;
         if (g.status !== 'final') { wl = '●'; cls = 'live'; }
-        else if (g.type === 'scrimmage') { wl = 'S'; cls = 'scrim'; }
+        else if (g.type === 'scrimmage') { wl = 'S'; cls = 'scr'; }
         else if (c.score.us > c.score.them) { wl = 'W'; cls = 'w'; }
         else if (c.score.us < c.score.them) { wl = 'L'; cls = 'l'; }
         else { wl = 'T'; cls = 'l'; }
@@ -790,7 +798,8 @@
       name: shortName, jersey: statJersey,
       full: function (p) { return ((p.first || '') + ' ' + (p.last || '')).trim() || 'Player'; },
       periodLabel: function (q) { return C.periodLabel(q, rules); },
-      teamColor: meta.team.color, teamShort: meta.team.name, logo: LOGO, oppLogo: oppLogo
+      teamColor: meta.team.color, teamShort: meta.team.name, logo: LOGO, oppLogo: oppLogo,
+      ratings: meta.settings.ratings !== false, fullGame: rules.periods || 4
     };
   }
   // A player no longer on the roster, from a game's roster snapshot.
@@ -845,7 +854,13 @@
     ['Opponents', 'opponents head to head results by opponent', 'team', 'Opponents'], ['Team highs', 'team highs records best game', 'team', 'Team highs'],
     ['Leaders', 'leaders top best', 'leaders', ''], ['Single-game highs', 'single game highs career high records', 'leaders', 'Single-game highs'],
     ['Lineups', 'lineups five units groups combinations', 'lineups', ''], ['Starting lineups', 'starting lineups starters', 'lineups', 'Starting lineups'],
-    ['Game log', 'game log games results schedule', 'games', '']
+    ['Game log', 'game log games results schedule', 'games', ''],
+    ['Overall rating', 'ovr overall rating 2k ratings', 'ratings', 'ovr'], ['Badges', 'badges 2k', 'ratings', 'bdg'],
+    ['Efficiency (EFF)', 'efficiency eff rating', 'ratings', 'eff'], ['PER', 'per player efficiency rating', 'ratings', 'per'],
+    ['Points created', 'points created assists', 'ratings', 'crt'], ['Clutch points', 'clutch close late', 'ratings', 'clu'],
+    ['Hustle plays', 'hustle effort', 'ratings', 'hus'], ['Assist rate', 'assist rate ast%', 'ratings', 'astr'],
+    ['Turnover rate', 'turnover rate tov%', 'ratings', 'tovr'], ['Per full game', 'per full game per 36 per 32', 'ratings', 'p4'],
+    ['Triple-doubles', 'triple doubles td', 'ratings', 'td']
   ];
   var sqResults = [];
 
@@ -1056,7 +1071,7 @@
   // Print: pick any of the stat sheets; each prints on its own page (wide tables in landscape).
   function printPicker(pid) {
     var sel = ui.printSel || {}, opts = [['overview', 'Overview'], ['team', 'Team summary'], ['players:pergame', 'Players · per game'], ['players:totals', 'Players · totals'],
-      ['players:shooting', 'Players · shooting'], ['players:advanced', 'Players · advanced'], ['leaders', 'Leaders and highs'], ['lineups', 'Lineups'],
+      ['players:shooting', 'Players · shooting'], ['players:advanced', 'Players · advanced'], ['players:ratings', 'Players · 2K stats'], ['leaders', 'Leaders and highs'], ['lineups', 'Lineups'],
       ['games', 'Game log']];
     if (pid) opts.unshift(['playerov:' + pid, 'This player · overview'], ['player:' + pid, 'This player · detailed page']);
     opts.push(['allplayers', 'Every player’s page (one each)']);
@@ -1139,7 +1154,7 @@
     else h.push('<ul class="games sched">' + list.map(function (x) { return schedRow(x, true); }).join('') + '</ul>');
     // Adding games lives in a section at the bottom that opens on demand (open when the schedule is empty).
     var open = !pv && (ui.schedOpen === undefined ? !list.length : ui.schedOpen);
-    if (!pv) {
+    if (!pv && !playerAcct) {
       h.push('<div class="add-area' + (open ? ' open' : '') + '"><button class="add-toggle" data-a="schedToggle"><span class="pm">' + (open ? '−' : '+') + '</span>' +
         '<b>Add games</b><small>Upload a CSV, paste a schedule, or add one game</small></button>');
       if (open) {
@@ -1739,7 +1754,9 @@
     logoData(oppLogo(g.opponent));
     var names = ui.reportNames || meta.settings.names || 'first';
     var live = g.status !== 'final';
-    var h = [pageHead(R.title(g, meta), backBtn(live ? '#game/' + g.id : '#home', live ? 'Game' : 'Home'), '')];
+    var watch = live && (playerAcct || phoneNow());
+    var h = [pageHead(R.title(g, meta), backBtn(live && !watch ? '#game/' + g.id : '#home', live && !watch ? 'Game' : 'Home'), '')];
+    if (watch) h.push('<p class="live-note no-print"><i></i>Live · updates by itself as the game is scored</p>');
     // A different game opens on the overview (our page when Detailed is picked).
     if (ui.reportFor !== g.id) { ui.reportFor = g.id; ui.reportSide = 'us'; ui.reportFull = false; }
     var side = ui.reportSide === 'them' ? 'them' : 'us', full = !!ui.reportFull;
@@ -1753,18 +1770,22 @@
       '<button data-a="repNames" data-x="full" class="' + (names === 'full' ? 'on' : '') + '">Full name</button></div>');
     h.push('<span class="sp"></span>');
     var locked = gameLocked(g);
-    if (locked) h.push('<span class="lock-tag" title="Finished games can only be changed or deleted in the database">Locked</span>');
+    if (playerAcct) {}
+    else if (locked) h.push('<span class="lock-tag" title="Finished games can only be changed or deleted in the database">Locked</span>');
     else h.push('<button class="btn sm danger' + (ui.armed === 'del' + g.id ? ' armed' : '') + '" data-a="deleteGame">' +
       (ui.armed === 'del' + g.id ? 'Confirm delete' : 'Delete game') + '</button>');
-    if (live) h.push('<button class="btn sm pri" data-a="go" data-x="#game/' + g.id + '">Back to game</button>');
+    if (playerAcct || watch) {}
+    else if (live) h.push('<button class="btn sm pri" data-a="go" data-x="#game/' + g.id + '">Back to game</button>');
     else if (!locked) h.push('<button class="btn sm ghost" data-a="reopen">Reopen game</button>');
     h.push('<button class="btn sm" data-a="printReportPick">Print</button>');
     h.push('<button class="btn sm" data-a="dlReport">Save file</button>');
     if (SHARE_FILES) h.push('<button class="btn sm" data-a="shareReport">Share file</button>');
-    h.push('<button class="btn sm" data-a="publish">' + (g.publishedUrl ? 'Update link' : 'Publish link') + '</button>');
-    h.push('<button class="btn sm pri" data-a="email">Email</button>');
+    if (!playerAcct) {
+      h.push('<button class="btn sm" data-a="publish">' + (g.publishedUrl ? 'Update link' : 'Publish link') + '</button>');
+      h.push('<button class="btn sm pri" data-a="email">Email</button>');
+    }
     h.push('</div>');
-    if (!live) {
+    if (!live && !playerAcct) {
       var lt = new Date(lockAt(g)), lh = lt.getHours();
       h.push('<p class="pub no-print">' + (locked ? 'This game is locked: finished games can’t be reopened, changed or deleted from any tablet, so nothing can wipe them by accident. A correction has to be made in the database.'
         : 'You can still reopen or delete this game until ' + ((lh % 12) || 12) + ':' + ('0' + lt.getMinutes()).slice(-2) + (lh < 12 ? ' AM' : ' PM') + '. After that it locks for good.') + '</p>');
@@ -1783,6 +1804,15 @@
   };
 
   // ----- Settings -----
+  function playerSettings() {
+    var u = Cloud.currentUser(), h = [pageHead('Account', backBtn('#home', 'Home'), '')];
+    h.push('<div class="pg-bd"><h2>Account</h2><p class="note">Signed in as <b>' + esc(u && u.email) + '</b>. ' + PLAYER_WHAT + '</p>' +
+      '<div class="form"><button class="btn danger' + (ui.armed === 'signout' ? ' armed' : '') + '" data-a="signOut">' + (ui.armed === 'signout' ? 'Confirm sign out' : 'Sign out') + '</button></div>');
+    h.push('<h2>Stats</h2><p class="note">Show players by jersey number or initials.</p><div class="form">' + idsToggle() + '</div>');
+    h.push('<h2>App version</h2><p class="note">Running <b>' + esc(swVersion || 'the local test copy') + '</b>. New versions install by themselves.</p>' +
+      '<div class="form"><button class="btn" data-a="checkUpdate">Check for updates</button></div></div>');
+    return h.join('');
+  }
   // One-line description of a rule set, e.g. for the New game screen.
   function rulesSummary(r) {
     var per = r.periods === 2 ? 'halves' : 'quarters';
@@ -1838,6 +1868,7 @@
   }
 
   screens.settings = function () {
+    if (playerAcct) return playerSettings();
     var r = C.copyRules(meta.settings.rules), s = meta.settings;
     var h = [pageHead('Settings', backBtn('#home', 'Home'), '')];
     h.push('<div class="pg-bd">');
@@ -1877,6 +1908,10 @@
       pctSel('two', '2-pointers') + pctSel('three', '3-pointers') + pctSel('ft', 'Free throws') +
       '</div><p class="note">Switch a shot type to N/A if you don’t record its misses, so it doesn’t show a false 100%. FG% counts 2s and 3s, so it shows N/A if either is off. Applies to all reports and season stats.</p>');
 
+    h.push('<h2>Player ratings</h2><div class="form"><div class="fld"><label for="s-rt">2K-style ratings and badges</label><select id="s-rt" data-setting="ratings">' +
+      '<option value="1"' + (s.ratings !== false ? ' selected' : '') + '>Show on player pages and stats</option>' +
+      '<option value="0"' + (s.ratings === false ? ' selected' : '') + '>Hide them (EFF, PER and the rest stay)</option></select></div></div>' +
+      '<p class="note">Ratings (40–99) compare players with their teammates. This applies to every account, including players.</p>');
     h.push('<h2>Sharing</h2><div class="form">' +
       '<div class="fld"><label for="s-names">Names on reports</label><select id="s-names" data-setting="names">' +
       [['jersey', 'Jersey numbers only'], ['first', 'First name + last initial'], ['full', 'Full names']].map(function (o) {
@@ -2870,7 +2905,7 @@
   actions.printToggle = function (x) { ui.printSel = ui.printSel || {}; ui.printSel[x] = !ui.printSel[x]; render(); };
   actions.printGo = function () {
     var sel = ui.printSel || {}, S = statsData(), ctx = statsCtx(true), SS = window.SBStats, out = [];
-    var order = ['overview', 'team', 'players:pergame', 'players:totals', 'players:shooting', 'players:advanced', 'leaders', 'lineups', 'games'];
+    var order = ['overview', 'team', 'players:pergame', 'players:totals', 'players:shooting', 'players:advanced', 'players:ratings', 'leaders', 'lineups', 'games'];
     Object.keys(sel).forEach(function (k) { if (sel[k] && /^player:/.test(k)) out.push(SS.player(S, ctx, k.slice(7))); if (sel[k] && /^playerov:/.test(k)) out.push(SS.player(S, ctx, k.slice(9), true)); });
     order.forEach(function (k) {
       if (!sel[k]) return;
@@ -3251,6 +3286,12 @@
   // Test mode lifts the limits (nothing is saved), except the view-only preview: “Start with sample games”
   // on a view-only account shows the app as that account sees it, with a sample game scored live.
   function readOnlyNow() { return viewer && (!testMode || voPreview); }
+  var PLAYER_WHAT = 'This is a player account: you can follow live games and see every game, stat and the schedule, but nothing can be changed from it.';
+  var PLAYER_OK = { go: 1, goBack: 1, fullscreen: 1, closeDrawer: 1, reportSide: 1, reportFull: 1, playerFull: 1, printReportPick: 1, printReport: 1,
+    repNames: 1, print: 1, statView: 1, statSort: 1, sqGo: 1, sqOpen: 1, sqClose: 1, sqClear: 1, printStats: 1, printToggle: 1, printGo: 1,
+    dlReport: 1, shareReport: 1, checkUpdate: 1, reload: 1, signIn: 1, signInOther: 1, signOut: 1, askNo: 1, statIds: 1, boxTab: 1 };
+  // A phone (either way up): the scoring screen doesn't fit, so live games open as the live overview.
+  function phoneNow() { return Math.min(window.innerWidth, window.innerHeight) < 520; }
   function viewerToast() { toast('View only: this account can edit the roster and schedule, but can’t start or score games or change settings.', 4000); }
   // Fields stay visible but can't be changed (search, stat filters, this device's name and the battery test still work).
   function lockFields() {
@@ -3280,6 +3321,7 @@
     var a = el.getAttribute('data-a');
     if (!actions[a]) return;
     ev.preventDefault();
+    if (playerAcct && !PLAYER_OK[a]) { toast('This is a player account: it can look, not change anything.', 3000); return; }
     if (readOnlyNow() && !VIEWER_OK[a]) { viewerToast(); return; }
     if (route.name === 'game' && !VIEW_OK[a] && viewOnly(gameById(route.id))) {
       var sc = scorerOf(gameById(route.id));
@@ -3295,6 +3337,7 @@
   // Form inputs: edits save immediately; no submit buttons for settings.
   app.addEventListener('change', function (ev) {
     var el = ev.target, k;
+    if (playerAcct && !el.getAttribute('data-statfilter') && !el.getAttribute('data-statq')) { render(); return; }
     if (readOnlyNow() && !(el.getAttribute('data-devname') || el.getAttribute('data-statfilter') || el.getAttribute('data-batt') || el.getAttribute('data-edit') || el.getAttribute('data-schedfile'))) { viewerToast(); render(); return; }
     if ((k = el.getAttribute('data-edit'))) {
       var p = player(el.getAttribute('data-x'));
@@ -3327,7 +3370,7 @@
       meta.settings.pct[k] = el.value === '1';
       saveMeta();
     } else if ((k = el.getAttribute('data-setting'))) {
-      meta.settings[k] = el.value.trim();
+      meta.settings[k] = k === 'ratings' ? el.value === '1' : el.value.trim();
       saveMeta();
       if (k === 'keepAwake') { syncWake(); render(); }
     } else if (el.getAttribute('data-season')) {
@@ -3364,7 +3407,7 @@
   app.addEventListener('submit', function (ev) {
     ev.preventDefault();
     var f = ev.target;
-    if (readOnlyNow() && !/^(addSched|addPlayer)$/.test(f.getAttribute('data-form') || '')) { viewerToast(); return; }
+    if (playerAcct || (readOnlyNow() && !/^(addSched|addPlayer)$/.test(f.getAttribute('data-form') || ''))) { viewerToast(); return; }
     if (f.getAttribute('data-form') === 'addSched') {
       var sOpp = f.opponent.value.trim();
       if (!f.date.value || !sOpp) return;
