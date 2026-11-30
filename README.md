@@ -278,6 +278,11 @@ The app must be served over **https** for offline mode and home-screen install. 
 The app is hosted on GitHub Pages at **https://c28aa1-rgb.github.io/scorebook/**. Every push to `main`
 redeploys it within a minute or two.
 
+It's also on Cloudflare Pages at **https://dalton-scorebook.pages.dev/** (the same app and data; sign-in works
+there too). That copy doesn't update on a push: after pushing, run `node tools/deploy-cloudflare.js` (it uploads
+only the app's files; sign in once first with `npx wrangler login`). Each address keeps its own offline copy and
+home-screen app, so a device should stick to one of them.
+
 1. Open the address in Chrome on the Fire, then menu → **Add to Home screen**. It launches full screen,
    landscape, and works with no Wi-Fi after the first load. On an iPad, use Safari → Share → **Add to Home Screen**.
 2. In a browser tab, the **Full screen** button (home screen and live game) hides the browser bars. Settings →
@@ -320,7 +325,7 @@ while offline (offline changes are merged in when it reconnects).
 
 The Firebase project is **daltrillion-admin** (shared with Daltrillion, which doesn't use Firestore; the
 scorebook is its own web app there, "Dalton Scorebook"). Google sign-in is enabled and
-c28aa1-rgb.github.io is an authorized domain, so sign-in works on the GitHub Pages address (not on
+c28aa1-rgb.github.io and dalton-scorebook.pages.dev are authorized domains, so sign-in works on both addresses (not on
 localhost unless that's added under Authentication → Settings → Authorized domains).
 
 Data lives under `books/dalton` (roster, seasons, schedule, settings) and `books/dalton/games/{id}`.
