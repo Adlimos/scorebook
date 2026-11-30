@@ -639,16 +639,7 @@
     return e;
   }
 
-  // Game Score's A: the average raw score per player per game over every finished game (all seasons),
-  // or the number set in Settings. Worked out again only when the finished games change.
-  var gsMemo = { key: null, v: null };
-  function gsInfo() {
-    var fin = games.filter(function (g) { return g.status === 'final'; });
-    var key = fin.map(function (g) { return g.id + ':' + (g.events || []).length + ':' + (g.updated || 0); }).join(',');
-    if (gsMemo.key !== key) gsMemo = { key: key, v: C.gsBaseline(fin) };
-    return gsMemo.v;
-  }
-  // Game Score always divides by 10 (gsInfo is the team's actual average, shown in Settings for reference).
+  // Game Score is raw × 100 ÷ 36 (SBCore.gameScoreOf); the "base" passed around is no longer used.
   function gsBase() { return C.GS_DEFAULT_BASE; }
 
   function describe(e, g) {
@@ -2006,10 +1997,10 @@
       pctSel('two', '2-pointers') + pctSel('three', '3-pointers') + pctSel('ft', 'Free throws') +
       '</div><p class="note">Switch a shot type to N/A if you don’t record its misses, so it doesn’t show a false 100%. FG% counts 2s and 3s, so it shows N/A if either is off. Applies to all reports and season stats.</p>');
 
-    var au = gsInfo();
-    h.push('<h2>Game Score</h2><p class="note">Game Score = 50 × (raw score ÷ 10)<sup>0.65</sup>, so a raw score of 10 is a Game Score of 50 (Average on the scale). No ceiling.' +
-      (au && !au.fallback ? ' For reference, your players’ average raw score is <b>' + (Math.round(au.a * 100) / 100) + '</b> per game (' + au.n + ' player-games in ' + au.games + ' finished game' + (au.games === 1 ? '' : 's') +
-        '), which is a Game Score of <b>' + C.fmtGs(C.gameScoreOf(au.a, C.GS_DEFAULT_BASE)) + '</b>.' : '') + '</p>');
+    h.push('<h2>Game Score</h2><p class="note">Game Score = raw score × 100 ÷ 36, from 0 to 100: a raw score of 36 or more is 100, and below 0 shows as 0 (Poor). ' +
+      'The raw score gives diminishing returns for points, made shots and free throws, rebounds, steals, blocks, assists and charges; takes −0.20 for every shot attempt, ' +
+      '−0.55 for each of the first five misses and more per miss after that the lower the FG%; −0.40 down to −0.10 per free throw attempt; −0.75 per foul (technicals −3 more, ' +
+      'flagrants −2 more, an ejection −10) and a growing cost per turnover. Scale: 80+ Amazing · 60 Outstanding · 45 Excellent · 30 Good · 15 Average · 0 Below Average.</p>');
     h.push('<h2>Player ratings</h2><div class="form"><div class="fld"><label for="s-rt">Player ratings (OVR)</label><select id="s-rt" data-setting="ratings">' +
       '<option value="1"' + (s.ratings !== false ? ' selected' : '') + '>Show on player pages and stats</option>' +
       '<option value="0"' + (s.ratings === false ? ' selected' : '') + '>Hide them (EFF, PER and the rest stay)</option></select></div></div>' +

@@ -112,14 +112,25 @@ are plain HTML/SVG, so they also show in the saved file, the published link and 
 
 **Game Score** is the main one-number stat for a player's game:
 
-- Raw score S = PTS + 0.4 FGM − 0.75 FGA − 0.4 FTA + 0.45 FTM + 0.75 OREB + 0.5 DREB + STL + AST + BLK − 0.75 PF
-  − 3 TECH − 2 FF − 10 EJ − TO + 1.25 CHG + 0.25 XP + 1.25 STOP + 0.7 GM + 0.25 CS (GM = grenades made, which
-  are also FGA, so a made grenade's attempt costs −0.05 in all; a missed grenade counts for nothing; CS = clutch shots made; EJ = ejected; PF is the box score's
-  PF, technicals and flagrants included).
-- Game Score = 50 × (max(0, S) ÷ 10)^0.65, so a raw score of 10 is 50 (Average on the scale); there's no
-  ceiling. Settings → **Game Score** also shows your players' actual average raw score per game, for reference.
-- Scale: 100+ Amazing · 85–99 Outstanding · 70–84 Excellent · 51–69 Good · 50 Average · 25–49 Above Average ·
-  0–24 Below Average · Poor = a raw score below 0. Chips are colored by the scale everywhere.
+- Raw score (per game; the diminishing returns are per game, so a season shows the average of its games) =
+  points + made shots + made free throws + offensive and defensive rebounds + steals + blocks + assists + charges,
+  each with diminishing returns: the n-th point is worth 1.00 for points 1–5, 0.90 for 6–10 … 0.50 from 26;
+  made shots max(0.10, 0.40 − 0.02(n−1)); made free throws max(0.10, 0.45 − 0.02(n−1)); offensive rebounds
+  max(0.25, 0.75 − 0.05·⌊(n−1)/3⌋); defensive rebounds max(0.15, 0.50 − 0.05·⌊(n−1)/3⌋); steals and blocks
+  max(0.20, 1.00 − 0.10·⌊(n−1)/2⌋); assists max(0.25, 1.00 − 0.075(n−1)); charges max(0.50, 1.25 − 0.05(n−1));
+  plus 0.25 per extra pass, 1.25 per defensive stop, 0.25 per clutch shot;
+  − 0.20 per field goal attempt (missed grenades too) − 0.55 for each of the first five misses + M per miss after
+  that, M = −0.10 − 0.05·min(19, ⌊(100 − FG%) ÷ 5⌋) (FG% and misses leave out missed grenades, which only pay the
+  −0.20; made grenades are normal made shots);
+  − the n-th free throw attempt min(0.10, 0.40 − 0.02(n−1)) (0.40 down to 0.10);
+  − 0.75 per foul (the box score's PF, so technicals and flagrants count here too) − 3 per technical − 2 per
+  flagrant − 10 per ejection; − the n-th turnover min(10, 1 + 0.05(2^(n−1) − 1)) (1, 1.05, 1.15, 1.35, 1.75,
+  2.55, 4.15, 7.35, then 10 each).
+- Game Score = raw × 100 ÷ 36, kept between 0 and 100 (a raw score of 36 or more is 100), shown to two decimals.
+  Typical games: 2 pts and a rebound ≈ 3; 6 pts, 3 reb, 2 ast ≈ 18; 12 pts, 5 reb, 3 ast ≈ 34; 22 pts, 8 reb,
+  4 ast ≈ 55; 32 pts, 12 reb, 6 ast ≈ 84.
+- Scale: 80+ Amazing · 60–79.99 Outstanding · 45–59.99 Excellent · 30–44.99 Good · 15–29.99 Average ·
+  0–14.99 Below Average · Poor = a raw score below 0 (shows as 0). Chips are colored by the scale everywhere.
 - Where it shows: the game report (a GS column next to PTS, a Game Score chart, the top performer, the Overview's
   leaders and *Who did what*), the live Box score, the email text, Home's season leaders, the Stats overview (average
   Game Score, leader card, best games, players table sorted by it, the scale), Team (average and by game), Players

@@ -363,37 +363,63 @@
   }
 
   /*
-   * Game Score. Raw score S from a stat line (one game, or several added together):
-   *   PTS + 0.4 FGM − 0.75 FGA − 0.4 FTA + 0.45 FTM + 0.75 OREB + 0.5 DREB + STL + AST + BLK
-   *   − 0.75 PF − 3 TECH − 2 FF − 10 EJ − TO + 1.25 CHG + 0.25 EP + 1.25 DFS + 0.7 GM + 0.25 CS
-   * A made grenade is also a field goal attempt, so its attempt costs −0.75 + 0.7 = −0.05 in all.
-   * A missed grenade counts for nothing.
-   * PF is the box score's PF (technicals and flagrants included).
-   * Game Score = 50 × (max(0, S) / 10)^0.65: a raw score of 10 is 50. No ceiling.
-   * (gsBaseline below still works out the team's average raw score, shown in Settings for reference.)
+   * Game Score, from ONE game's stat line (the diminishing returns are per game, so never add games
+   * together first: average the games' Game Scores instead).
+   *
+   * Raw score RS = P + FGM + FTM + OREB + DREB + STL + BLK + AST + CHG          (each with diminishing returns)
+   *              + 0.25 EP + 1.25 DFS + 0.25 CS + Shooting + FT attempts
+   *              − 0.75 PF − 3 TECH − 2 FF − 10 EJ + TO
+   *   The n-th point is worth max(0.50, 1.00 − 0.10·floor((n−1)/5)): 1–5 1.00, 6–10 0.90 … 26+ 0.50.
+   *   FGM max(0.10, 0.40 − 0.02(n−1)); FTM max(0.10, 0.45 − 0.02(n−1));
+   *   OREB max(0.25, 0.75 − 0.05·floor((n−1)/3)); DREB max(0.15, 0.50 − 0.05·floor((n−1)/3));
+   *   STL and BLK max(0.20, 1.00 − 0.10·floor((n−1)/2)); AST max(0.25, 1.00 − 0.075(n−1));
+   *   CHG max(0.50, 1.25 − 0.05(n−1)).
+   *   Shooting = −0.20 × every field goal attempt (missed grenades too) − 0.55 × each of the first 5 misses
+   *     + M × each miss after the 5th, M = −0.10 − 0.05·min(19, floor((100 − FG%) / 5)).
+   *     FG% and misses count regular shots and made grenades; a missed grenade only pays the −0.20.
+   *   FT attempts: the n-th costs min(−0.10, −0.40 + 0.02(n−1)) (−0.40, −0.38 … −0.10, never positive).
+   *   TO: the n-th costs min(10, 1 + 0.05(2^(n−1) − 1)): −1, −1.05, −1.15, −1.35, −1.75 … −10 from the 9th.
+   *   PF is the box score's PF, so technicals and flagrants are also personal fouls (a technical is
+   *   −3.75 in all, a flagrant −2.75, plus −10 when it ejects).
+   * Game Score = min(100, max(0, RS × 100 / 36)): a raw score of 36 or more is 100, below 0 is 0 (Poor).
    */
-  var GS_EXP = 0.65, GS_DEFAULT_BASE = 10;   // the fixed divisor
+  var GS_FULL = 36, GS_DEFAULT_BASE = GS_FULL;   // kept for callers that still pass a "base" (ignored)
+  function sumEach(n, fn) { var s = 0; for (var i = 1; i <= n; i++) s += fn(i); return s; }
   function rawScore(l) {
-    return l.pts + 0.4 * l.fgm - 0.75 * l.fga - 0.4 * l.fta + 0.45 * l.ftm + 0.75 * l.oreb + 0.5 * l.dreb +
-      l.stl + l.ast + l.blk - 0.75 * l.pf - 3 * (l.tf || 0) - 2 * (l.ff || 0) - 10 * (l.ej || 0) - l.to +
-      1.25 * (l.chg || 0) + 0.25 * (l.ep || 0) + 1.25 * (l.dfs || 0) + 0.7 * (l.gm || 0) + 0.25 * (l.cs || 0);
+    var pts = Math.max(0, l.pts || 0), fga = l.fga || 0, fgm = l.fgm || 0, miss = Math.max(0, fga - fgm);
+    var allFga = fga + Math.max(0, (l.ga || 0) - (l.gm || 0));   // missed grenades aren't in fga
+    var fgp = fga ? Math.round(fgm / fga * 100 * 1e6) / 1e6 : 0;
+    var M = -0.10 - 0.05 * Math.min(19, Math.floor((100 - fgp) / 5));
+    var s = sumEach(pts, function (n) { return Math.max(0.50, 1.00 - 0.10 * Math.floor((n - 1) / 5)); }) +
+      sumEach(fgm, function (n) { return Math.max(0.10, 0.40 - 0.02 * (n - 1)); }) +
+      sumEach(l.ftm || 0, function (n) { return Math.max(0.10, 0.45 - 0.02 * (n - 1)); }) +
+      sumEach(l.oreb || 0, function (n) { return Math.max(0.25, 0.75 - 0.05 * Math.floor((n - 1) / 3)); }) +
+      sumEach(l.dreb || 0, function (n) { return Math.max(0.15, 0.50 - 0.05 * Math.floor((n - 1) / 3)); }) +
+      sumEach(l.stl || 0, function (n) { return Math.max(0.20, 1.00 - 0.10 * Math.floor((n - 1) / 2)); }) +
+      sumEach(l.blk || 0, function (n) { return Math.max(0.20, 1.00 - 0.10 * Math.floor((n - 1) / 2)); }) +
+      sumEach(l.ast || 0, function (n) { return Math.max(0.25, 1.00 - 0.075 * (n - 1)); }) +
+      sumEach(l.chg || 0, function (n) { return Math.max(0.50, 1.25 - 0.05 * (n - 1)); }) +
+      0.25 * (l.ep || 0) + 1.25 * (l.dfs || 0) + 0.25 * (l.cs || 0) +
+      -0.20 * allFga - 0.55 * Math.min(miss, 5) + M * Math.max(miss - 5, 0) +
+      sumEach(l.fta || 0, function (n) { return Math.min(-0.10, -0.40 + 0.02 * (n - 1)); }) +
+      -0.75 * (l.pf || 0) - 3 * (l.tf || 0) - 2 * (l.ff || 0) - 10 * (l.ej || 0) -
+      sumEach(l.to || 0, function (n) { return Math.min(10, 1 + 0.05 * (Math.pow(2, n - 1) - 1)); });
+    return Math.round(s * 1e6) / 1e6;
   }
-  function gameScoreOf(raw, base) {
-    var a = base > 0 ? base : GS_DEFAULT_BASE;
-    return 50 * Math.pow(Math.max(0, raw) / a, GS_EXP);
-  }
+  function gameScoreOf(raw) { return Math.min(100, Math.max(0, raw * 100 / GS_FULL)); }
   // Game Score of one game's stat line.
-  function gameScore(l, base) { return gameScoreOf(rawScore(l), base); }
-  // The performance scale. raw < 0 is Poor (the score itself stops at 0).
-  var GS_SCALE = [[100, 'Amazing', 'amz'], [85, 'Outstanding', 'out'], [70, 'Excellent', 'exc'], [51, 'Good', 'good'],
-    [50, 'Average', 'avg'], [25, 'Above Average', 'abv'], [0, 'Below Average', 'blw']];
+  function gameScore(l) { return gameScoreOf(rawScore(l)); }
+  // The performance scale (on the 0–100 score). A raw score below 0 is Poor (the score shows 0).
+  var GS_SCALE = [[80, 'Amazing', 'amz'], [60, 'Outstanding', 'out'], [45, 'Excellent', 'exc'], [30, 'Good', 'good'],
+    [15, 'Average', 'avg'], [0, 'Below Average', 'blw']];
   function gsLevel(gs, raw) {
-    if (raw !== undefined && raw < 0) return { label: 'Poor', cls: 'poor' };
-    var r = Math.round(gs);
+    if (raw !== undefined && raw !== null && raw < 0) return { label: 'Poor', cls: 'poor' };
+    var r = Math.round(gs * 100) / 100;
     for (var i = 0; i < GS_SCALE.length; i++) if (r >= GS_SCALE[i][0]) return { label: GS_SCALE[i][1], cls: GS_SCALE[i][2] };
     return { label: 'Poor', cls: 'poor' };
   }
-  function fmtGs(gs) { return gs === null || gs === undefined || isNaN(gs) ? '—' : String(Math.round(gs)); }
+  // Two decimals, as the formula says (only the final score is rounded).
+  function fmtGs(gs) { return gs === null || gs === undefined || isNaN(gs) ? '—' : (Math.round(gs * 100) / 100).toFixed(2); }
   /*
    * A: the average raw score per player per game, from finished games (every player who appeared).
    * Games recorded with the full pad (statsV 2: extra passes, defensive stops, grenades, clutch shots)
