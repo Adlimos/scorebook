@@ -659,6 +659,15 @@
     return '<button class="back" data-a="go" data-x="' + hash + '">‹ ' + esc(label || 'Back') + '</button>';
   }
 
+  // The roster player whose school email is the signed-in account's (this season), or null.
+  function myPlayer() {
+    var u = syncing && Cloud.currentUser && Cloud.currentUser(), e = u && u.email ? u.email.toLowerCase() : '';
+    if (!e) return null;
+    var ps = seasonPlayers();
+    for (var i = 0; i < ps.length; i++) if ((ps[i].email || '').toLowerCase() === e) return ps[i];
+    return null;
+  }
+
   // ----- Home -----
   screens.home = function () {
     var season = find(meta.seasons, meta.currentSeasonId) || meta.seasons[0];
@@ -666,22 +675,24 @@
     var finals = seasonFinals();
     var s = C.computeSeason(finals, seasonPlayers());
     var h = [];
-    h.push(pageHead(meta.team.name + ' · ' + season.name, '<span class="hd-logo"><img src="' + LOGO + '" alt=""></span>',
+    var me = myPlayer();
+    h.push(pageHead(meta.team.name + ' · ' + season.name, '<span class="hd-logo"><img src="' + LOGO + '" alt="' + esc(meta.team.name) + '"></span>',
+      (me ? '<button class="btn sm mine" data-a="go" data-x="#player/' + me.id + '">My stats</button>' : '') +
       (fsAvailable() ? '<button class="btn sm" data-a="fullscreen">' + (fsActive() ? 'Exit full screen' : 'Full screen') + '</button>' : '') +
       '<button class="btn sm" data-a="go" data-x="#stats/overview">Stats</button>' +
       '<button class="btn sm" data-a="go" data-x="#schedule">Schedule</button>' +
       '<button class="btn sm" data-a="go" data-x="#roster">Roster</button>' +
       '<button class="btn sm" data-a="go" data-x="#settings">' + (playerAcct ? 'Account' : 'Settings') + '</button>' +
-      '<button class="btn sm pri" data-a="go" data-x="#new">New game</button>'));
+      (phoneNow() ? '' : '<button class="btn sm pri" data-a="go" data-x="#new">New game</button>')).replace('class="pg-hd"', 'class="pg-hd home-hd"'));
     h.push('<div class="pg-bd">');
     if (readOnlyNow() && !playerAcct && !viewerNoteHidden()) h.push('<p class="viewer-note"><b>View only</b><span>' + VIEWER_WHAT + '</span><button class="vn-x" data-a="hideViewerNote" aria-label="Close">×</button></p>');
     h.push('<div class="home-top">');
     live.forEach(function (g) {
       var c = C.computeGame(g);
       h.push('<button class="live-card" data-a="go" data-x="' + (playerAcct || phoneNow() ? '#report/' : '#game/') + g.id + '"><span class="sc">' + c.score.us + '–' +
-        c.score.them + '</span><div><b>' + (viewOnly(g) ? 'Live ' : 'Resume ') + (g.type === 'scrimmage' ? 'scrimmage ' : '') + 'vs ' + esc(g.opponent) + '</b><small>' +
+        c.score.them + '</span><div><b>' + (viewOnly(g) || phoneNow() || playerAcct ? 'Live ' : 'Resume ') + (g.type === 'scrimmage' ? 'scrimmage ' : '') + 'vs ' + esc(g.opponent) + '</b><small>' +
         C.periodLabel(g.quarter, c.rules) + ' · ' + esc(R.fmtDate(g.date)) + (viewOnly(g) && scorerOf(g) ? ' · scoring on ' + esc(scorerOf(g).name) : '') + '</small></div><span class="btn sm">' +
-        (viewOnly(g) ? 'Watch' : 'Resume') + '</span></button>');
+        (viewOnly(g) || phoneNow() || playerAcct ? 'Watch' : 'Resume') + '</span></button>');
     });
     h.push('<div class="record"><div><b class="num">' + s.team.w + '–' + s.team.l + '</b><span>Record</span></div>' +
       '<div><b class="num">' + (s.team.gp ? (s.team.pf / s.team.gp).toFixed(1) : '—') + '</b><span>Pts / game</span></div>' +
@@ -1105,7 +1116,7 @@
         ? '<button class="btn sm ghost" data-a="go" data-x="#report/' + g.id + '">' + (g.type === 'scrimmage' ? 'Scrimmage ' : c.score.us > c.score.them ? 'W ' : c.score.us < c.score.them ? 'L ' : 'T ') + c.score.us + '–' + c.score.them + '</button>'
         : '<button class="btn sm pri" data-a="go" data-x="#game/' + g.id + '">Resume ' + c.score.us + '–' + c.score.them + '</button>';
     } else {
-      right = '<button class="btn sm pri" data-a="startScheduled" data-x="' + x.id + '">' + (x.type === 'scrimmage' ? 'Start scrimmage' : 'Start game') + '</button>';
+      right = phoneNow() ? '' : '<button class="btn sm pri" data-a="startScheduled" data-x="' + x.id + '">' + (x.type === 'scrimmage' ? 'Start scrimmage' : 'Start game') + '</button>';
     }
     var armed = ui.armed === 'sch' + x.id;
     return '<li class="sch-row"><span class="sch-when"><b>' + esc(R.fmtDate(x.date).replace(/, \d{4}$/, '')) + '</b><small>' + esc(weekday(x.date)) +
@@ -1213,6 +1224,7 @@
       h.push('<li><input class="rn" value="' + esc(p.num) + '" placeholder="–" maxlength="2" inputmode="numeric" data-edit="num" data-x="' + p.id + '" aria-label="Jersey">' +
         '<input class="rf" value="' + esc(p.first) + '" data-edit="first" data-x="' + p.id + '" aria-label="First name">' +
         '<input class="rl" value="' + esc(p.last) + '" data-edit="last" data-x="' + p.id + '" aria-label="Last name">' +
+        '<input class="re" type="email" value="' + esc(p.email || '') + '" data-edit="email" data-x="' + p.id + '" placeholder="School email (for My stats)" autocomplete="off" aria-label="School email">' +
         '<button class="btn sm danger' + (ui.armed === 'rm' + p.id ? ' armed' : '') + '" data-a="rmPlayer" data-x="' + p.id + '">' +
         (ui.armed === 'rm' + p.id ? 'Confirm remove' : 'Remove') + '</button></li>');
     });
@@ -1226,7 +1238,9 @@
         '<div class="fld xs"><label for="np-num">Jersey</label><input id="np-num" name="num" inputmode="numeric" maxlength="2" autocomplete="off" placeholder="later"></div>' +
         '<div class="fld"><label for="np-first">First name</label><input id="np-first" name="first" autocomplete="off" required></div>' +
         '<div class="fld"><label for="np-last">Last name</label><input id="np-last" name="last" autocomplete="off"></div>' +
+        '<div class="fld"><label for="np-email">School email <small>optional</small></label><input id="np-email" name="email" type="email" autocomplete="off" placeholder="for My stats"></div>' +
         '<div class="fld xs"><span class="lab">&nbsp;</span><button class="btn pri" type="submit">Add</button></div></form>' +
+        '<p class="note">School email: a player who signs in with it gets a <b>My stats</b> button that opens their own page. It isn’t shown anywhere else.</p>' +
         '<p class="note">No jerseys yet? Leave Jersey blank: the player shows with their initials until you type the number in above, and games already played pick it up too.</p>');
       var prev = meta.seasons.filter(function (x) { return x.id !== meta.currentSeasonId; });
       if (!ps.length && prev.length) h.push('<div class="form"><button class="btn" data-a="copyRoster">Copy roster from ' + esc(prev[prev.length - 1].name) + '</button></div>');
@@ -1819,6 +1833,10 @@
     var u = Cloud.currentUser(), h = [pageHead('Account', backBtn('#home', 'Home'), '')];
     h.push('<div class="pg-bd"><h2>Account</h2><p class="note">Signed in as <b>' + esc(u && u.email) + '</b>. ' + PLAYER_WHAT + '</p>' +
       '<div class="form"><button class="btn danger' + (ui.armed === 'signout' ? ' armed' : '') + '" data-a="signOut">' + (ui.armed === 'signout' ? 'Confirm sign out' : 'Sign out') + '</button></div>');
+    var me = myPlayer();
+    h.push('<h2>My stats</h2><p class="note">' + (me ? 'This account is linked to <b>' + esc(pTag(me)) + '</b> on the roster: <b>My stats</b> on Home opens your page.'
+      : 'Not linked yet. Ask your coach to add <b>' + esc(u && u.email) + '</b> to your name on the roster; then <b>My stats</b> appears on Home.') + '</p>' +
+      (me ? '<div class="form"><button class="btn pri" data-a="go" data-x="#player/' + me.id + '">My stats</button></div>' : ''));
     h.push('<h2>Stats</h2><p class="note">Show players by jersey number or initials.</p><div class="form">' + idsToggle() + '</div>');
     h.push('<h2>App version</h2><p class="note">Running <b>' + esc(swVersion || 'the local test copy') + '</b>. New versions install by themselves.</p>' +
       '<div class="form"><button class="btn" data-a="checkUpdate">Check for updates</button></div></div>');
@@ -3352,7 +3370,7 @@
     if (readOnlyNow() && !(el.getAttribute('data-devname') || el.getAttribute('data-statfilter') || el.getAttribute('data-batt') || el.getAttribute('data-edit') || el.getAttribute('data-schedfile'))) { viewerToast(); render(); return; }
     if ((k = el.getAttribute('data-edit'))) {
       var p = player(el.getAttribute('data-x'));
-      if (p) { p[k] = el.value.trim(); saveMeta(); }
+      if (p) { p[k] = k === 'email' ? el.value.trim().toLowerCase() : el.value.trim(); saveMeta(); if (k === 'email') render(); }
     } else if (el.getAttribute('data-devname')) {
       try { if (el.value.trim()) localStorage.setItem('sb-device-name', el.value.trim().slice(0, 30)); else localStorage.removeItem('sb-device-name'); } catch (e) {}
       toast('Saved: this device is “' + deviceName() + '”.');
@@ -3430,10 +3448,10 @@
       return;
     }
     if (f.getAttribute('data-form') === 'addPlayer') {
-      var num = f.num.value.trim(), first = f.first.value.trim(), last = f.last.value.trim();
+      var num = f.num.value.trim(), first = f.first.value.trim(), last = f.last.value.trim(), email = f.email ? f.email.value.trim().toLowerCase() : '';
       if (!first) return;
       if (num && seasonPlayers().some(function (p) { return p.num === num; })) { toast('Jersey #' + num + ' is already on the roster.'); return; }
-      meta.players.push({ id: uid(), seasonId: meta.currentSeasonId, num: num, first: first, last: last });
+      meta.players.push({ id: uid(), seasonId: meta.currentSeasonId, num: num, first: first, last: last, email: email || undefined });
       saveMeta();
       ui.rosterOpen = true;
       render();

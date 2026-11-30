@@ -351,12 +351,18 @@ removing scheduled games, no settings (Settings becomes
 which updates by itself as the game is scored. The database rules refuse every write from a player account, and
 the app doesn't try any.
 
+**My stats.** Each player on the roster can have a school email (the Email field on the Roster screen, or when
+adding a player). Anyone who signs in with that email, on any kind of account, gets a **My stats** button at the
+top of Home that opens their own player page; a player account's Account page says whether it's linked. Emails
+only show on the Roster screen for coaches and full-access accounts.
+
 **Full screen** (the button, and going full screen when a game opens) is only for full-access accounts; view-only
 and player accounts don't get it.
 
-**Phones.** Every screen fits a phone held upright: the header wraps, the stat tabs scroll sideways, and the
+**Phones.** Every screen fits a phone held upright: Home's header is the Dalton logo and one line of buttons,
+every header stays on one line, the stat tabs scroll sideways, and the
 stat sheets, reports and player pages stack into one column. The scoring screen needs a tablet or laptop, so on
-a phone (any account) a live game opens as its live overview instead. Saved and published reports fit phones too.
+a phone (any account) a live game opens as its live overview instead, and New game and Start game aren't shown. Saved and published reports fit phones too.
 
 **Offline:** once an account has signed in online on a tablet, the app opens there with no internet:
 the sign-in and the "allowed" answer are remembered, and it starts straight from the tablet's copy
