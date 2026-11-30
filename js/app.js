@@ -1570,6 +1570,11 @@
     return h.join('');
   }
 
+  // A player button in the prompt strip: the jersey number with initials under it (initials alone without a number).
+  function pickLabel(p) {
+    var ini = ((p.first || '').charAt(0) + (p.last || '').charAt(0)).toUpperCase();
+    return p.num ? '<b>' + esc(p.num) + '</b>' + (ini ? '<small>' + esc(ini) + '</small>' : '') : '<b>' + esc(ini || '?') + '</b>';
+  }
   function padHead(g, c) {
     // After a foul: who shoots the free throws (skippable; any other play clears it).
     // Before the bonus, most fouls aren't shot: ask first.
@@ -1581,7 +1586,7 @@
       var pw = ui.prompt, hw = ['<div class="pad-head ask"><span class="lbl">' + (pw.tm === 'us' ? '' : esc(g.opponent) + ' ') +
         (pw.flag ? 'flagrant, 2 shots · who shoots?' : pw.bonus ? 'Bonus · who shoots?' : 'Who shoots?') + '</span>'];
       if (pw.tm === 'us') g.onCourt.filter(Boolean).forEach(function (id) {
-        hw.push('<button class="qk" data-a="ftWho" data-x="' + id + '">' + esc(jerseyOf(player(id) || {})) + '</button>');
+        hw.push('<button class="qk pk" data-a="ftWho" data-x="' + id + '">' + pickLabel(player(id) || {}) + '</button>');
       });
       else {
         // Their numbers are the chips in their column: tap the shooter there.
@@ -1614,7 +1619,7 @@
       var h = ['<div class="pad-head ask"><span class="lbl">' + label + '</span>'];
       list.forEach(function (id) {
         var p = player(id) || {};
-        h.push('<button class="qk" data-a="promptPick" data-x="' + id + '">' + esc(jerseyOf(p)) + '</button>');
+        h.push('<button class="qk pk" data-a="promptPick" data-x="' + id + '">' + pickLabel(p) + '</button>');
       });
       if (pr.k === 'reb' || pr.k === 'dreb') h.push('<button class="qk" data-a="promptPick" data-x="them" style="font-family:var(--f-body);font-size:.8rem">Theirs</button>');
       h.push('<button class="qk no" data-a="promptSkip">' + (pr.k === 'ast' ? 'No assist' : 'Skip') + '</button></div>');
@@ -2000,7 +2005,7 @@
     h.push('<h2>Game Score</h2><p class="note">Game Score = raw score × 100 ÷ 36, from 0 to 100: a raw score of 36 or more is 100, and below 0 shows as 0 (Poor). ' +
       'The raw score gives diminishing returns for points, made shots and free throws, rebounds, steals, blocks, assists and charges; takes −0.20 for every shot attempt, ' +
       '−0.55 for each of the first five misses and more per miss after that the lower the FG%; −0.40 down to −0.10 per free throw attempt; −0.75 per foul (technicals −3 more, ' +
-      'flagrants −2 more, an ejection −10) and a growing cost per turnover. Scale: 80+ Amazing · 60 Outstanding · 45 Excellent · 30 Good · 15 Average · 0 Below Average.</p>');
+      'flagrants −2 more, an ejection −10) and a growing cost per turnover.</p>' + R.gsLegend());
     h.push('<h2>Player ratings</h2><div class="form"><div class="fld"><label for="s-rt">Player ratings (OVR)</label><select id="s-rt" data-setting="ratings">' +
       '<option value="1"' + (s.ratings !== false ? ' selected' : '') + '>Show on player pages and stats</option>' +
       '<option value="0"' + (s.ratings === false ? ' selected' : '') + '>Hide them (EFF, PER and the rest stay)</option></select></div></div>' +

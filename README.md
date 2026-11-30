@@ -16,7 +16,8 @@ working on that device.
 ## Using it during a game
 
 - **Our team:** tap a player card, then what happened (+2, ×3, FOUL, …). After a made basket it asks
-  *Assist?*; after a miss it asks *Rebound?* — one tap or ignore it. After a free throw the shooter stays
+  *Assist?*; after a miss it asks *Rebound?* — one tap or ignore it. Each player button shows the jersey number with the
+  player's initials under it, and the buttons narrow to fit, so **Theirs** and **Skip** are always on screen. After a free throw the shooter stays
   selected for the second shot. After a rebound or steal that player stays selected too (they often score
   next); tap another card to switch.
 - **The pad** has five rows: +2 / +3 / +1 / AST, the misses and STL, OREB / DREB / BLK / TO, then
@@ -130,7 +131,9 @@ are plain HTML/SVG, so they also show in the saved file, the published link and 
   Typical games: 2 pts and a rebound ≈ 3; 6 pts, 3 reb, 2 ast ≈ 18; 12 pts, 5 reb, 3 ast ≈ 34; 22 pts, 8 reb,
   4 ast ≈ 55; 32 pts, 12 reb, 6 ast ≈ 84.
 - Scale: 80+ Amazing · 60–79.99 Outstanding · 45–59.99 Excellent · 30–44.99 Good · 15–29.99 Average ·
-  0–14.99 Below Average · Poor = a raw score below 0 (shows as 0). Chips are colored by the scale everywhere.
+  0–14.99 Below Average · Poor = a raw score below 0 (shows as 0). Chips are colored by the scale everywhere, and a
+  key with each level's color and range sits under the box score, the Game Score chart and *Who did what* (so it
+  prints and goes out in saved files and links), under the live Box score, and in Settings → **Game Score**.
 - Where it shows: the game report (a GS column next to PTS, a Game Score chart, the top performer, the Overview's
   leaders and *Who did what*), the live Box score, the email text, Home's season leaders, the Stats overview (average
   Game Score, leader card, best games, players table sorted by it, the scale), Team (average and by game), Players

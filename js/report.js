@@ -137,6 +137,8 @@
     '.gs-amz{background:#5B21B6;color:#fff}.gs-out{background:#2340C8;color:#fff}.gs-exc{background:#1D5C55;color:#fff}.gs-good{background:#3C9A6B;color:#fff}',
     '.gs-avg{background:#C7D5D1;color:#101820}.gs-abv{background:#E4ECEA;color:#101820}.gs-blw{background:#F6E3BF;color:#6B4600}.gs-poor{background:#C62828;color:#fff}',
     '.rpt .gsl{color:var(--ink2);font-size:0.75rem;margin-left:0.25rem}',
+    '.gs-legend{display:flex;flex-wrap:wrap;gap:0.35rem 0.9rem;margin:0.45rem 0 0;font-size:0.72rem;color:#4A5A60;align-items:center}',
+    '.gs-legend span{white-space:nowrap}.gs-legend .gsv{margin-right:0.3rem;font-size:0.7rem}.gs-legend b{color:#101820;font-weight:700;margin-right:0.15rem}',
     '.rpt .sb .trk i.gs-avg,.rpt .sb .trk i.gs-abv{background:#9DB3AE}.rpt .sb .trk i.gs-blw{background:#E8C27A}',
     '.rpt .ov-lead>div.gs{border-top-color:#5B21B6}',
     '.rpt .ledq{display:flex;flex-wrap:wrap;gap:0.3rem 0.9rem;margin:0.35rem 0 0;font-size:0.78rem}',
@@ -237,6 +239,14 @@
   function gsChip(l, base, lab) {
     var raw = C.rawScore(l), gs = C.gameScoreOf(raw, base), lv = C.gsLevel(gs, raw);
     return '<span class="gsv gs-' + lv.cls + '" title="' + lv.label + '">' + C.fmtGs(gs) + '</span>' + (lab ? '<span class="gsl">' + lv.label + '</span>' : '');
+  }
+  // The Game Score scale as a key: each level's color, name and range.
+  function gsLegend() {
+    var sc = C.GS_SCALE;
+    return '<div class="gs-legend"><b>Game Score scale</b>' + sc.map(function (b, i) {
+      var range = i === 0 ? b[0] + '–100' : b[0] + '–' + (sc[i - 1][0] - 0.01).toFixed(2);
+      return '<span><i class="gsv gs-' + b[2] + '">' + b[1] + '</i>' + range + '</span>';
+    }).join('') + '<span><i class="gsv gs-poor">Poor</i>raw score below 0</span></div>';
   }
 
   // Points each player scored in each period, for checking against another book. Team row = line score.
@@ -356,7 +366,7 @@
     h.push('<tr class="pct"><td colspan="4"></td><td>' + pctText(on.fg, t.fgm, t.fga) + '</td><td>' +
       pctText(on.tp, t.tpm, t.tpa) + '</td><td>' + pctText(on.ft, t.ftm, t.fta) + '</td><td colspan="' + (11 + (pm ? 1 : 0) + (sf ? 1 : 0)) + '"></td></tr>');
     h.push('</tbody></table></div>' + extrasLine(rows) + staffLine(c, 'us') + (sf ? SF_KEY : '') +
-      '<p class="key">XP = extra passes · DSTP = defensive stops · GS = Game Score, 0–100 (raw score × 100 ÷ 36).</p>');
+      '<p class="key">XP = extra passes · DSTP = defensive stops · GS = Game Score, 0–100 (raw score × 100 ÷ 36).</p>' + gsLegend());
     return h.join('');
   }
 
@@ -733,7 +743,7 @@
       h.push('<h2>' + esc(meta.team.name) + ' at a glance</h2>' + glance(game, meta, c));
       h.push('<h2>' + esc(meta.team.name) + ' box score</h2>' + ourBox(game, meta, c, names, base));
       h.push('<h2>' + esc(meta.team.name) + ' points by ' + (c.rules.periods === 2 ? 'half' : 'quarter') + ' <small>for checking against the other book</small></h2>' + ourQuarters(game, meta, c, names));
-      h.push('<h2>Game Score <small>0–100</small></h2>' + gsBars(game, meta, c, names, base));
+      h.push('<h2>Game Score <small>0–100</small></h2>' + gsBars(game, meta, c, names, base) + gsLegend());
       h.push('<div class="rpt-grid"><div><h2>Who scored · ' + esc(meta.team.name) + '</h2>' + scorerBars(ourRows) + '</div>' +
         (lu ? '<div><h2>' + esc(meta.team.name) + ' lineups used</h2>' + lu + '</div>' : '') + '</div>');
     } else {
@@ -825,7 +835,7 @@
       (list.length ? list.map(function (r) {
         return '<tr><td class="jr">' + esc(r.num) + '</td><td class="nm">' + esc(playerName(r.p, names)) + '</td><td class="l">' + gsChip(r.line, base, true) + '</td><td class="b">' + r.line.pts + '</td><td>' + (r.line.oreb + r.line.dreb) + '</td><td>' + r.line.ast + '</td></tr>';
       }).join('') : '<tr><td class="l dim" colspan="6">No stats yet.</td></tr>') +
-      '<tr class="tot"><td class="l" colspan="3">Team</td><td>' + l.pts + '</td><td>' + (l.oreb + l.dreb) + '</td><td>' + l.ast + '</td></tr></tbody></table></div>');
+      '<tr class="tot"><td class="l" colspan="3">Team</td><td>' + l.pts + '</td><td>' + (l.oreb + l.dreb) + '</td><td>' + l.ast + '</td></tr></tbody></table></div>' + gsLegend());
     h.push('<h2>Points by ' + (c.rules.periods === 2 ? 'half' : 'quarter') + '</h2>' + ourQuarters(game, meta, c, names));
     h.push('<div class="foot"><span>' + esc(team) + ' scorebook · overview</span><span>' + esc(c.rules.name) + ' rules</span></div></article>');
     return h.join('');
@@ -905,6 +915,7 @@
   root.SBReport = {
     CSS: CSS,
     liveBox: liveBox,
+    gsLegend: gsLegend,
     bindCharts: bindMargin,
     render: render,
     overview: overview,

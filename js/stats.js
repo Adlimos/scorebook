@@ -425,8 +425,8 @@
       [T.gsN ? C.fmtGs(T.gsSum / T.gsN) : '—', 'Avg Game Score', 'gs', 'per player per game']
     ]));
     h.push(h2('Game Score', 'every player’s games, on the performance scale') + '<div class="sx-cols"><div>' + gsScale(T.gsDist, T.gsN) + '</div><div>' +
-      lineChart(S.details.map(function (d) { return shortOpp(d.g); }), [{ name: 'Avg Game Score', cls: 'a', vals: T.gsByGame }], { min: 0, avg: 50, w: 420, h: 220, values: true, legend: true, fmt: function (v) { return Math.round(v); } }) +
-      '</div></div><p class="sx-foot">' + gsNote(S) + ' The chart is each game’s average over everyone who played; the dashed line is 50.</p>');
+      lineChart(S.details.map(function (d) { return shortOpp(d.g); }), [{ name: 'Avg Game Score', cls: 'a', vals: T.gsByGame }], { min: 0, avg: T.gsN ? T.gsSum / T.gsN : null, w: 420, h: 220, values: true, legend: true, fmt: function (v) { return Math.round(v); } }) +
+      '</div></div><p class="sx-foot">' + gsNote(S) + ' The chart is each game’s average over everyone who played; the dashed line is the season average.</p>');
 
     // Scoring by period: averages with bars.
     var np = T.per.us.length, maxv = 1, cols = [];
