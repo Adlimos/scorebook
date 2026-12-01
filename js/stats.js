@@ -284,7 +284,7 @@
     }).join('') + '</div>';
   }
   function gsNote(S, ctx) {
-    return 'Game Score = raw score × 100 ÷ 36, from 0 to 100 (a raw score of 36 or more is 100). The raw score adds up points, made shots and free throws, rebounds, steals, blocks, assists and charges (each worth a little less the more a player has in a game), plus extra passes, defensive stops and clutch shots; it takes off for every shot attempt, misses (more for a low FG%), free throw attempts, fouls, technicals, flagrants, ejections and turnovers (each turnover costs more than the last). Poor = a raw score below 0.' +
+    return 'Game Score = raw score × 100 ÷ 36, from 0 to 100 (a raw score of 36 or more is 100). The raw score adds up points, made shots and free throws, rebounds, steals, blocks, assists and charges (each worth a little less the more a player has in a game), plus extra passes, defensive fast break stops and clutch shots; it takes off for every shot attempt, misses (more for a low FG%), free throw attempts, fouls, technicals, flagrants, ejections and turnovers (each turnover costs more than the last). Poor = a raw score below 0.' +
       (ctx && ctx.link ? ' <a class="tap gs-how" data-a="go" data-x="#gamescore">How Game Score is worked out ›</a>' : '');
   }
   function link(ctx, hash) { return ctx.link ? ' class="tap" data-a="go" data-x="' + hash + '"' : ''; }
@@ -466,7 +466,7 @@
       ['Assists / game', per(us.ast, n)], ['Assisted baskets', pcs(ratio(us.ast, us.fgm)), 'share of made field goals'],
       ['Assist-to-turnover', f1(ratio(us.ast, us.to))], ['Offensive rebounds / game', per(us.oreb, n)],
       ['Defensive rebounds / game', per(us.dreb, n)], ['Steals / game', per(us.stl, n)], ['Blocks / game', per(us.blk, n)],
-      ['Charges taken', String(us.chg || 0)], ['Extra passes / game', per(us.ep || 0, n)], ['Defensive stops / game', per(us.dfs || 0, n)],
+      ['Charges taken', String(us.chg || 0)], ['Extra passes / game', per(us.ep || 0, n)], ['Defensive fast break stops / game', per(us.dfs || 0, n)],
       ['Grenades', ma(us.gm || 0, us.ga || 0), 'made-tried · makes count as field goals, misses count for nothing'], ['Clutch shots made', String(us.cs || 0), 'last 30 seconds, within 8']
     ]) + '</div>');
     h.push('</div><div class="sx-cols">');
@@ -664,7 +664,7 @@
       totc('ast', 'AST', function (l) { return l.ast; }), totc('stl', 'STL', function (l) { return l.stl; }), totc('blk', 'BLK', function (l) { return l.blk; }),
       totc('to', 'TO', function (l) { return l.to; }), totc('pf', 'PF', function (l) { return l.pf; }), totc('tf', 'TF', function (l) { return l.tf || 0; }),
       totc('chg', 'CHG', function (l) { return l.chg || 0; }),
-      totc('ep', 'XP', function (l) { return l.ep || 0; }, '', 'Extra passes'), totc('dfs', 'DSTP', function (l) { return l.dfs || 0; }, '', 'Defensive stops'),
+      totc('ep', 'XP', function (l) { return l.ep || 0; }, '', 'Extra passes'), totc('dfs', 'DSTP', function (l) { return l.dfs || 0; }, '', 'Defensive fast break stops'),
       show(c('gm', 'GRN', function (s) { return s.line.gm || 0; }, null, '', 'Grenades made-tried (made ones count as field goals)'), function (s) { return ma(s.line.gm || 0, s.line.ga || 0); }),
       totc('cs', 'CLT', function (l) { return l.cs || 0; }, '', 'Clutch shots made'), totc('ff', 'FF', function (l) { return l.ff || 0; }, '', 'Flagrant fouls'),
       c('pm', '+/−', function (s) { return s.pmGp ? s.pm : null; }, sgn)];
@@ -778,8 +778,8 @@
     });
     h.push('</tr></tbody></table>');
     var notes = {
-      pergame: 'Averages per game played. GAME SCORE = average Game Score (0–100). XP = extra passes, DSTP = defensive stops. +/− is per game, from games that recorded substitutions.',
-      totals: 'Season totals. TF = technical fouls and FF = flagrant fouls (both included in PF). CHG = charges taken. XP = extra passes. DSTP = defensive stops. GRN = grenades made-attempted (also in FG). CLT = clutch shots made.',
+      pergame: 'Averages per game played. GAME SCORE = average Game Score (0–100). XP = extra passes, DSTP = defensive fast break stops. +/− is per game, from games that recorded substitutions.',
+      totals: 'Season totals. TF = technical fouls and FF = flagrant fouls (both included in PF). CHG = charges taken. XP = extra passes. DSTP = defensive fast break stops. GRN = grenades made-attempted (also in FG). CLT = clutch shots made.',
       shooting: 'eFG% counts 3s as 1.5 makes. TS% adds free throws (0.44 × FTA). PTS/FGA = points per field goal attempt (free throws left out). 3PA% = share of shots that are 3s. FTr = free throw attempts per field goal attempt.',
       ratings: 'Ratings run 40–99 against teammates (the team’s best in each area sets the top of the scale) and are pulled down a little after only a game or two; OVR leans on each player’s best areas. EFF = points + rebounds + assists + steals + blocks − missed shots − missed free throws − turnovers, per game. PER = efficiency per period played, scaled so the team average is 15 (there’s no clock, so periods stand in for minutes). PTS+2A = points created. PTS/FULL = points per full game played. AST% = share of teammates’ baskets assisted. TOV% = turnovers per 100 plays used. HUSTLE = offensive rebounds + steals + blocks + charges per game. CLUTCH = points in the last period or overtime with the game within 5.',
       advanced: 'GAME SCORE = average Game Score (0–100). RAW = raw score per game. GS HIGH = best single game. %PTS = share of team points in games played. USG% = share of team possessions they used. QTRS = periods played per game. ON / OFF = team net points per 100 possessions with them on / off the court (shown from 10 possessions; possessions are estimated). DD = double-doubles.'
@@ -809,7 +809,7 @@
       { lab: '3-pointers made', unit: 'total', v: function (s) { return s.line.tpm; }, fmt: String },
       { lab: 'Free throws made', unit: 'total', v: function (s) { return s.line.ftm; }, fmt: String },
       { lab: 'Extra passes', unit: 'per game', v: avg(function (l) { return l.ep || 0; }), fmt: f1 },
-      { lab: 'Defensive stops', unit: 'per game', v: avg(function (l) { return l.dfs || 0; }), fmt: f1 },
+      { lab: 'Defensive fast break stops', unit: 'per game', v: avg(function (l) { return l.dfs || 0; }), fmt: f1 },
       { lab: 'Clutch shots', unit: 'total', v: function (s) { return s.line.cs || 0; }, fmt: String },
       { lab: 'Grenades made', unit: 'total', v: function (s) { return s.line.gm || 0; }, fmt: String },
       { lab: 'Assist-to-turnover', unit: '5+ assists', v: function (s) { return s.line.ast >= 5 ? ratio(s.line.ast, s.line.to || 1) : null; }, fmt: function (x) { return x.toFixed(2); } },
@@ -849,7 +849,7 @@
     var cats = [['Points', function (l) { return l.pts; }], ['Rebounds', reb], ['Assists', function (l) { return l.ast; }],
       ['Steals', function (l) { return l.stl; }], ['Blocks', function (l) { return l.blk; }], ['3-pointers', function (l) { return l.tpm; }],
       ['Free throws made', function (l) { return l.ftm; }], ['Charges', function (l) { return l.chg || 0; }],
-      ['Extra passes', function (l) { return l.ep || 0; }], ['Defensive stops', function (l) { return l.dfs || 0; }]];
+      ['Extra passes', function (l) { return l.ep || 0; }], ['Defensive fast break stops', function (l) { return l.dfs || 0; }]];
     cats.unshift(['Game Score', function (l, g) { return g.gs; }]);
     h.push('<table class="sx-t"><thead><tr><th class="l">Category</th><th>High</th><th class="l">Player</th><th class="l">Game</th></tr></thead><tbody>');
     cats.forEach(function (cat) {
@@ -1199,7 +1199,7 @@
       ['Steals + blocks / game', per(l.stl + l.blk, gp)],
       ['Offensive / defensive rebounds', per(l.oreb, gp) + ' / ' + per(l.dreb, gp), 'per game'],
       ['Charges taken', String(l.chg || 0)], ['Fouls / game', per(l.pf, gp) + (l.tf ? ' <small>' + l.tf + ' tech</small>' : '') + (l.ff ? ' <small>' + l.ff + ' flagrant</small>' : '')],
-      ['Extra passes / game', per(l.ep || 0, gp)], ['Defensive stops / game', per(l.dfs || 0, gp)],
+      ['Extra passes / game', per(l.ep || 0, gp)], ['Defensive fast break stops / game', per(l.dfs || 0, gp)],
       ['Grenades', ma(l.gm || 0, l.ga || 0), 'made-tried · makes count as field goals, misses count for nothing'], ['Clutch shots made', String(l.cs || 0), 'last 30 seconds, within 8'],
       ['Double-doubles', String(s.dd)],
       ['Plus/minus / game', s.pmGp ? sgn1(s.pm / s.pmGp) : '—'],
@@ -1219,7 +1219,7 @@
     var qs = '';
     for (var q = 0; q < s.byQ.length; q++) qs += '<div><b>' + per(s.byQ[q], s.byQn[q]) + '</b><span>' + ctx.periodLabel(q + 1) + '</span></div>';
     h.push('<div class="sx-cols"><div>' + h2('Points by ' + (s.byQ.length === 2 ? 'half' : 'quarter'), 'average') + '<div class="sx-perq">' + qs + '</div>');
-    h.push(h2('Season highs') + dl([['Points', 'pts'], ['Rebounds', 'reb'], ['Assists', 'ast'], ['Steals', 'stl'], ['Blocks', 'blk'], ['3-pointers', 'tpm'], ['Extra passes', 'ep'], ['Defensive stops', 'dfs'], ['Game Score', 'gs']].map(function (c) {
+    h.push(h2('Season highs') + dl([['Points', 'pts'], ['Rebounds', 'reb'], ['Assists', 'ast'], ['Steals', 'stl'], ['Blocks', 'blk'], ['3-pointers', 'tpm'], ['Extra passes', 'ep'], ['Defensive fast break stops', 'dfs'], ['Game Score', 'gs']].map(function (c) {
       var b = null;
       s.games.forEach(function (g) { var v = c[1] === 'reb' ? reb(g.line) : c[1] === 'gs' ? g.gs : g.line[c[1]] || 0; if (v > 0 && (!b || v > b.v)) b = { v: v, g: g }; });
       return [c[0], b ? (c[1] === 'gs' ? gsChip(b.v, b.g.raw) : b.v) + ' <small>' + esc(vs(b.g.d.g)) + ', ' + shortDate(b.g.d.g.date) + '</small>' : '—'];
@@ -1238,7 +1238,7 @@
 
     h.push(h2('Game log'));
     h.push('<table class="sx-t"><thead><tr><th class="l">Date</th><th class="l">Opponent</th><th class="l">Result</th><th class="b">PTS</th><th>FG</th><th>3P</th><th>FT</th>' +
-      '<th>OR</th><th>DR</th><th>REB</th><th>AST</th><th>STL</th><th>BLK</th><th>TO</th><th>PF</th><th>CHG</th><th title="Extra passes">XP</th><th title="Defensive stops">DSTP</th><th>+/−</th><th class="b">Game Score</th></tr></thead><tbody>');
+      '<th>OR</th><th>DR</th><th>REB</th><th>AST</th><th>STL</th><th>BLK</th><th>TO</th><th>PF</th><th>CHG</th><th title="Extra passes">XP</th><th title="Defensive fast break stops">DSTP</th><th>+/−</th><th class="b">Game Score</th></tr></thead><tbody>');
     s.games.slice().reverse().forEach(function (g) {
       var x = g.line;
       h.push('<tr' + link(ctx, '#report/' + g.d.g.id) + '><td class="l">' + shortDate(g.d.g.date) + '</td><td class="l nm">' + esc(vs(g.d.g)) + (g.started ? '' : ' <small>bench</small>') +

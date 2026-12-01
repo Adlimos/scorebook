@@ -348,7 +348,7 @@
     var rows = boxPlayers(game, meta, c), t = c.team.us, pm = c.pm, sf = hasSF(c);
     var h = ['<div class="tw"><table><thead><tr><th class="l">#</th><th class="l">Player</th>',
       '<th class="b">PTS</th><th class="b" title="Game Score, 0–100">GS</th><th>FG</th><th>3P</th><th>FT</th>' + (sf ? '<th>SF</th>' : '') + '<th>OR</th><th>DR</th><th>REB</th>',
-      '<th>AST</th><th>STL</th><th>BLK</th><th>CHG</th><th title="Extra passes">XP</th><th title="Defensive stops">DSTP</th><th>TO</th><th>PF</th>' + (pm ? '<th>+/−</th>' : '') +
+      '<th>AST</th><th>STL</th><th>BLK</th><th>CHG</th><th title="Extra passes">XP</th><th title="Defensive fast break stops">DSTP</th><th>TO</th><th>PF</th>' + (pm ? '<th>+/−</th>' : '') +
       '</tr></thead><tbody>'];
     rows.forEach(function (r) {
       var l = r.line, pmCell = pm ? '<td>' + C.fmtPm(pm[r.id]) + '</td>' : '';
@@ -366,7 +366,7 @@
     h.push('<tr class="pct"><td colspan="4"></td><td>' + pctText(on.fg, t.fgm, t.fga) + '</td><td>' +
       pctText(on.tp, t.tpm, t.tpa) + '</td><td>' + pctText(on.ft, t.ftm, t.fta) + '</td><td colspan="' + (11 + (pm ? 1 : 0) + (sf ? 1 : 0)) + '"></td></tr>');
     h.push('</tbody></table></div>' + extrasLine(rows) + staffLine(c, 'us') + (sf ? SF_KEY : '') +
-      '<p class="key">XP = extra passes · DSTP = defensive stops · GS = Game Score, 0–100 (raw score × 100 ÷ 36).</p>' + gsLegend());
+      '<p class="key">XP = extra passes · DSTP = defensive fast break stops · GS = Game Score, 0–100 (raw score × 100 ÷ 36).</p>' + gsLegend());
     return h.join('');
   }
 

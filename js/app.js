@@ -659,7 +659,7 @@
     else if (e.t === 'timeout') d = e.v === 'short' ? '30-second timeout' : 'full timeout';
     else if (e.t === 'sub') d = e.v === 'in' ? 'subbed in' : 'subbed out';
     else if (e.t === 'award') d = (e.v === 1 ? 'point' : e.v + ' points') + ' for shooting foul';
-    else d = { ast: 'assist', stl: 'steal', blk: 'block', to: 'turnover', chg: 'took a charge', xp: 'extra pass', dstop: 'defensive stop' }[e.t] || e.t;
+    else d = { ast: 'assist', stl: 'steal', blk: 'block', to: 'turnover', chg: 'took a charge', xp: 'extra pass', dstop: 'defensive fast break stop' }[e.t] || e.t;
     return who + ' — ' + d;
   }
 
@@ -873,7 +873,7 @@
     ['Technical fouls', 'technicals tf tech', 'totals', 'tf'], ['Season totals', 'totals season total', 'totals', 'pts'],
     ['Game Score', 'game score gs gmsc rating performance average', 'pergame', 'gsc'], ['Game Score scale', 'game score scale performance amazing outstanding excellent good poor', 'team', 'Game Score'],
     ['Raw score', 'raw score game score', 'advanced', 'gsr'], ['Best Game Score', 'best game score high', 'advanced', 'gsh'],
-    ['Extra passes', 'extra pass passes xp', 'pergame', 'ep'], ['Defensive stops', 'defensive stops stop dstp defense', 'pergame', 'dfs'],
+    ['Extra passes', 'extra pass passes xp', 'pergame', 'ep'], ['Defensive fast break stops', 'defensive fast break stops stop dstp dfs defense fastbreak', 'pergame', 'dfs'],
     ['Grenades', 'grenade grenades grn', 'totals', 'gm'], ['Clutch shots', 'clutch shots clt', 'totals', 'cs'], ['Flagrant fouls', 'flagrant fouls ff', 'totals', 'ff'],
     ['Usage', 'usage usg possessions used', 'advanced', 'usg'],
     ['Share of team points', 'share team points %pts', 'advanced', 'share'], ['Assist-to-turnover', 'assist turnover ratio ast/to ato', 'advanced', 'ato'],
@@ -1640,7 +1640,7 @@
     return '<button class="k ' + (cls || '') + '" data-a="' + a + '" data-x="' + x + '"><b>' + big + '</b><small>' + small + '</small></button>';
   }
 
-  // Five rows: shots, misses, rebounds and the rest, the extra plays (extra pass, defensive stop,
+  // Five rows: shots, misses, rebounds and the rest, the extra plays (extra pass, defensive fast break stop,
   // charge, grenade), then fouls and the clutch shot. Grenade and clutch shot ask what the shot was.
   // A clutch shot can only happen in the last regulation period (Q4, or the 2nd half) or overtime.
   function clutchOk(g) { return !!g && g.quarter >= ((g.rules && g.rules.periods) || 4); }
@@ -1653,7 +1653,7 @@
       key('act', 'miss:1', '×1', 'Missed FT', 'miss') + key('act', 'stl:', 'STL', 'Steal', 'stat') +
       key('act', 'reb:o', 'OREB', 'Off. rebound', 'stat') + key('act', 'reb:d', 'DREB', 'Def. rebound', 'stat') +
       key('act', 'blk:', 'BLK', 'Block', 'stat') + key('act', 'to:', 'TO', 'Turnover', 'stat') +
-      key('act', 'xp:', 'XP', 'Extra pass', 'stat') + key('act', 'dstop:', 'STOP', 'Def. stop', 'stat') +
+      key('act', 'xp:', 'XP', 'Extra pass', 'stat') + key('act', 'dstop:', 'STOP', 'Fast break stop', 'stat') +
       key('act', 'chg:', 'CHG', 'Took a charge', 'stat') + key('shotAsk', 'grenade', 'GRENADE', 'Made 3 · 2 · or missed', 'stat long') +
       key('act', 'foul:p', 'FOUL', 'Personal foul', 'foul') + key('act', 'foul:t', 'TECH', 'Technical', 'foul') +
       key('act', 'foul:f', 'FLAG', 'Flagrant foul', 'foul') + (cOk ? key('shotAsk', 'clutch', 'CLUTCH', 'Clutch shot', 'make long') : key('shotAsk', 'clutch', 'CLUTCH', last + ' and OT only', 'stat long off')) +
@@ -1990,7 +1990,7 @@
       ['Assists', 0, '1.00 for the first, 0.075 less for each one after, down to 0.25'],
       ['Charges taken', 0, '1.25 for the first, 0.05 less for each one after, down to 0.50'],
       ['Extra passes', 0, '+0.25 each'],
-      ['Defensive stops', 0, '+1.25 each'],
+      ['Defensive fast break stops', 0, '+1.25 each'],
       ['Clutch shots', 0, '+0.25 each, a bonus on top of the made shot and its points'],
       ['Shot attempts', 1, '−0.20 for every field goal attempt, made or missed (missed grenades too)'],
       ['Misses', 1, '−0.55 for each of the first 5; each miss after that costs 0.10 + 0.05 × min(19, floor((100 − FG%) ÷ 5)): −0.10 at 100%, −0.35 at 75%, −0.60 at 50%, up to −1.05 at 5% or below'],

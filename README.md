@@ -21,7 +21,7 @@ working on that device.
   selected for the second shot. After a rebound or steal that player stays selected too (they often score
   next); tap another card to switch.
 - **The pad** has five rows: +2 / +3 / +1 / AST, the misses and STL, OREB / DREB / BLK / TO, then
-  **XP** (extra pass), **STOP** (defensive stop), **CHG** and **GRENADE**, then **FOUL**, **TECH**, **FLAG** (flagrant
+  **XP** (extra pass), **STOP** (defensive fast break stop), **CHG** and **GRENADE**, then **FOUL**, **TECH**, **FLAG** (flagrant
   foul) and **CLUTCH**. **GRENADE** asks *Made 3-pointer / Made 2-pointer / Missed*: a made grenade is a normal made shot (a field goal
   attempt and make, with its points) plus a grenade; a missed grenade isn't a shot attempt or a miss in the box
   score (it counts as a grenade try), but it still costs the −0.20 for a shot attempt in Game Score. **CLUTCH** (only in Q4 — the 2nd half when games are played in halves — and overtime; before that the key is greyed
@@ -120,7 +120,7 @@ are plain HTML/SVG, so they also show in the saved file, the published link and 
   made shots max(0.10, 0.40 − 0.02(n−1)); made free throws max(0.10, 0.45 − 0.02(n−1)); offensive rebounds
   max(0.25, 0.75 − 0.05·⌊(n−1)/3⌋); defensive rebounds max(0.15, 0.50 − 0.05·⌊(n−1)/3⌋); steals and blocks
   max(0.20, 1.00 − 0.10·⌊(n−1)/2⌋); assists max(0.25, 1.00 − 0.075(n−1)); charges max(0.50, 1.25 − 0.05(n−1));
-  plus 0.25 per extra pass, 1.25 per defensive stop, 0.25 per clutch shot;
+  plus 0.25 per extra pass, 1.25 per defensive fast break stop, 0.25 per clutch shot;
   − 0.20 per field goal attempt (missed grenades too) − 0.55 for each of the first five misses + M per miss after
   that, M = −0.10 − 0.05·min(19, ⌊(100 − FG%) ÷ 5⌋) (FG% and misses leave out missed grenades, which only pay the
   −0.20; made grenades are normal made shots);

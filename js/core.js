@@ -8,7 +8,7 @@
  *                t: type, v: value }
  * Types: 'make' (v 1|2|3), 'miss' (v 1|2|3), 'reb' (v 'o'|'d'), 'ast', 'stl',
  *        'blk', 'to', 'chg' (charge taken), 'foul' (v 'p'|'t'|'f' flagrant), 'timeout' (v 'full'|'short'),
- *        'xp' (extra pass), 'dstop' (defensive stop).
+ *        'xp' (extra pass), 'dstop' (defensive fast break stop).
  *        Shots can carry gr: 1 (a grenade: a made one is a normal field goal attempt and make; a missed one
  *        counts for nothing, only as a grenade try) and makes cl: 1 (a clutch shot: last 30 seconds, score
  *        within 8; a normal field goal attempt and make).
@@ -88,7 +88,7 @@
   function emptyLine() {
     return { pts: 0, fgm: 0, fga: 0, tpm: 0, tpa: 0, ftm: 0, fta: 0,
              oreb: 0, dreb: 0, ast: 0, stl: 0, blk: 0, to: 0, pf: 0, tf: 0, chg: 0, awd: 0,
-             // ff flagrant fouls (in pf), ep extra passes, dfs defensive stops, ga/gm grenades tried/made
+             // ff flagrant fouls (in pf), ep extra passes, dfs defensive fast break stops, ga/gm grenades tried/made
              // (made ones are in fga/fgm; missed ones aren't shots), cs clutch shots made (in fga/fgm),
              // ej ejected (games, set by computeGame).
              ff: 0, ep: 0, dfs: 0, ga: 0, gm: 0, cs: 0, ej: 0 };
@@ -443,7 +443,7 @@
     dim('blk', 'Blocks', l.blk || 0, function (n) { return Math.max(0.20, 1.00 - 0.10 * Math.floor((n - 1) / 2)); });
     dim('chg', 'Charges taken', l.chg || 0, function (n) { return Math.max(0.50, 1.25 - 0.05 * (n - 1)); });
     flat('ep', 'Extra passes', l.ep || 0, 0.25);
-    flat('dfs', 'Defensive stops', l.dfs || 0, 1.25);
+    flat('dfs', 'Defensive fast break stops', l.dfs || 0, 1.25);
     flat('cs', 'Clutch shots (bonus)', l.cs || 0, 0.25);
     flat('fga', 'Shot attempts' + (gMiss ? ' (missed grenades too)' : ''), fga + gMiss, -0.20);
     flat('miss5', 'Misses, first 5', Math.min(miss, 5), -0.55);
@@ -462,7 +462,7 @@
   }
   /*
    * A: the average raw score per player per game, from finished games (every player who appeared).
-   * Games recorded with the full pad (statsV 2: extra passes, defensive stops, grenades, clutch shots)
+   * Games recorded with the full pad (statsV 2: extra passes, defensive fast break stops, grenades, clutch shots)
    * are used once there are 3 of them, so older games without those plays don't drag A down.
    * Returns { a, n (player-games), games, fallback (no data yet: the default is used) }.
    */
