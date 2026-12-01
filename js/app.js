@@ -2166,7 +2166,8 @@
       h.push('<h2>Automatic backups</h2><p class="note">The cloud keeps a copy of the roster, schedule, seasons and settings every hour there are changes, plus one from the start of each day. A new copy is only saved when something has changed since the last one. ' +
         'Restoring one puts it back on every tablet; games aren’t affected.</p>');
       var hs = ui.history;
-      if (!hs) h.push('<div class="form"><button class="btn" data-a="loadHistory">Show automatic backups</button></div>');
+      h.push('<div class="form"><button class="btn pri" data-a="backupNow">Back up now</button>' +
+        (!hs ? '<button class="btn" data-a="loadHistory">Show automatic backups</button>' : '') + '</div>');
       else if (hs === 'loading') h.push('<p class="note">Loading…</p>');
       else if (hs.error) h.push('<p class="note">Couldn’t load them: ' + esc(hs.error) + ' Is the tablet online?</p>');
       else if (!hs.length) h.push('<p class="note">None yet. The first one is made the next time something changes.</p>');
@@ -3064,6 +3065,15 @@
     ui.history = 'loading'; render();
     Cloud.listHistory(function (err, list) { ui.history = err ? { error: err.message || String(err) } : list; render(); });
   };
+  actions.backupNow = function () {
+    if (!syncing || !navigator.onLine) { toast('Connect to the internet to save a backup to the cloud.'); return; }
+    toast('Saving a backup…');
+    Cloud.backupNow(meta, function (err) {
+      if (err) { toast('Couldn’t save the backup: ' + (err.message || err), 5000); return; }
+      toast('Backup saved.');
+      actions.loadHistory();
+    });
+  };
   actions.restoreHistory = function (x) {
     var snap = ui.history && ui.history[+x];
     if (!snap || !snap.meta) return;
@@ -3537,7 +3547,7 @@
   var VIEWER_OK = { go: 1, goBack: 1, fullscreen: 1, drawer: 1, closeDrawer: 1, side: 1, pick: 1, oppPick: 1, boxTab: 1, reportSide: 1, reportFull: 1, playerFull: 1, printReportPick: 1,
     printReport: 1, repNames: 1, print: 1, statView: 1, statSort: 1, sqGo: 1, sqOpen: 1, sqClose: 1, sqClear: 1, printStats: 1, printToggle: 1, printGo: 1,
     dlReport: 1, shareReport: 1, email: 1, checkUpdate: 1, reload: 1, signIn: 1, signInOther: 1, signOut: 1, exportAll: 1, testStart: 1, testExit: 1,
-    loadHistory: 1, askYes: 1, askNo: 1, battStart: 1, hideViewerNote: 1, hideVoBar: 1, logTeam: 1, logType: 1, statIds: 1,
+    loadHistory: 1, backupNow: 1, askYes: 1, askNo: 1, battStart: 1, hideViewerNote: 1, hideVoBar: 1, logTeam: 1, logType: 1, statIds: 1,
     rosterToggle: 1, rmPlayer: 1, copyRoster: 1, schedToggle: 1, schedRead: 1, schedCancel: 1, schedAdd: 1, rmSched: 1, schedEdit: 1, viewAsOff: 1 };
   // Test mode lifts the limits (nothing is saved), except the view-only preview: “Start with sample games”
   // on a view-only account shows the app as that account sees it, with a sample game scored live.

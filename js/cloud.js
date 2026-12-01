@@ -189,6 +189,14 @@
   }
   // After signing in: make sure there's at least one backup of the record as it is now (nothing is
   // written when the newest backup already matches it).
+  // "Back up now" in Settings: a snapshot of the record right now, even if the newest one matches.
+  // cb(err) once the server has it.
+  function backupNow(meta, cb) {
+    if (!book || readOnly === 'player') return cb(new Error('This account can’t save backups.'));
+    var m = clean(meta), fp = fingerprint(m), stamp = new Date().toISOString();
+    book.collection('history').doc('meta-' + stamp.slice(0, 13)).set({ meta: m, updated: meta.updated || Date.now(), fp: fp })
+      .then(function () { lastFp = fp; cb(null); }, function (e) { cb(e); });
+  }
   function ensureBackup(meta) { if (book && meta) backup({ meta: clean(meta), updated: meta.updated || Date.now() }); }
   function pushGame(g) {
     if (!book || readOnly) return;
@@ -250,6 +258,6 @@
     configured: configured, checkAccess: checkAccess, setReadOnly: setReadOnly, load: load, onAuth: onAuth, signIn: signIn, signOut: signOut,
     takeRedirectError: takeRedirectError,
     currentUser: currentUser, status: status, onStatus: onStatus, pushMeta: pushMeta, pushGame: pushGame,
-    removeGame: removeGame, ensureBackup: ensureBackup, pull: pull, listen: listen, replaceAll: replaceAll, listHistory: listHistory
+    removeGame: removeGame, ensureBackup: ensureBackup, backupNow: backupNow, pull: pull, listen: listen, replaceAll: replaceAll, listHistory: listHistory
   };
 })(this);
