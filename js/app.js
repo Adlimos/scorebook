@@ -621,6 +621,7 @@
     if (route.name === 'stats' || route.name === 'player') applyStatSearch(false);
     if (route.name === 'report' && R.bindCharts) R.bindCharts(app);
     if (route.name === 'game' && ui.drawer === 'log') applyLogFilter();
+    reapplyPressed();
     if (route.name === 'game' && ui.flash) {
       var el = app.querySelector('[data-flash="1"]');
       ui.flash = null;
@@ -3566,6 +3567,36 @@
     return null;
   }
 
+  // Tap feedback: a tapped button stays highlighted for a moment, fading out (CSS .pressed). Most taps redraw
+  // the screen, so the same button (same action and value, same place among them) is marked again after a render.
+  var PRESS_MS = 1200, pressed = null, pressTimer = null;
+  function sameButtons(a, x) {
+    return Array.prototype.filter.call(app.querySelectorAll('[data-a]'), function (e) {
+      return e.getAttribute('data-a') === a && e.getAttribute('data-x') === x;
+    });
+  }
+  function markPressed(el, a) {
+    var x = el.getAttribute('data-x');
+    clearPressed();
+    pressed = { a: a, x: x, i: Math.max(0, sameButtons(a, x).indexOf(el)), at: Date.now() };
+    el.classList.add('pressed');
+    pressTimer = setTimeout(clearPressed, PRESS_MS);
+  }
+  function clearPressed() {
+    clearTimeout(pressTimer);
+    pressed = null;
+    Array.prototype.forEach.call(app.querySelectorAll('.pressed'), function (e) { e.classList.remove('pressed'); e.style.animationDelay = ''; });
+  }
+  function reapplyPressed() {
+    if (!pressed) return;
+    var left = Date.now() - pressed.at;
+    if (left >= PRESS_MS) return clearPressed();
+    var els = sameButtons(pressed.a, pressed.x), el = els[pressed.i] || els[0];
+    if (!el || el.classList.contains('pressed')) return;
+    el.style.animationDelay = -left + 'ms';   // carry on the fade where it was
+    el.classList.add('pressed');
+  }
+
   app.addEventListener('click', function (ev) {
     if (!wakeLock) syncWake();
     var el = closest(ev.target, 'data-a');
@@ -3575,6 +3606,8 @@
     var a = el.getAttribute('data-a');
     if (!actions[a]) return;
     ev.preventDefault();
+    // (Not on player cards in the live game: they have their own flash and a selected look.)
+    if (!el.getAttribute('data-self') && a !== 'pick' && a !== 'oppPick') markPressed(el, a);
     if (playerAcct && !PLAYER_OK[a]) { toast('This is a player account: it can look, not change anything.', 3000); return; }
     if (readOnlyNow() && !VIEWER_OK[a]) { viewerToast(); return; }
     if (route.name === 'game' && !VIEW_OK[a] && viewOnly(gameById(route.id))) {

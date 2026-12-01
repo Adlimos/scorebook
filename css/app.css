@@ -1352,3 +1352,15 @@ a.gs-how { display: inline-block; margin-top: 0.2rem; color: var(--accent); font
   font-style: normal; font-weight: 700; font-size: 0.7rem; line-height: 0.95rem; text-align: center; opacity: 0.75; }
 @media (hover: none) { .gs-howq { display: block; } .gs-howbtn { display: none; } }
 @media print { .gs-howbtn, .gs-howq { display: none !important; } }
+
+/* ---------- Tap feedback: a tapped button is highlighted, then fades back over ~1.2 s (app.js markPressed) ---------- */
+@keyframes sb-press { 0%, 45% { background: var(--accent-soft); border-color: var(--accent); } }
+@keyframes sb-press-dark { 0%, 45% { background: var(--press-bg, var(--ink)); border-color: var(--press-bg, var(--ink)); color: #fff; } }
+@keyframes sb-press-fg { 0%, 45% { color: #fff; } }
+.pressed { animation: sb-press 1.2s ease-out both; }
+.btn.pri.pressed, .k.pressed, .qk.pressed, .keypad button.pressed, .btn.danger.armed.pressed { animation-name: sb-press-dark; }
+.k.foul.pressed, .qk.ft-x.pressed { --press-bg: var(--out); animation-name: sb-press-dark; }
+.k.pressed small, .qk.pressed small { animation: sb-press-fg 1.2s ease-out both; animation-delay: inherit; }
+tr.pressed { animation: none; }
+tr.pressed td { animation: sb-press 1.2s ease-out both; animation-delay: inherit; }
+@media print { .pressed, .pressed small, tr.pressed td { animation: none !important; } }
