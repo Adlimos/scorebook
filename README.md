@@ -411,6 +411,20 @@ removing scheduled games, no settings (Settings becomes
 which updates by itself as the game is scored. The database rules refuse every write from a player account, and
 the app doesn't try any.
 
+To give every player on the roster a player account at once, run `tools/grant-player-access.js` on your own
+computer with the project's admin key (Firebase console → Project settings → Service accounts → Generate new
+private key; never commit or share it):
+
+```
+npm install --no-save firebase-admin
+node tools/grant-player-access.js path/to/key.json           # preview: lists who would be added, changes nothing
+node tools/grant-player-access.js path/to/key.json --apply   # adds them
+```
+
+It adds `access/<email>` with `role: "player"` for each roster email (current season; `--all-seasons` for all)
+that has no entry yet. Existing entries are never changed, so a coach on the roster keeps full access; it lists
+them with their role, plus players with no email or one that doesn't look right.
+
 **My stats.** Each player on the roster can have a school email (the Email field on the Roster screen, or when
 adding a player). Anyone who signs in with that email, on any kind of account, gets a **My stats** button at the
 top of Home that opens their own player page; a player account's Account page says whether it's linked. Emails

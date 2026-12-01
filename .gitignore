@@ -4,3 +4,7 @@ worker/.wrangler/
 *.log
 firebase-debug.log
 .firebase/
+
+# Firebase admin keys (tools/grant-player-access.js): never commit these
+*-firebase-adminsdk-*.json
+service-account*.json
