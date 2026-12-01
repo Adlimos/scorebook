@@ -369,7 +369,8 @@ while offline (offline changes are merged in when it reconnects).
   only written when the record differs from the newest one (each carries a fingerprint, `fp`, of its contents
   without the save time), so saves that change nothing add no backups. Signing in on a full-access or view-only
   account makes sure at least one snapshot of the current record exists (so after clearing `history` in the
-  console, the next sign-in saves a fresh one). Settings
+  console, the next sign-in saves a fresh one). **Back up now** (Settings → Automatic backups) saves one
+  straight away, changed or not. Settings
   → **Automatic backups** lists them; **Restore** (two taps) puts one back on every tablet. Games aren't
   part of these snapshots (each game is its own record and is protected by the lock below). A tablet also
   keeps its previous copy in `localStorage` (`sb-meta-before-sync`) whenever a sync shrinks its roster or

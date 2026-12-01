@@ -2168,6 +2168,7 @@
       var hs = ui.history;
       h.push('<div class="form"><button class="btn pri" data-a="backupNow">Back up now</button>' +
         (!hs ? '<button class="btn" data-a="loadHistory">Show automatic backups</button>' : '') + '</div>');
+      if (!hs) {}
       else if (hs === 'loading') h.push('<p class="note">Loading…</p>');
       else if (hs.error) h.push('<p class="note">Couldn’t load them: ' + esc(hs.error) + ' Is the tablet online?</p>');
       else if (!hs.length) h.push('<p class="note">None yet. The first one is made the next time something changes.</p>');
