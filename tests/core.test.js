@@ -320,6 +320,41 @@ test('a restored backup replaces everything instead of merging', function () {
   assert.strictEqual(r.remote, false);
 });
 
+
+test('gsParts: the "How Game Score works" rows add up to rawScore', function () {
+  function check(l, what) {
+    var rows = SB.gsParts(l), sum = rows.reduce(function (a, r) { return a + r.v; }, 0);
+    assert.strictEqual(Math.round(sum * 1e6) / 1e6, SB.rawScore(l), what + ': parts ' + sum + ' vs raw ' + SB.rawScore(l));
+    rows.forEach(function (r) { assert.ok(r.n > 0 && r.how, what + ': row ' + r.k); });
+    return rows;
+  }
+  // Every player line in the sample season (finished games and the one in progress).
+  var vm = require('vm'), fs = require('fs'), path = require('path');
+  var cx = { Math: Math, Date: Date, JSON: JSON, Object: Object, Array: Array, String: String, Number: Number, parseInt: parseInt, isNaN: isNaN };
+  cx.window = cx;
+  vm.createContext(cx);
+  ['js/core.js', 'js/sample.js'].forEach(function (f) { vm.runInContext(fs.readFileSync(path.join(__dirname, '..', f), 'utf8'), cx, { filename: f }); });
+  var n = 0, lines = 0, meta = { currentSeasonId: 's1', settings: { rules: SB.copyRules({}) }, players: [] };
+  var out = cx.SBSample.build(meta, function () { return 'id' + (++n); });
+  out.games.forEach(function (g) {
+    var c = SB.computeGame(g);
+    Object.keys(c.players).forEach(function (id) { check(c.players[id], 'sample ' + g.id + ' ' + id); lines++; });
+  });
+  assert.ok(lines > 30, 'sample lines checked: ' + lines);
+  // Hand-made lines.
+  var L = function (o) { var l = SB.emptyLine(); for (var k in o) l[k] = o[k]; return l; };
+  var r = check(L({ pts: 4, fga: 6, fgm: 2, to: 12 }), 'many turnovers');
+  assert.ok(/× −10/.test(r.filter(function (x) { return x.k === 'to'; })[0].how), 'turnovers cap at −10');
+  r = check(L({ pts: 6, fga: 14, fgm: 3, tpa: 4, ftm: 0, fta: 3, dreb: 4 }), 'more than 5 misses at a low FG%');
+  var mm = r.filter(function (x) { return x.k === 'missm'; })[0];
+  assert.ok(mm && mm.n === 6, 'misses after the 5th');
+  check(L({ pts: 3, fga: 3, fgm: 1, tpm: 1, tpa: 1, ga: 4, gm: 1 }), 'missed grenades');
+  check(L({ pts: 10, fga: 8, fgm: 4, pf: 4, tf: 2, ff: 1, ej: 1, to: 3 }), 'technical + flagrant + ejection');
+  check(L({ pts: 40, fga: 30, fgm: 16, ftm: 6, fta: 9, oreb: 7, dreb: 11, ast: 13, stl: 5, blk: 5, chg: 3, ep: 4, dfs: 3, cs: 2 }), 'a huge game');
+  check(L({ fga: 1 }), 'one missed shot');
+  assert.deepStrictEqual(SB.gsParts(SB.emptyLine()), []);
+});
+
 var failed = 0;
 tests.forEach(function (t) {
   try { t[1](); console.log('ok   ' + t[0]); }

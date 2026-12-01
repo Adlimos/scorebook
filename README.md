@@ -23,8 +23,8 @@ working on that device.
 - **The pad** has five rows: +2 / +3 / +1 / AST, the misses and STL, OREB / DREB / BLK / TO, then
   **XP** (extra pass), **STOP** (defensive stop), **CHG** and **GRENADE**, then **FOUL**, **TECH**, **FLAG** (flagrant
   foul) and **CLUTCH**. **GRENADE** asks *Made 3-pointer / Made 2-pointer / Missed*: a made grenade is a normal made shot (a field goal
-  attempt and make, with its points) plus a grenade; a missed grenade counts for nothing (not a shot attempt, not
-  a miss, nothing in Game Score), only as a grenade try. **CLUTCH** (only in Q4 — the 2nd half when games are played in halves — and overtime; before that the key is greyed
+  attempt and make, with its points) plus a grenade; a missed grenade isn't a shot attempt or a miss in the box
+  score (it counts as a grenade try), but it still costs the −0.20 for a shot attempt in Game Score. **CLUTCH** (only in Q4 — the 2nd half when games are played in halves — and overtime; before that the key is greyed
   out) is a made shot (a normal field goal attempt and make) with 30 seconds or less left and the score within 8: it asks *Made 2 / Made 3*
   and shows the current margin. After either, the usual *Assist?* / *Rebound?* follows. **FLAG** is a personal foul
   (it counts toward fouling out and team fouls) that goes straight to *2 shots · who shoots?*; under NFHS rules the
@@ -140,6 +140,13 @@ are plain HTML/SVG, so they also show in the saved file, the published link and 
   Game Score, leader card, best games, players table sorted by it, the scale), Team (average and by game), Players
   (per game and advanced columns, sortable), Leaders (average and single-game high), Game log (top Game Score) and
   each player page (a big Game Score on top, Game Score by game, the scale, splits and the game log).
+- **How Game Score works** (`#gamescore`, for every account: coach, view-only and player) explains it on one page:
+  the short version, a worked example (pick a game and a player: one row per part with its count, working and what it
+  adds, then the raw total, raw × 100 ÷ 36 and the final score with its level), the scale, and every part of the formula
+  in plain English. It opens on the signed-in player's latest game, otherwise the latest game's best Game Score;
+  `#gamescore/<gameId>~<playerId>` opens on one player's game. Links to it: the Game Score note on the stats sheets,
+  the Game Score at the top of a player page (their latest game), a button under each game report, Settings → Game
+  Score and Home's Stats links. The rows come from `SBCore.gsParts(line)`, which a test checks against `rawScore`.
 
 **Points by quarter** for checking against another book: the report (both pages' versions and the Overview), the live
 Box score and the email list every Dalton player's points in each period, with the team row (it matches the line

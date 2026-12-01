@@ -420,6 +420,46 @@
   }
   // Two decimals, as the formula says (only the final score is rounded).
   function fmtGs(gs) { return gs === null || gs === undefined || isNaN(gs) ? '—' : (Math.round(gs * 100) / 100).toFixed(2); }
+  // One game's Game Score, part by part, for the "How Game Score works" page. Each row's v adds up to rawScore(l).
+  function fv(x) { var s = (Math.round(Math.abs(x) * 1000) / 1000).toFixed(3); return s.charAt(s.length - 1) === '0' ? s.slice(0, -1) : s; }
+  function working(n, fn) {
+    var out = [], cur = null, cnt = 0;
+    for (var i = 1; i <= n; i++) { var v = fv(fn(i)); if (v === cur) cnt++; else { if (cur !== null) out.push(cnt + ' × ' + cur); cur = v; cnt = 1; } }
+    if (cur !== null) out.push(cnt + ' × ' + cur);
+    return out.join(' + ');
+  }
+  function gsParts(l) {
+    var rows = [], fga = l.fga || 0, fgm = l.fgm || 0, miss = Math.max(0, fga - fgm), gMiss = Math.max(0, (l.ga || 0) - (l.gm || 0));
+    var fgp = fga ? Math.round(fgm / fga * 100 * 1e6) / 1e6 : 0, steps = Math.min(19, Math.floor((100 - fgp) / 5)), M = -0.10 - 0.05 * steps;
+    function dim(k, label, n, fn) { if (n > 0) rows.push({ k: k, label: label, n: n, v: sumEach(n, fn), how: working(n, fn) }); }
+    function flat(k, label, n, each) { if (n > 0) rows.push({ k: k, label: label, n: n, v: each * n, how: n + ' × ' + (each < 0 ? '−' : '') + fv(each) }); }
+    dim('pts', 'Points', Math.max(0, l.pts || 0), function (n) { return Math.max(0.50, 1.00 - 0.10 * Math.floor((n - 1) / 5)); });
+    dim('fgm', 'Made shots (field goals)', fgm, function (n) { return Math.max(0.10, 0.40 - 0.02 * (n - 1)); });
+    dim('ftm', 'Made free throws', l.ftm || 0, function (n) { return Math.max(0.10, 0.45 - 0.02 * (n - 1)); });
+    dim('oreb', 'Offensive rebounds', l.oreb || 0, function (n) { return Math.max(0.25, 0.75 - 0.05 * Math.floor((n - 1) / 3)); });
+    dim('dreb', 'Defensive rebounds', l.dreb || 0, function (n) { return Math.max(0.15, 0.50 - 0.05 * Math.floor((n - 1) / 3)); });
+    dim('ast', 'Assists', l.ast || 0, function (n) { return Math.max(0.25, 1.00 - 0.075 * (n - 1)); });
+    dim('stl', 'Steals', l.stl || 0, function (n) { return Math.max(0.20, 1.00 - 0.10 * Math.floor((n - 1) / 2)); });
+    dim('blk', 'Blocks', l.blk || 0, function (n) { return Math.max(0.20, 1.00 - 0.10 * Math.floor((n - 1) / 2)); });
+    dim('chg', 'Charges taken', l.chg || 0, function (n) { return Math.max(0.50, 1.25 - 0.05 * (n - 1)); });
+    flat('ep', 'Extra passes', l.ep || 0, 0.25);
+    flat('dfs', 'Defensive stops', l.dfs || 0, 1.25);
+    flat('cs', 'Clutch shots (bonus)', l.cs || 0, 0.25);
+    flat('fga', 'Shot attempts' + (gMiss ? ' (missed grenades too)' : ''), fga + gMiss, -0.20);
+    flat('miss5', 'Misses, first 5', Math.min(miss, 5), -0.55);
+    if (miss > 5) rows.push({ k: 'missm', label: 'Misses after the 5th', n: miss - 5, v: M * (miss - 5),
+      how: (miss - 5) + ' × −' + fv(M) + ' (FG% ' + (Math.round(fgp * 10) / 10) + ': −0.10 − 0.05 × ' + steps + ')' });
+    dim('fta', 'Free throw attempts', l.fta || 0, function (n) { return Math.min(-0.10, -0.40 + 0.02 * (n - 1)); });
+    if (rows.length && rows[rows.length - 1].k === 'fta') rows[rows.length - 1].how = rows[rows.length - 1].how.replace(/× /g, '× −');
+    flat('pf', 'Fouls (technicals and flagrants included)', l.pf || 0, -0.75);
+    flat('tf', 'Technicals (extra)', l.tf || 0, -3);
+    flat('ff', 'Flagrant fouls (extra)', l.ff || 0, -2);
+    flat('ej', 'Ejected', l.ej || 0, -10);
+    var toFn = function (n) { return Math.min(10, 1 + 0.05 * (Math.pow(2, n - 1) - 1)); };
+    if ((l.to || 0) > 0) rows.push({ k: 'to', label: 'Turnovers', n: l.to, v: -sumEach(l.to, toFn), how: working(l.to, toFn).replace(/× /g, '× −') });
+    rows.forEach(function (r) { r.v = Math.round(r.v * 1e6) / 1e6; });
+    return rows;
+  }
   /*
    * A: the average raw score per player per game, from finished games (every player who appeared).
    * Games recorded with the full pad (statsV 2: extra passes, defensive stops, grenades, clutch shots)
@@ -562,6 +602,8 @@
     gameScoreOf: gameScoreOf,
     gsLevel: gsLevel,
     fmtGs: fmtGs,
+    gsParts: gsParts,
+    GS_FULL: GS_FULL,
     gsBaseline: gsBaseline,
     GS_SCALE: GS_SCALE,
     GS_DEFAULT_BASE: GS_DEFAULT_BASE,

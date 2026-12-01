@@ -283,8 +283,9 @@
         (n / max * 100).toFixed(1) + '%"></i></span><b>' + n + '</b><small>' + (total ? Math.round(n / total * 100) + '%' : '') + '</small></div>';
     }).join('') + '</div>';
   }
-  function gsNote(S) {
-    return 'Game Score = raw score × 100 ÷ 36, from 0 to 100 (a raw score of 36 or more is 100). The raw score adds up points, made shots and free throws, rebounds, steals, blocks, assists and charges (each worth a little less the more a player has in a game), plus extra passes, defensive stops and clutch shots; it takes off for every shot attempt, misses (more for a low FG%), free throw attempts, fouls, technicals, flagrants, ejections and turnovers (each turnover costs more than the last). Poor = a raw score below 0.';
+  function gsNote(S, ctx) {
+    return 'Game Score = raw score × 100 ÷ 36, from 0 to 100 (a raw score of 36 or more is 100). The raw score adds up points, made shots and free throws, rebounds, steals, blocks, assists and charges (each worth a little less the more a player has in a game), plus extra passes, defensive stops and clutch shots; it takes off for every shot attempt, misses (more for a low FG%), free throw attempts, fouls, technicals, flagrants, ejections and turnovers (each turnover costs more than the last). Poor = a raw score below 0.' +
+      (ctx && ctx.link ? ' <a class="tap gs-how" data-a="go" data-x="#gamescore">How Game Score is worked out ›</a>' : '');
   }
   function link(ctx, hash) { return ctx.link ? ' class="tap" data-a="go" data-x="' + hash + '"' : ''; }
   function rosterRows(S, ctx) {
@@ -426,7 +427,7 @@
     ]));
     h.push(h2('Game Score', 'every player’s games, on the performance scale') + '<div class="sx-cols"><div>' + gsScale(T.gsDist, T.gsN) + '</div><div>' +
       lineChart(S.details.map(function (d) { return shortOpp(d.g); }), [{ name: 'Avg Game Score', cls: 'a', vals: T.gsByGame }], { min: 0, avg: T.gsN ? T.gsSum / T.gsN : null, w: 420, h: 220, values: true, legend: true, fmt: function (v) { return Math.round(v); } }) +
-      '</div></div><p class="sx-foot">' + gsNote(S) + ' The chart is each game’s average over everyone who played; the dashed line is the season average.</p>');
+      '</div></div><p class="sx-foot">' + gsNote(S, ctx) + ' The chart is each game’s average over everyone who played; the dashed line is the season average.</p>');
 
     // Scoring by period: averages with bars.
     var np = T.per.us.length, maxv = 1, cols = [];
@@ -543,7 +544,7 @@
         return '<tr' + link(ctx, '#player/' + r.p.id) + '><td class="l nm">' + pTag(ctx, r.p) + '</td><td>' + s.gp + '</td><td class="l">' + gsChip(avgGs(s), s.rawSum / s.gp, true) + '</td><td class="b">' + per(s.line.pts, s.gp) + '</td><td>' +
           per(reb(s.line), s.gp) + '</td><td>' + per(s.line.ast, s.gp) + '</td></tr>';
       }).join('') + '</tbody></table>');
-    h.push(h2('Game Score scale', 'how every player’s games rated') + gsScale(T.gsDist, T.gsN) + '<p class="sx-foot">' + gsNote(S) + '</p>');
+    h.push(h2('Game Score scale', 'how every player’s games rated') + gsScale(T.gsDist, T.gsN) + '<p class="sx-foot">' + gsNote(S, ctx) + '</p>');
     return sheet(ctx, 'Overview', '<b>' + n + '</b> game' + (n === 1 ? '' : 's'), h.join(''));
   }
 
@@ -860,7 +861,7 @@
         '</td><td class="l nm">' + (best ? pTag(ctx, best.p) : '') + '</td><td class="l dim">' + (best ? esc(vs(best.g.d.g)) + ', ' + shortDate(best.g.d.g.date) : '') + '</td></tr>');
     });
     h.push('</tbody></table>');
-    h.push('<p class="sx-foot">Top 5 in each category. Percentages need at least one attempt per game played (and 5 in all). ' + gsNote(S) + '</p>');
+    h.push('<p class="sx-foot">Top 5 in each category. Percentages need at least one attempt per game played (and 5 in all). ' + gsNote(S, ctx) + '</p>');
     return sheet(ctx, 'Leaders', '<b>' + S.team.n + '</b> games', h.join(''));
   }
 
@@ -1106,7 +1107,8 @@
       var lv = C.gsLevel(gsAvg, s.rawSum / gp), last = s.games.slice(-3), l3 = last.reduce(function (a, g) { return a + g.gs; }, 0) / (last.length || 1);
       return '<div class="sx-gshero"><div class="v gs-' + lv.cls + '"><b>' + C.fmtGs(gsAvg) + '</b><span>Game Score</span></div><div class="t"><b>' + lv.label + '</b>' +
         '<span>Average over ' + gp + ' game' + (gp === 1 ? '' : 's') + (gsRk ? ' · ' + gsRk : '') + '</span>' +
-        '<span>Best ' + gsChip(bestGs.gs, bestGs.raw) + ' ' + esc(vs(bestGs.d.g)) + ', ' + shortDate(bestGs.d.g.date) + (gp > 3 ? ' · last 3 games ' + gsChip(l3) : '') + '</span></div></div>';
+        '<span>Best ' + gsChip(bestGs.gs, bestGs.raw) + ' ' + esc(vs(bestGs.d.g)) + ', ' + shortDate(bestGs.d.g.date) + (gp > 3 ? ' · last 3 games ' + gsChip(l3) : '') + '</span>' +
+        (ctx.link && s.games.length ? '<a class="tap gs-how" data-a="go" data-x="#gamescore/' + s.games[s.games.length - 1].d.g.id + '~' + id + '">How their Game Score is worked out ›</a>' : '') + '</div></div>';
     }
     function gsBars() {
       var top = 100;
@@ -1245,7 +1247,7 @@
     h.push('<tr class="tot"><td class="l" colspan="3">Totals</td><td class="b">' + l.pts + '</td><td>' + ma(l.fgm, l.fga) + '</td><td>' + ma(l.tpm, l.tpa) + '</td><td>' + ma(l.ftm, l.fta) +
       '</td><td>' + l.oreb + '</td><td>' + l.dreb + '</td><td>' + reb(l) + '</td><td>' + l.ast + '</td><td>' + l.stl + '</td><td>' + l.blk + '</td><td>' + l.to + '</td><td>' + l.pf +
       '</td><td>' + (l.chg || 0) + '</td><td>' + (l.ep || 0) + '</td><td>' + (l.dfs || 0) + '</td><td>' + (s.pmGp ? sgn(s.pm) : '—') + '</td><td>avg ' + gsChip(gsAvg) + '</td></tr></tbody></table>');
-    h.push('<p class="sx-foot">' + gsNote(S) + ' Usage = share of team possessions used by shots, free throws and turnovers. On/off court = team points scored minus allowed per 100 possessions (estimated from our plays). Plus/minus counts games that recorded substitutions.</p>');
+    h.push('<p class="sx-foot">' + gsNote(S, ctx) + ' Usage = share of team possessions used by shots, free throws and turnovers. On/off court = team points scored minus allowed per 100 possessions (estimated from our plays). Plus/minus counts games that recorded substitutions.</p>');
     return '<section class="sx player">' + h.join('') + '</section>';
   }
 

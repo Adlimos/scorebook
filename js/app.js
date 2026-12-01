@@ -748,8 +748,9 @@
     h.push('<h2>Stats</h2><div class="stat-links">' + [['overview', 'Overview', 'Record, leaders, recent games, players at a glance'], ['team', 'Team', 'Record, scoring by quarter, shooting, situations'],
       ['byplayer', 'By player', 'Each player’s page: every game, highs, trends'],
       ['players', 'Players', 'Per game, totals, shooting, advanced'], ['leaders', 'Leaders', 'Top 5 in every category, single-game highs'],
-      ['lineups', 'Lineups', 'Five-player units and starting lineups'], ['games', 'Game log', 'Every game’s team numbers']].map(function (x) {
-      return '<button data-a="go" data-x="#stats/' + x[0] + '"><b>' + x[1] + '</b><small>' + x[2] + '</small></button>';
+      ['lineups', 'Lineups', 'Five-player units and starting lineups'], ['games', 'Game log', 'Every game’s team numbers'],
+      ['#gamescore', 'Game Score', 'How it’s worked out, step by step']].map(function (x) {
+      return '<button data-a="go" data-x="' + (x[0].charAt(0) === '#' ? x[0] : '#stats/' + x[0]) + '"><b>' + x[1] + '</b><small>' + x[2] + '</small></button>';
     }).join('') + '</div>');
     h.push('</div>');
     return h.join('');
@@ -1885,6 +1886,131 @@
     var ro = { names: names, logo: LOGO, oppLogo: oppLogo(g.opponent), side: side, gsBase: gsBase() };
     h.push('<style>' + R.CSS + '</style><div class="rpt-wrap">' + (full ? R.render(g, meta, ro) : R.overview(g, meta, ro) +
       '<div class="ov-more no-print"><button class="btn pri" data-a="reportFull" data-x="1">Detailed stats ›</button><span>Full box score, shooting, the margin chart, lineups, the running score and the opponent’s page.</span></div>') + '</div>');
+    h.push('<div class="ov-more no-print"><button class="btn" data-a="go" data-x="#gamescore/' + g.id + '">How Game Score is worked out ›</button>' +
+      '<span>Each player’s score in this game, step by step.</span></div>');
+    return h.join('');
+  };
+
+  // ----- How Game Score works (#gamescore, or #gamescore/<gameId>~<playerId> to open on one player's game) -----
+  // Games to pick from: this season's finished and live games, newest first.
+  function gsxGames() { return seasonGames().filter(function (g) { return g.status === 'final' || (g.events || []).length; }); }
+  // Everyone in a game with their stat line, best Game Score first.
+  function gsxPlayers(g) {
+    var c = C.computeGame(g), seen = {}, out = [];
+    (g.appeared || []).concat(Object.keys(c.players)).forEach(function (id) {
+      if (!id || seen[id]) return;
+      seen[id] = true;
+      var p = player(id) || R.findPlayer(g, meta, id), l = c.players[id] || C.emptyLine(), raw = C.rawScore(l);
+      out.push({ id: id, p: p, l: l, raw: raw, gs: C.gameScoreOf(raw) });
+    });
+    return out.sort(function (a, b) { return b.raw - a.raw; });
+  }
+  function gsxGameLabel(g) {
+    return (g.homeAway === 'away' ? '@ ' : 'vs ') + (g.opponent || 'Opponent') + (g.date ? ' · ' + g.date : '') +
+      (g.status !== 'final' ? ' · live' : g.type === 'scrimmage' ? ' · scrimmage' : '');
+  }
+  // What the page shows: the game and player in the address, else the signed-in player's latest game,
+  // else the latest game's best Game Score.
+  function gsxState() {
+    var list = gsxGames(), bits = (route.id || '').split('~'), g = bits[0] ? gameById(bits[0]) : null, pid = bits[1] || null, me = myPlayer();
+    if (g && list.indexOf(g) < 0) list = [g].concat(list);
+    function has(x, id) { return gsxPlayers(x).some(function (r) { return r.id === id; }); }
+    if (!g && me) for (var i = 0; i < list.length && !g; i++) if (has(list[i], me.id)) { g = list[i]; pid = me.id; }
+    if (!g) g = list[0] || null;
+    var rows = g ? gsxPlayers(g) : [];
+    if (pid && !rows.some(function (r) { return r.id === pid; })) pid = null;
+    if (!pid && me && rows.some(function (r) { return r.id === me.id; })) pid = me.id;
+    if (!pid && rows.length) pid = rows[0].id;
+    return { list: list, g: g, rows: rows, pid: pid };
+  }
+  // A select on the page changed: show that game / player and keep the address in step (no new history entry).
+  function gsxPick(which, v) {
+    var cur = gsxState(), gid = which === 'g' ? v : cur.g && cur.g.id, pid = which === 'p' ? v : null;
+    route.id = gid ? gid + (pid ? '~' + pid : '') : null;
+    try { history.replaceState(null, '', '#gamescore' + (route.id ? '/' + route.id : '')); } catch (e) {}
+    render();
+  }
+  function gsxSigned(v, dp) { return (v < 0 ? '−' : '+') + Math.abs(v).toFixed(dp); }
+  // Two decimals, or three when needed (assists and turnovers can land on 0.005).
+  function gsxDp(v) { return Math.abs(Math.round(v * 1000) - Math.round(v * 100) * 10) ? 3 : 2; }
+  screens.gamescore = function () {
+    var h = [pageHead('How Game Score works', '<button class="back" data-a="goBack">‹ Back</button>', '')];
+    h.push('<div class="pg-bd gsx">');
+    h.push('<h2>In short</h2><p>Game Score sums up <b>one game</b> in a number from 0 to 100.</p><ul class="gsx-list">' +
+      '<li>Good plays add to a <b>raw score</b>; shot attempts, misses, free throw attempts, fouls and turnovers take away.</li>' +
+      '<li>Most good plays are worth a little less the more a player piles up in one game, so an all-around game scores higher than one stat run up.</li>' +
+      '<li><b>Game Score = raw × 100 ÷ 36</b>, kept between 0 and 100: a raw score of 36 or more is 100, and a raw score below 0 is 0 (“Poor”).</li>' +
+      '<li>A season Game Score is the <b>average of each game’s score</b>, never the formula run on season totals.</li></ul>');
+
+    // Worked out for one player's game.
+    var st = gsxState(), g = st.g;
+    h.push('<h2>Work it out for a game</h2>');
+    if (!g) h.push('<p class="note">No games this season yet. Once a game has been scored, pick it here to see each player’s Game Score step by step.</p>');
+    else {
+      var row = null;
+      st.rows.forEach(function (r) { if (r.id === st.pid) row = r; });
+      h.push('<div class="form gsx-pick"><div class="fld"><label for="gsx-g">Game</label><select id="gsx-g" data-gsx="g">' + st.list.map(function (x) {
+        return '<option value="' + esc(x.id) + '"' + (x === g ? ' selected' : '') + '>' + esc(gsxGameLabel(x)) + '</option>';
+      }).join('') + '</select></div><div class="fld"><label for="gsx-p">Player</label><select id="gsx-p" data-gsx="p">' + st.rows.map(function (r) {
+        return '<option value="' + esc(r.id) + '"' + (r.id === st.pid ? ' selected' : '') + '>' + esc(pTag(r.p) || 'Player') + ' · ' + C.fmtGs(r.gs) + '</option>';
+      }).join('') + '</select></div></div>');
+      if (!row) h.push('<p class="note">Nobody has played in this game yet.</p>');
+      else {
+        var parts = C.gsParts(row.l), dp = 2;
+        parts.forEach(function (r) { dp = Math.max(dp, gsxDp(r.v)); });
+        dp = Math.max(dp, gsxDp(row.raw));
+        h.push('<div class="gsx-scroll"><table class="st gsx-t"><thead><tr><th class="l">Part</th><th>Count</th><th class="l">Working</th><th>Adds</th></tr></thead><tbody>' +
+          (parts.length ? parts.map(function (r) {
+            return '<tr><td class="l nm">' + esc(r.label) + '</td><td>' + r.n + '</td><td class="l wk">' + esc(r.how) + '</td><td class="b ' + (r.v < 0 ? 'neg' : 'pos') + '">' + gsxSigned(r.v, dp) + '</td></tr>';
+          }).join('') : '<tr><td class="l nm" colspan="4">No stats in this game.</td></tr>') +
+          '</tbody><tfoot><tr><td class="l nm" colspan="3">Raw score</td><td class="b">' + row.raw.toFixed(dp).replace('-', '−') + '</td></tr></tfoot></table></div>');
+        var sc0 = row.raw * 100 / C.GS_FULL;
+        h.push('<p class="gsx-res">' + row.raw.toFixed(dp).replace('-', '−') + ' × 100 ÷ ' + C.GS_FULL + ' = ' + (Math.round(sc0 * 100) / 100).toFixed(2).replace('-', '−') +
+          (sc0 > 100 ? ', kept at 100' : sc0 < 0 ? ', kept at 0' : '') + '</p>');
+        h.push('<div class="gsx-final"><span>Game Score</span>' + '<span class="gsv gs-' + C.gsLevel(row.gs, row.raw).cls + '">' + C.fmtGs(row.gs) + '</span><b>' +
+          C.gsLevel(row.gs, row.raw).label + '</b></div>');
+        h.push('<p><button class="btn sm" data-a="go" data-x="#report/' + g.id + '">Open this game’s report ›</button></p>');
+      }
+    }
+
+    // The scale.
+    var sc = C.GS_SCALE;
+    h.push('<h2>The scale</h2><table class="st gsx-scale"><tbody>' + sc.map(function (b, i) {
+      return '<tr><td class="l"><span class="gsv gs-' + b[2] + '">' + b[1] + '</span></td><td class="l nm">' + (i === 0 ? b[0] + ' to 100' : b[0] + ' to ' + (sc[i - 1][0] - 0.01).toFixed(2)) + '</td></tr>';
+    }).join('') + '<tr><td class="l"><span class="gsv gs-poor">Poor</span></td><td class="l nm">a raw score below 0 (the score shows as 0)</td></tr></tbody></table>');
+
+    // Every part of the formula (matches SBCore.rawScore).
+    var F = [
+      ['Points', 0, '1.00 each for the first 5, then 0.10 less for each 5 after that (0.90 for the 6th–10th, 0.80 for the 11th–15th …), down to 0.50 from the 26th'],
+      ['Made shots (field goals)', 0, '0.40 for the first, 0.02 less for each one after, down to 0.10'],
+      ['Made free throws', 0, '0.45 for the first, 0.02 less for each one after, down to 0.10'],
+      ['Offensive rebounds', 0, '0.75 each for the first 3, then 0.05 less for each 3 after, down to 0.25'],
+      ['Defensive rebounds', 0, '0.50 each for the first 3, then 0.05 less for each 3 after, down to 0.15'],
+      ['Steals and blocks (each on its own)', 0, '1.00 each for the first 2, then 0.10 less for each 2 after, down to 0.20'],
+      ['Assists', 0, '1.00 for the first, 0.075 less for each one after, down to 0.25'],
+      ['Charges taken', 0, '1.25 for the first, 0.05 less for each one after, down to 0.50'],
+      ['Extra passes', 0, '+0.25 each'],
+      ['Defensive stops', 0, '+1.25 each'],
+      ['Clutch shots', 0, '+0.25 each, a bonus on top of the made shot and its points'],
+      ['Shot attempts', 1, '−0.20 for every field goal attempt, made or missed (missed grenades too)'],
+      ['Misses', 1, '−0.55 for each of the first 5; each miss after that costs 0.10 + 0.05 × min(19, floor((100 − FG%) ÷ 5)): −0.10 at 100%, −0.35 at 75%, −0.60 at 50%, up to −1.05 at 5% or below'],
+      ['Free throw attempts', 1, '−0.40 for the first, each one after costs 0.02 less (−0.38, −0.36 …), down to −0.10 each'],
+      ['Fouls', 1, '−0.75 each (technicals and flagrants are personal fouls too, so they pay this as well)'],
+      ['Technicals', 1, '−3 more each (−3.75 in all)'],
+      ['Flagrant fouls', 1, '−2 more each (−2.75 in all)'],
+      ['Ejected', 1, '−10'],
+      ['Turnovers', 1, '−1, −1.05, −1.15, −1.35, −1.75, −2.55, −4.15, −7.35: the extra over 1 doubles each time, capped at −10 (from the 9th)']
+    ];
+    h.push('<h2>Every part of the formula</h2><div class="gsx-scroll"><table class="st gsx-f"><thead><tr><th class="l">Stat</th><th class="l">What each one is worth in a game</th></tr></thead><tbody>' + F.map(function (r) {
+      return '<tr><td class="l nm"><b>' + r[0] + '</b></td><td class="l nm wk ' + (r[1] ? 'neg' : 'pos') + '">' + r[2] + '</td></tr>';
+    }).join('') + '</tbody></table></div>');
+    h.push('<p class="note">The count restarts every game: “less for each one after” is counted within one game. ' +
+      'FG% is made shots ÷ shot attempts in that game, and misses are attempts − makes; missed grenades aren’t in either, they only pay the −0.20.</p>');
+    h.push('<p class="note"><b>Grenade:</b> a shot the scorer records with the GRENADE key. A made grenade is a normal made 2 or 3 (an attempt, a make and its points); ' +
+      'a missed grenade isn’t a shot attempt or a miss in the box score, but it still costs the −0.20 for a shot attempt in Game Score. ' +
+      '<b>Clutch shot:</b> a made shot with 30 seconds or less left and the score within 8, in the 4th quarter (the 2nd half when games are played in halves) or overtime. ' +
+      'It counts as a normal made shot, plus the +0.25 bonus.</p>');
+    h.push('</div>');
     return h.join('');
   };
 
@@ -1898,6 +2024,8 @@
       : 'Not linked yet. Ask your coach to add <b>' + esc(u && u.email) + '</b> to your name on the roster; then <b>My stats</b> appears on Home.') + '</p>' +
       (me ? '<div class="form"><button class="btn pri" data-a="go" data-x="#player/' + me.id + '">My stats</button></div>' : ''));
     h.push('<h2>Stats</h2><p class="note">Show players by jersey number or initials.</p><div class="form">' + idsToggle() + '</div>');
+    h.push('<h2>Game Score</h2><p class="note">Game Score sums up one game in a number from 0 to 100.</p>' +
+      '<div class="form"><button class="btn" data-a="go" data-x="#gamescore">How Game Score is worked out ›</button></div>');
     h.push('<h2>App version</h2><p class="note">Running <b>' + esc(swVersion || 'the local test copy') + '</b>. New versions install by themselves.</p>' +
       '<div class="form"><button class="btn" data-a="checkUpdate">Check for updates</button></div></div>');
     return h.join('');
@@ -2008,7 +2136,8 @@
     h.push('<h2>Game Score</h2><p class="note">Game Score = raw score × 100 ÷ 36, from 0 to 100: a raw score of 36 or more is 100, and below 0 shows as 0 (Poor). ' +
       'The raw score gives diminishing returns for points, made shots and free throws, rebounds, steals, blocks, assists and charges; takes −0.20 for every shot attempt, ' +
       '−0.55 for each of the first five misses and more per miss after that the lower the FG%; −0.40 down to −0.10 per free throw attempt; −0.75 per foul (technicals −3 more, ' +
-      'flagrants −2 more, an ejection −10) and a growing cost per turnover.</p>' + R.gsLegend());
+      'flagrants −2 more, an ejection −10) and a growing cost per turnover.</p>' + R.gsLegend() +
+      '<div class="form"><button class="btn" data-a="go" data-x="#gamescore">How Game Score is worked out ›</button></div>');
     h.push('<h2>Player ratings</h2><div class="form"><div class="fld"><label for="s-rt">Player ratings (OVR)</label><select id="s-rt" data-setting="ratings">' +
       '<option value="1"' + (s.ratings !== false ? ' selected' : '') + '>Show on player pages and stats</option>' +
       '<option value="0"' + (s.ratings === false ? ' selected' : '') + '>Hide them (EFF, PER and the rest stay)</option></select></div></div>' +
@@ -3424,7 +3553,7 @@
     var els = app.querySelectorAll('input, select, textarea');
     for (var i = 0; i < els.length; i++) {
       var e = els[i];
-      if (!(e.getAttribute('data-statq') || e.getAttribute('data-logq') || e.getAttribute('data-statfilter') || e.getAttribute('data-devname') || e.getAttribute('data-batt'))) e.disabled = true;
+      if (!(e.getAttribute('data-statq') || e.getAttribute('data-logq') || e.getAttribute('data-statfilter') || e.getAttribute('data-devname') || e.getAttribute('data-batt') || e.getAttribute('data-gsx'))) e.disabled = true;
     }
   }
 
@@ -3463,6 +3592,7 @@
   app.addEventListener('change', function (ev) {
     var el = ev.target, k;
     if (el.id === 'ask-code' || el.id === 'va-player' || (el.form && /^(addSched|addPlayer|editSched)$/.test(el.form.getAttribute('data-form') || ''))) return;
+    if (el.getAttribute('data-gsx')) { gsxPick(el.getAttribute('data-gsx'), el.value); return; }
     if (playerAcct && !el.getAttribute('data-statfilter') && !el.getAttribute('data-statq')) { render(); return; }
     if (readOnlyNow() && !(el.getAttribute('data-devname') || el.getAttribute('data-statfilter') || el.getAttribute('data-batt') || el.getAttribute('data-edit') || el.getAttribute('data-schedfile'))) { viewerToast(); render(); return; }
     if ((k = el.getAttribute('data-edit'))) {

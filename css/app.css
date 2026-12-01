@@ -1312,3 +1312,31 @@ html.player [data-x="#new"], html.player [data-a="startScheduled"] { display: no
 /* CLUTCH before Q4: shown, but greyed out (tapping it says when it works). */
 .k.off { opacity: 0.45; border-style: dashed; }
 .k.off small { text-transform: none; }
+
+/* ---------- How Game Score works (#gamescore) ---------- */
+.gsx p { margin: 0.4rem 0 0.6rem; }
+.gsx h2 { margin-top: 1.6rem; }
+.gsx-list { margin: 0.3rem 0 0.6rem; padding-left: 1.2rem; }
+.gsx-list li { margin: 0.3rem 0; }
+.gsx-pick { margin-bottom: 0.6rem; }
+.gsx-pick .fld { flex: 1 1 14rem; }
+.gsx-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.gsx-t td.wk, .gsx-f td.wk { white-space: normal; font-family: var(--f-num); font-size: 0.85rem; color: var(--ink2); }
+.gsx-f td.wk { font-family: var(--f-body); color: var(--ink); }
+.gsx-t td.wk { min-width: 12rem; }
+.gsx-f td.nm:first-child { width: 14rem; white-space: normal; }
+.gsx-t td.neg, .gsx-f td.neg b { color: #B42318; }
+.gsx-t td.pos { color: #1D6B45; }
+.gsx-t tfoot td { border-top: 2px solid var(--ledger); border-bottom: 0; font-weight: 700; }
+.gsx-res { font-family: var(--f-num); font-size: 1rem; margin-top: 0.8rem; }
+.gsx-final { display: flex; align-items: center; gap: 0.6rem; margin: 0.4rem 0 0.8rem; }
+.gsx-final span:first-child { font-size: 0.72rem; letter-spacing: 0.12em; text-transform: uppercase; font-weight: 700; color: var(--ink2); }
+.gsx-final .gsv { font-size: 1.8rem; padding: 0.15rem 0.6rem; }
+.gsx-final b { font-size: 1.1rem; }
+.gsx-scale { width: auto; }
+.gsx-scale .gsv { min-width: 8.5rem; }
+a.gs-how { display: inline-block; margin-top: 0.2rem; color: var(--accent); font-weight: 700; cursor: pointer; text-decoration: underline; }
+@media (max-width: 600px) {
+  .gsx-f td.nm:first-child { width: 7.5rem; }
+  .gsx-t td.wk { min-width: 9rem; }
+}
