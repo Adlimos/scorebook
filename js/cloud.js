@@ -135,23 +135,61 @@
   }
 
   // Each save also refreshes this hour's snapshot (books/{book}/history/meta-YYYY-MM-DDTHH), so an
-  // earlier roster and schedule can always be recovered from the console.
+  // earlier roster and schedule can always be recovered from the console. A snapshot is only written when
+  // the record differs from the newest one (see backup()).
   function pushMeta(meta) {
     if (!book || readOnly === 'player') return;
     later('meta', function () {
       var doc = { meta: clean(meta), updated: meta.updated || Date.now() };
       if (readOnly) track(book.update({ 'meta.players': doc.meta.players || [], 'meta.schedule': doc.meta.schedule || [], 'meta.gone': doc.meta.gone || {}, 'meta.updated': doc.updated, updated: doc.updated }));
       else track(book.set(doc));
-      if ((meta.players || []).length || (meta.schedule || []).length) {
-        var hist = book.collection('history'), stamp = new Date().toISOString();
-        hist.doc('meta-' + stamp.slice(0, 13)).set(doc)['catch'](function () {});
-        // The day's first save also makes a daily snapshot, never overwritten that day (the state
-        // before the day's changes).
-        var day = hist.doc('day-' + stamp.slice(0, 10));
-        day.get({ source: 'server' }).then(function (d) { if (!d.exists) return day.set(doc); })['catch'](function () {});
-      }
+      backup(doc);
     });
   }
+
+  // What a snapshot holds, without the save time: two records with the same fingerprint are the same backup.
+  function stable(v) {
+    if (Array.isArray(v)) return '[' + v.map(stable).join(',') + ']';
+    if (v && typeof v === 'object') return '{' + Object.keys(v).sort().filter(function (k) { return v[k] !== undefined; }).map(function (k) { return JSON.stringify(k) + ':' + stable(v[k]); }).join(',') + '}';
+    return JSON.stringify(v);
+  }
+  function fingerprint(meta) {
+    var m = {}, k;
+    for (k in meta || {}) if (meta.hasOwnProperty(k) && k !== 'updated') m[k] = meta[k];
+    var str = stable(m), h1 = 5381, h2 = 52711;
+    for (var i = 0; i < str.length; i++) { var c = str.charCodeAt(i); h1 = (h1 * 33) ^ c; h2 = (h2 * 31) ^ c; }
+    return (h1 >>> 0).toString(36) + (h2 >>> 0).toString(36) + str.length.toString(36);
+  }
+  // Save a snapshot of the record (doc = { meta, updated }) unless it matches the newest one. The newest is
+  // read from the server once per session and remembered after that; if it can't be read, the snapshot is
+  // saved anyway (an extra backup is better than a missing one).
+  var lastFp = null;
+  function backup(doc) {
+    if (!book || readOnly === 'player') return;
+    var meta = doc.meta || {};
+    if (!(meta.players || []).length && !(meta.schedule || []).length) return;
+    var fp = fingerprint(meta);
+    if (fp === lastFp) return;
+    var hist = book.collection('history');
+    var known = lastFp !== null ? Promise.resolve(lastFp) : hist.orderBy('updated', 'desc').limit(1).get({ source: 'server' }).then(function (q) {
+      if (q.empty) return '';
+      var d = q.docs[0].data();
+      return d.fp || fingerprint(d.meta);
+    }, function () { return ''; });
+    known.then(function (prev) {
+      lastFp = prev;
+      if (fp === prev) return;
+      lastFp = fp;
+      var snap = { meta: doc.meta, updated: doc.updated, fp: fp }, stamp = new Date().toISOString();
+      hist.doc('meta-' + stamp.slice(0, 13)).set(snap)['catch'](function () {});
+      // The day's first change also makes a daily snapshot, never overwritten that day.
+      var day = hist.doc('day-' + stamp.slice(0, 10));
+      day.get({ source: 'server' }).then(function (d) { if (!d.exists) return day.set(snap); })['catch'](function () {});
+    });
+  }
+  // After signing in: make sure there's at least one backup of the record as it is now (nothing is
+  // written when the newest backup already matches it).
+  function ensureBackup(meta) { if (book && meta) backup({ meta: clean(meta), updated: meta.updated || Date.now() }); }
   function pushGame(g) {
     if (!book || readOnly) return;
     later('g' + g.id, function () { track(book.collection('games').doc(g.id).set({ game: clean(g), updated: g.updated || Date.now() })); });
@@ -212,6 +250,6 @@
     configured: configured, checkAccess: checkAccess, setReadOnly: setReadOnly, load: load, onAuth: onAuth, signIn: signIn, signOut: signOut,
     takeRedirectError: takeRedirectError,
     currentUser: currentUser, status: status, onStatus: onStatus, pushMeta: pushMeta, pushGame: pushGame,
-    removeGame: removeGame, pull: pull, listen: listen, replaceAll: replaceAll, listHistory: listHistory
+    removeGame: removeGame, ensureBackup: ensureBackup, pull: pull, listen: listen, replaceAll: replaceAll, listHistory: listHistory
   };
 })(this);

@@ -365,7 +365,11 @@ while offline (offline changes are merged in when it reconnects).
 **Safeguards (since v34):**
 
 - **Automatic backups:** every save keeps an hourly snapshot of the roster, schedule, seasons and settings
-  in `books/dalton/history`, plus one from the start of each day that isn't overwritten that day. Settings
+  in `books/dalton/history`, plus one from the start of each day that isn't overwritten that day. A snapshot is
+  only written when the record differs from the newest one (each carries a fingerprint, `fp`, of its contents
+  without the save time), so saves that change nothing add no backups. Signing in on a full-access or view-only
+  account makes sure at least one snapshot of the current record exists (so after clearing `history` in the
+  console, the next sign-in saves a fresh one). Settings
   → **Automatic backups** lists them; **Restore** (two taps) puts one back on every tablet. Games aren't
   part of these snapshots (each game is its own record and is protected by the lock below). A tablet also
   keeps its previous copy in `localStorage` (`sb-meta-before-sync`) whenever a sync shrinks its roster or

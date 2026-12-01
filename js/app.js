@@ -517,6 +517,7 @@
         var lg = gameById(rg.id);
         if (!lg || (rg.updated || 0) > (lg.updated || 0)) takeRemoteGame(rg);
       });
+      if (!playerAcct) Cloud.ensureBackup(meta);   // a backup of the record as it is now, unless the newest matches
       done(true);
     });
   }
@@ -2162,7 +2163,7 @@
         (ui.armed === 'signout' ? 'Confirm sign out' : 'Sign out') + '</button></div>');
     }
     if (syncing) {
-      h.push('<h2>Automatic backups</h2><p class="note">The cloud keeps a copy of the roster, schedule, seasons and settings every hour there are changes, plus one from the start of each day. ' +
+      h.push('<h2>Automatic backups</h2><p class="note">The cloud keeps a copy of the roster, schedule, seasons and settings every hour there are changes, plus one from the start of each day. A new copy is only saved when something has changed since the last one. ' +
         'Restoring one puts it back on every tablet; games aren’t affected.</p>');
       var hs = ui.history;
       if (!hs) h.push('<div class="form"><button class="btn" data-a="loadHistory">Show automatic backups</button></div>');
