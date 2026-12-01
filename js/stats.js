@@ -1105,10 +1105,12 @@
     s.games.forEach(function (g) { if (!bestGs || g.gs > bestGs.gs) bestGs = g; });
     function gsHero() {
       var lv = C.gsLevel(gsAvg, s.rawSum / gp), last = s.games.slice(-3), l3 = last.reduce(function (a, g) { return a + g.gs; }, 0) / (last.length || 1);
-      return '<div class="sx-gshero"><div class="v gs-' + lv.cls + '"><b>' + C.fmtGs(gsAvg) + '</b><span>Game Score</span></div><div class="t"><b>' + lv.label + '</b>' +
+      // In the app the big number opens "How Game Score works" on their latest game (a button shows on hover).
+      var how = ctx.link && s.games.length ? '#gamescore/' + s.games[s.games.length - 1].d.g.id + '~' + id : '';
+      return '<div class="sx-gshero"><div class="v gs-' + lv.cls + (how ? ' how" data-a="go" data-x="' + how + '" title="How is Game Score worked out?' : '') + '"><b>' + C.fmtGs(gsAvg) + '</b><span>Game Score</span>' +
+        (how ? '<em class="gs-howbtn">How is it worked out? ›</em><i class="gs-howq" aria-hidden="true">?</i>' : '') + '</div><div class="t"><b>' + lv.label + '</b>' +
         '<span>Average over ' + gp + ' game' + (gp === 1 ? '' : 's') + (gsRk ? ' · ' + gsRk : '') + '</span>' +
-        '<span>Best ' + gsChip(bestGs.gs, bestGs.raw) + ' ' + esc(vs(bestGs.d.g)) + ', ' + shortDate(bestGs.d.g.date) + (gp > 3 ? ' · last 3 games ' + gsChip(l3) : '') + '</span>' +
-        (ctx.link && s.games.length ? '<a class="tap gs-how" data-a="go" data-x="#gamescore/' + s.games[s.games.length - 1].d.g.id + '~' + id + '">How their Game Score is worked out ›</a>' : '') + '</div></div>';
+        '<span>Best ' + gsChip(bestGs.gs, bestGs.raw) + ' ' + esc(vs(bestGs.d.g)) + ', ' + shortDate(bestGs.d.g.date) + (gp > 3 ? ' · last 3 games ' + gsChip(l3) : '') + '</span></div></div>';
     }
     function gsBars() {
       var top = 100;

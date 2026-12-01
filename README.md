@@ -145,7 +145,7 @@ are plain HTML/SVG, so they also show in the saved file, the published link and 
   adds, then the raw total, raw × 100 ÷ 36 and the final score with its level), the scale, and every part of the formula
   in plain English. It opens on the signed-in player's latest game, otherwise the latest game's best Game Score;
   `#gamescore/<gameId>~<playerId>` opens on one player's game. Links to it: the Game Score note on the stats sheets,
-  the Game Score at the top of a player page (their latest game), a button under each game report, Settings → Game
+  the big Game Score at the top of a player page (tap it, or hover for a *How is it worked out?* button; it opens on their latest game), a button under each game report, Settings → Game
   Score and Home's Stats links. The rows come from `SBCore.gsParts(line)`, which a test checks against `rawScore`.
 
 **Points by quarter** for checking against another book: the report (both pages' versions and the Overview), the live

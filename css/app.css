@@ -1340,3 +1340,15 @@ a.gs-how { display: inline-block; margin-top: 0.2rem; color: var(--accent); font
   .gsx-f td.nm:first-child { width: 7.5rem; }
   .gsx-t td.wk { min-width: 9rem; }
 }
+/* Player page: the big Game Score opens "How Game Score works"; a button appears over it on hover. */
+.sx-gshero .v.how { position: relative; cursor: pointer; }
+.sx-gshero .v.how:active { filter: brightness(1.1); }
+.gs-howbtn { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 0.5rem;
+  border-radius: inherit; background: rgba(16, 24, 32, 0.82); color: #fff; font-style: normal; font-weight: 700; font-size: 0.85rem; line-height: 1.25;
+  opacity: 0; transition: opacity 0.12s; pointer-events: none; }
+.sx-gshero .v.how:hover .gs-howbtn, .sx-gshero .v.how:focus-visible .gs-howbtn { opacity: 1; }
+/* Touch screens have no hover: a small "?" in the corner says the number can be tapped. */
+.gs-howq { display: none; position: absolute; top: 0.3rem; right: 0.35rem; width: 1.1rem; height: 1.1rem; border-radius: 50%; border: 1.5px solid currentColor;
+  font-style: normal; font-weight: 700; font-size: 0.7rem; line-height: 0.95rem; text-align: center; opacity: 0.75; }
+@media (hover: none) { .gs-howq { display: block; } .gs-howbtn { display: none; } }
+@media print { .gs-howbtn, .gs-howq { display: none !important; } }
