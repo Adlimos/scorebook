@@ -20,6 +20,20 @@ working on that device.
   player's initials under it, and the buttons narrow to fit, so **Theirs** and **Skip** are always on screen. After a free throw the shooter stays
   selected for the second shot. After a rebound or steal that player stays selected too (they often score
   next); tap another card to switch.
+- **Stat first works too:** tap a key (+2, ×3, FOUL, GRENADE, …) with no player picked and it lights up and the pad
+  says *Select a player for Made 2*; the next player card tapped gets it, no second tap on the key. Tap the key again,
+  **Cancel**, or anything else to drop it. (TECH with no player still means a coach or bench technical.)
+- **The last play** shows along the bottom. Right after a play it's highlighted for a moment with an **Undo** next to
+  it (for about 6 seconds; the Undo at the top right is always there). The same play recorded again in a row shows a
+  count, e.g. *defensive rebound (2)*, so a repeat never looks like nothing happened.
+- **One foul from out:** a player card (and an opponent's row) says **1 MORE FOUL = OUT** (or TECH / FLAG) next to the
+  name, besides turning amber.
+- **Big opponent lists:** past 10 numbers the opponent column switches to two columns of compact tiles (still in
+  jersey order, so numbers never move), and on narrower screens five chips a row: 15–20 numbers fit without
+  scrolling. The number in their latest play has a small dot.
+- **Practice scoring** (Settings → Test mode): a practice game in test mode with a guide along the bottom, nine short
+  steps (player then stat, stat then player, the Assist/Rebound questions, a repeat, a foul, the other team, Undo,
+  the Play log). Each step moves on when it's done, or tap Skip. Nothing is saved; **End practice** leaves it.
 - **The pad** has five rows: +2 / +3 / +1 / AST, the misses and STL, OREB / DREB / BLK / TO, then
   **XP** (extra pass), **STOP** (defensive fast break stop), **CHG** and **GRENADE**, then **FOUL**, **TECH**, **FLAG** (flagrant
   foul) and **CLUTCH**. **GRENADE** asks *Made 3-pointer / Made 2-pointer / Missed*: a made grenade is a normal made shot (a field goal

@@ -586,7 +586,7 @@
     var parts = (location.hash || '#home').slice(1).split('/'), prevGame = route.name === 'game' ? route.id : null;
     route = { name: parts[0] || 'home', id: parts[1] || null };
     if (prevGame && !(route.name === 'game' && route.id === prevGame)) releaseGame(prevGame);
-    ui.drawer = null; ui.prompt = null; ui.armed = null; ui.ask = null;
+    ui.drawer = null; ui.prompt = null; ui.armed = null; ui.ask = null; ui.pend = null;
     if (route.name !== 'report') ui.reportFor = null;   // a game report always opens on its overview
     if (route.name !== 'player') ui.playerFull = false; // and so does a player page (from anywhere but another player)
     if (ui.updatePending && safeToReload()) return reloadNow();
@@ -622,6 +622,7 @@
     if (route.name === 'stats' || route.name === 'player') applyStatSearch(false);
     if (route.name === 'report' && R.bindCharts) R.bindCharts(app);
     if (route.name === 'game' && ui.drawer === 'log') applyLogFilter();
+    if (ui.tour) tourCheck();
     reapplyPressed();
     if (route.name === 'game' && ui.flash) {
       var el = app.querySelector('[data-flash="1"]');
@@ -638,6 +639,7 @@
     g.events.push(e);
     g.updated = Date.now();
     saveGame(g);
+    if (t !== 'sub') noteLast(e);
     return e;
   }
 
@@ -1436,11 +1438,12 @@
     h.push(ui.side === 'us' ? ourPad(g) : oppPad());
     h.push('</section></main>');
 
-    var last = g.events[g.events.length - 1];
-    h.push('<footer class="lv-bot"><button class="btn" data-a="drawer" data-x="bench">Subs</button>' +
+    var touring = ui.tour && ui.tour.gid === g.id;
+    // Practicing: the guide takes the place of Subs and Box score, beside the last play.
+    if (touring) h.push('<footer class="lv-bot touring"><button class="btn" data-a="drawer" data-x="log">Play log</button>' + tourBox(g) + lastLine(g) + '</footer>');
+    else h.push('<footer class="lv-bot"><button class="btn" data-a="drawer" data-x="bench">Subs</button>' +
       '<button class="btn" data-a="drawer" data-x="log">Play log</button>' +
-      (ui.timer && ui.timer.game === g.id ? timerChip(g) :
-        '<div class="last">' + (last ? 'Last: <b>' + esc(describe(last, g)) + '</b>' : 'Tap a player, then what they did.') + '</div>') +
+      (ui.timer && ui.timer.game === g.id ? timerChip(g) : lastLine(g)) +
       '<button class="btn" data-a="drawer" data-x="box">Box score</button></footer>');
     h.push('</div>');
     if (vo && readOnlyNow()) {
@@ -1498,9 +1501,42 @@
       (ff ? '<span class="tag-t">' + ff + 'F</span>' : '');
   }
 
+  // Footer: the last play. Right after a play it's highlighted for a moment with an Undo next to it, and the same
+  // play recorded again in a row shows a count, "(2)", "(3)", so a repeat never looks like nothing happened.
+  var LAST_FRESH = 1600, LAST_UNDO = 6000, lastTimer = null;
+  function sameEvent(a, b) { return a.tm === b.tm && a.p === b.p && a.t === b.t && a.v === b.v && !a.gr === !b.gr && !a.cl === !b.cl && a.w === b.w; }
+  function lastLine(g) {
+    var ev = g.events, last = ev[ev.length - 1];
+    if (!last) return '<div class="last">Tap a player, then what they did (or the stat first, then the player).</div>';
+    var run = 1;
+    for (var i = ev.length - 2; i >= 0 && sameEvent(ev[i], last); i--) run++;
+    var age = ui.lastAt && ui.lastSeq === last.s ? Date.now() - ui.lastAt : Infinity;
+    return '<div class="last' + (age < LAST_FRESH ? ' fresh' : '') + '"' + (age < LAST_FRESH ? ' style="animation-delay:-' + Math.round(age) + 'ms"' : '') + '>' +
+      '<span class="txt">Last: <b>' + esc(describe(last, g)) + '</b>' + (run > 1 ? ' <b class="run">(' + run + ')</b>' : '') + '</span>' +
+      (age < LAST_UNDO && last.t !== 'sub' ? '<button class="btn sm last-undo" data-a="undo">Undo</button>' : '') + '</div>';
+  }
+  // Called for every new play: highlight it, then redraw once the Undo next to it should go.
+  function noteLast(e) {
+    ui.lastAt = Date.now(); ui.lastSeq = e.s;
+    clearTimeout(lastTimer);
+    lastTimer = setTimeout(function () {
+      var a = document.activeElement;
+      if (route.name === 'game' && !(a && /INPUT|TEXTAREA|SELECT/.test(a.tagName))) render();
+    }, LAST_UNDO + 50);
+  }
+
   function outTag(l, rules) {
     var why = C.outReason(l, rules);
     return why ? '<span class="tag-out">' + (why === 'ejected' ? 'EJECTED' : 'FOULED OUT') + '</span><br>' : '';
+  }
+  // One away from fouling out or being ejected: said in words, not just the amber color.
+  function warnTag(l, rules) {
+    if (C.outReason(l, rules)) return '';
+    var w = [];
+    if (rules.foulOut > 1 && l.pf === rules.foulOut - 1) w.push('1 MORE FOUL = OUT');
+    else if (rules.techOut > 1 && l.tf === rules.techOut - 1) w.push('1 MORE TECH = OUT');
+    else if (rules.flagrantOut > 1 && l.ff === rules.flagrantOut - 1) w.push('1 MORE FLAG = OUT');
+    return w.length ? ' <span class="tag-warn">' + w[0] + '</span>' : '';
   }
 
   // One message for everything a foul changed, so warnings never replace each other.
@@ -1516,7 +1552,7 @@
   }
 
   function ourCards(g, c) {
-    var h = ['<div class="cards">'], i;
+    var h = ['<div class="cards' + (ui.pend ? ' want' : '') + '">'], i;
     for (i = 0; i < 5; i++) {
       var id = g.onCourt[i];
       if (!id) { h.push('<button class="card empty" data-a="drawer" data-x="bench">+ Put a player in</button>'); continue; }
@@ -1525,7 +1561,7 @@
       var cls = 'card' + (ui.sel === id ? ' sel' : '') + (st === 'warn' ? ' warn' : '') + (st === 'out' ? ' out' : '') +
         (ui.flash === id ? ' hit' : '');
       h.push('<button class="' + cls + '" data-a="pick" data-x="' + id + '"' + (ui.flash === id ? ' data-flash="1"' : '') + '>' +
-        '<span class="jr">' + esc(jerseyOf(p)) + '</span><span class="nm"><b>' + esc(shortName(p)) + '</b><small>FG ' + l.fgm + '/' + l.fga +
+        '<span class="jr">' + esc(jerseyOf(p)) + '</span><span class="nm"><b>' + esc(shortName(p)) + warnTag(l, c.rules) + '</b><small>FG ' + l.fgm + '/' + l.fga +
         ' · 3P ' + l.tpm + '/' + l.tpa + ' · FT ' + l.ftm + '/' + l.fta + ' · REB ' + (l.oreb + l.dreb) + '</small></span>' +
         '<span class="' + (st === 'warn' ? 'warn' : st === 'out' ? 'out' : '') + '">' + outTag(l, c.rules) +
         foulBoxes(l.pf, c.rules, l.tf, l.ff) + '</span><span class="pts">' + l.pts + '<small>PTS</small></span></button>');
@@ -1540,13 +1576,14 @@
   // 12 fit without scrolling.
   function oppRows(g, c) {
     var nums = (g.oppNums || []).slice().sort(function (a, b) { return R.byJersey({ num: a }, { num: b }); });
-    var h = ['<div class="opp-rows' + (nums.length > 8 ? ' dense' : '') + '">'];
+    // Numbers stay in jersey order (they never move); past 10 they go in two columns so 15–20 fit without scrolling.
+    var h = ['<div class="opp-rows' + (nums.length > 10 ? ' grid2' : nums.length > 8 ? ' dense' : '') + '">'], lastN = lastOppNum(g);
     nums.forEach(function (n) {
       var l = c.opp[n] || C.emptyLine(), st = C.foulState(l.pf, c.rules, l.tf, l.ff);
-      var cls = 'card' + (ui.side === 'them' && ui.oppSel === n ? ' osel' : '') + (st === 'warn' ? ' warn' : '') + (st === 'out' ? ' out' : '');
+      var cls = 'card' + (ui.side === 'them' && ui.oppSel === n ? ' osel' : '') + (st === 'warn' ? ' warn' : '') + (st === 'out' ? ' out' : '') + (n === lastN ? ' recent' : '');
       h.push('<button class="' + cls + '" data-a="oppPick" data-x="' + esc(n) + '"><span class="jr">' + esc(n) + '</span>' +
         '<span class="nm"><span class="' + (st === 'warn' ? 'warn' : st === 'out' ? 'out' : '') + '">' + outTag(l, c.rules) +
-        foulBoxes(l.pf, c.rules, l.tf, l.ff) + '</span><small>FG ' + l.fgm + ' · 3P ' + l.tpm + ' · FT ' + l.ftm + '</small></span>' +
+        foulBoxes(l.pf, c.rules, l.tf, l.ff) + warnTag(l, c.rules) + '</span><small>FG ' + l.fgm + ' · 3P ' + l.tpm + ' · FT ' + l.ftm + '</small></span>' +
         '<span class="pts">' + l.pts + '<small>PTS</small></span></button>');
     });
     var tl = c.opp[''] || C.emptyLine();
@@ -1557,12 +1594,17 @@
     return h.join('');
   }
 
+  // The opponent number in their most recent play (marked so it's easy to find again).
+  function lastOppNum(g) {
+    for (var i = g.events.length - 1; i >= 0; i--) { var e = g.events[i]; if (e.tm === 'them' && e.p) return String(e.p); }
+    return null;
+  }
   function oppChips(g, c) {
     var nums = (g.oppNums || []).slice().sort(function (a, b) { return R.byJersey({ num: a }, { num: b }); });
-    var h = ['<div class="opp">'];
+    var h = ['<div class="opp' + (nums.length > 10 ? ' many' : '') + '">'], lastN = lastOppNum(g);
     nums.forEach(function (n) {
       var l = c.opp[n] || C.emptyLine(), st = C.foulState(l.pf, c.rules, l.tf, l.ff);
-      h.push('<button class="chip' + (ui.oppSel === n ? ' sel' : '') + (st === 'out' ? ' out' : '') + '" data-a="oppPick" data-x="' + esc(n) + '">' +
+      h.push('<button class="chip' + (ui.oppSel === n ? ' sel' : '') + (st === 'warn' ? ' warn' : '') + (st === 'out' ? ' out' : '') + (n === lastN ? ' recent' : '') + '" data-a="oppPick" data-x="' + esc(n) + '">' +
         '<span class="num">' + esc(n) + '</span><small>' + l.pts + ' pts</small><span class="' + (st === 'warn' ? 'warn' : st === 'out' ? 'out' : '') + '">' +
         foulBoxes(l.pf, c.rules, l.tf, l.ff) + '</span></button>');
     });
@@ -1629,6 +1671,10 @@
       return h.join('');
     }
     if (ui.msg) return '<div class="pad-head msg"><span class="lbl">' + esc(ui.msg) + '</span></div>';
+    if (ui.pend && ui.side === 'us') {
+      return '<div class="pad-head pend"><span class="lbl">Select a player for <b>' + esc(KEY_LABEL[ui.pend.a + '|' + ui.pend.x] || 'that') + '</b></span>' +
+        '<button class="qk no" data-a="pendCancel">Cancel</button></div>';
+    }
     if (ui.side === 'us') {
       var p = ui.sel ? player(ui.sel) : null;
       return '<div class="pad-head"><span class="lbl">' + (p ? esc(pTag(p)) + ' <em>— what happened?</em>'
@@ -1638,8 +1684,12 @@
       : '<em>team (no number) — what happened? · TECH = coach or bench technical</em>') + '</span></div>';
   }
 
+  // Each key's label, so a key waiting for its player can be named ("Select a player for Made 2").
+  var KEY_LABEL = {};
   function key(a, x, big, small, cls) {
-    return '<button class="k ' + (cls || '') + '" data-a="' + a + '" data-x="' + x + '"><b>' + big + '</b><small>' + small + '</small></button>';
+    KEY_LABEL[a + '|' + x] = small.replace(/ · .*/, '');
+    var wait = ui.pend && ui.pend.a === a && ui.pend.x === x;
+    return '<button class="k ' + (cls || '') + (wait ? ' pend' : '') + '" data-a="' + a + '" data-x="' + x + '"><b>' + big + '</b><small>' + small + '</small></button>';
   }
 
   // Five rows: shots, misses, rebounds and the rest, the extra plays (extra pass, defensive fast break stop,
@@ -2202,7 +2252,7 @@
         'delete games. Nothing is saved or synced, and reloading the app puts everything back. “With sample games” adds a demo roster ' +
         '(if yours is empty), a finished game and a game in progress to practice on.' +
         (viewer ? ' On this view-only account, “Start with sample games” shows the app the way this account sees it, with the sample game in progress being scored live by another tablet.' : '') + '</p>' +
-        '<div class="form"><button class="btn" data-a="testStart">Start test mode</button><button class="btn" data-a="testStart" data-x="sample">Start with sample games</button>' +
+        '<div class="form"><button class="btn pri" data-a="practice">Practice scoring (about 2 min)</button><button class="btn" data-a="testStart">Start test mode</button><button class="btn" data-a="testStart" data-x="sample">Start with sample games</button>' +
         (hasSample ? '<button class="btn danger' + (ui.armed === 'rmSample' ? ' armed' : '') + '" data-a="removeSample">' +
           (ui.armed === 'rmSample' ? 'Confirm: remove all sample data' : 'Remove saved sample data') + '</button>' : '') + '</div>');
     }
@@ -2232,7 +2282,21 @@
   // stays selected, and a reflexive second tap must not clear it.
   // Picking a player also points the pad at their team (both teams show at once on wide screens).
   function ftWhoOpen(tm) { return ui.prompt && ui.prompt.k === 'ftWho' && !ui.prompt.ask && ui.prompt.tm === tm; }
-  actions.pick = function (x) { if (ftWhoOpen('us')) return actions.ftWho(x); ui.sel = x; ui.msg = null; ui.side = 'us'; render(); };
+  actions.pick = function (x) {
+    if (ftWhoOpen('us')) return actions.ftWho(x);
+    ui.sel = x; ui.msg = null; ui.side = 'us';
+    // A stat key tapped before the player: record it for this player now (one tap, not two).
+    if (ui.pend) { var pd = ui.pend; ui.pend = null; return actions[pd.a](pd.x); }
+    render();
+  };
+  // Stat key with no player picked: it waits (lit up) and the pad asks for the player; tapping the same
+  // key again, or Cancel, drops it.
+  function pendKey(a, x) {
+    ui.msg = null;
+    ui.pend = ui.pend && ui.pend.a === a && ui.pend.x === x ? null : { a: a, x: x };
+    render();
+  }
+  actions.pendCancel = function () { ui.pend = null; render(); };
   actions.oppPick = function (x) { if (ftWhoOpen('them')) return actions.ftWho(x === '' ? '-' : x); ui.oppSel = x === '' ? null : x; ui.side = 'them'; render(); };
 
   // Scrimmage shooting-foul rule: a +1 is recorded as a made free throw, then the pad asks whether
@@ -2255,7 +2319,7 @@
     clearFtPrompt();
     if (tag) ui.drawer = null;   // the grenade / clutch shot popup
     if (!ui.sel && t === 'foul' && v === 't') { ui.drawer = 'tech-us'; ui.techBench = false; return render(); }
-    if (!ui.sel) { padMsg('Pick a player first'); return render(); }
+    if (!ui.sel) { return pendKey('act', x); }
     if (t === 'make' || t === 'miss') v = parseInt(v, 10);
     var c = C.computeGame(g), pl = c.players[ui.sel];
     if (t === 'foul' && pl && C.outReason(pl, c.rules)) {
@@ -2292,7 +2356,7 @@
     clearFtPrompt();
     var sg = gameById(route.id);
     if (x === 'clutch' && !clutchOk(sg)) { padMsg('Clutch shots only count in ' + (sg && sg.rules && sg.rules.periods === 2 ? 'the 2nd half' : 'Q4') + ' and overtime'); return render(); }
-    if (!ui.sel) { padMsg('Pick a player first'); return render(); }
+    if (!ui.sel) { return pendKey('shotAsk', x); }
     ui.drawer = x; ui.prompt = null;
     render();
   };
@@ -3008,6 +3072,70 @@
     go('#home');
   };
   actions.testExit = function () { reloadNow(); };
+  // Practice scoring: test mode with a practice game and a guide in the footer that walks through the
+  // basics one step at a time. Each step is done when the game (or the screen) shows it happened;
+  // Skip moves on anyway. Nothing is saved (test mode); End practice leaves it.
+  var TOUR = [
+    { say: 'Tap a player card, then <b>+2</b>.', hi: '[data-a="act"][data-x="make:2"]',
+      done: function (g, n) { return n.some(function (e) { return e.tm === 'us' && e.t === 'make' && e.v === 2; }); } },
+    { say: 'It asks <b>Assist?</b> Tap who passed it, or <b>No assist</b>.', hi: '.pad-head .qk',
+      done: function () { return !ui.prompt; } },
+    { say: 'Now the other way round: tap <b>×3</b> first, then the player who missed.', hi: '[data-a="act"][data-x="miss:3"]',
+      done: function (g, n) { return n.some(function (e) { return e.tm === 'us' && e.t === 'miss' && e.v === 3; }); } },
+    { say: 'It asks <b>Rebound?</b> Tap who got it, or <b>Theirs</b>.', hi: '.pad-head .qk',
+      done: function () { return !ui.prompt; } },
+    { say: 'The same play twice: tap a player, <b>DREB</b>, then the same player and <b>DREB</b> again. The line at the bottom shows <b>(2)</b>.', hi: '[data-a="act"][data-x="reb:d"]',
+      done: function (g, n) { return n.filter(function (e) { return e.t === 'reb' && e.v === 'd'; }).length >= 2; } },
+    { say: 'A foul: tap a player, then <b>FOUL</b>. If it asks <b>Fouled on a shot?</b>, tap <b>No</b>.', hi: '[data-a="act"][data-x="foul:p"]',
+      done: function (g, n) { return !ui.prompt && n.some(function (e) { return e.tm === 'us' && e.t === 'foul'; }); } },
+    { say: 'The other team: tap one of their numbers (their column or tab), then <b>+2</b>.', hi: '[data-a="oppPick"], .tabs [data-x="them"]',
+      done: function (g, n) { return !ui.prompt && n.some(function (e) { return e.tm === 'them' && e.t === 'make'; }); } },
+    { say: 'Tapped the wrong thing? Tap <b>Undo</b> (top right, or next to the last play).', hi: '[data-a="undo"]',
+      done: function (g, n, t) { return g.events.length < t.base; } },
+    { say: 'Open the <b>Play log</b> (bottom), look, then <b>Close</b> it. Any play can be removed there.', hi: '[data-a="drawer"][data-x="log"]',
+      done: function (g, n, t) { if (ui.drawer === 'log') t.seen = true; return t.seen && ui.drawer !== 'log'; } }
+  ];
+  actions.practice = function () {
+    if (!testMode) actions.testStart();
+    var ps = seasonPlayers().filter(function (p) { return p.num; }).slice(0, 10);
+    if (ps.length < 5) {
+      ps = ['Avery', 'Blake', 'Casey', 'Drew', 'Emery', 'Finley', 'Gray', 'Hayden'].map(function (n, i) { return { id: uid(), seasonId: meta.currentSeasonId, num: String(i * 3 + 2), first: n, last: 'Practice' }; });
+      ps.forEach(function (p) { meta.players.push(p); });
+    }
+    var five = ps.slice(0, 5).map(function (p) { return p.id; });
+    var g = { id: uid(), seasonId: meta.currentSeasonId, opponent: 'Practice', date: today(), location: '', homeAway: 'home', rules: C.copyRules(meta.settings.rules),
+      quarter: 1, status: 'live', events: [], seq: 0, onCourt: five.slice(), appeared: five.slice(), starters: five.slice(),
+      roster: ps.map(function (p) { return { id: p.id, num: p.num, first: p.first, last: p.last }; }),
+      oppNums: ['3', '10', '14', '22', '31'], created: Date.now(), publishedUrl: '', publishId: '', subLog: true, type: 'game' };
+    g.rules.shotFoulAward = false;   // the regular free-throw flow
+    games.push(g);
+    ui.tour = { gid: g.id, i: 0, base: 0, seen: false };
+    document.body.classList.add('touring');   // the guide has its own End, so the test-mode bar steps aside
+    go('#game/' + g.id);
+  };
+  // After each redraw: is the current step done? Then on to the next (one step per redraw).
+  function tourCheck() {
+    var t = ui.tour, g = gameById(t.gid);
+    if (!g || route.name !== 'game' || route.id !== t.gid) return;
+    var step = TOUR[t.i];
+    if (step && step.done(g, g.events.slice(t.base), t)) {
+      t.i++; t.base = g.events.length; t.seen = false;
+      var f = app.querySelector('.tour');
+      if (f) f.outerHTML = tourBox(g);
+    }
+    var hi = TOUR[t.i] && TOUR[t.i].hi;
+    if (hi) Array.prototype.forEach.call(app.querySelectorAll(hi), function (el) { el.classList.add('tour-hi'); });
+  }
+  function tourBox(g) {
+    var t = ui.tour, step = TOUR[t.i];
+    if (!step) return '<div class="tour done"><span class="txt"><b>That’s it!</b> Player then stat, or stat then player; Undo and the Play log fix mistakes. Keep trying things, or end practice.</span>' +
+      '<button class="btn sm pri" data-a="tourEnd">End practice</button></div>';
+    return '<div class="tour"><span class="step">' + (t.i + 1) + ' / ' + TOUR.length + '</span><span class="txt">' + step.say + '</span>' +
+      '<button class="btn sm ghost" data-a="tourSkip">Skip</button><button class="btn sm ghost" data-a="tourEnd">End</button></div>';
+  }
+  actions.tourSkip = function () { var g = gameById(ui.tour.gid); ui.tour.i++; ui.tour.base = g ? g.events.length : 0; ui.tour.seen = false; render(); };
+  actions.tourEnd = function () { ui.tour = null; reloadNow(); };
+
   // View-only preview: the sample game in progress is scored by a pretend scorer's tablet, one play every
   // few seconds, through to the final (about 5 minutes), the way a coach watches a real game.
   var DEMO_EVERY = 6000;
@@ -3548,7 +3676,7 @@
   var VIEWER_OK = { go: 1, goBack: 1, fullscreen: 1, drawer: 1, closeDrawer: 1, side: 1, pick: 1, oppPick: 1, boxTab: 1, reportSide: 1, reportFull: 1, playerFull: 1, printReportPick: 1,
     printReport: 1, repNames: 1, print: 1, statView: 1, statSort: 1, sqGo: 1, sqOpen: 1, sqClose: 1, sqClear: 1, printStats: 1, printToggle: 1, printGo: 1,
     dlReport: 1, shareReport: 1, email: 1, checkUpdate: 1, reload: 1, signIn: 1, signInOther: 1, signOut: 1, exportAll: 1, testStart: 1, testExit: 1,
-    loadHistory: 1, backupNow: 1, askYes: 1, askNo: 1, battStart: 1, hideViewerNote: 1, hideVoBar: 1, logTeam: 1, logType: 1, statIds: 1,
+    loadHistory: 1, backupNow: 1, practice: 1, tourSkip: 1, tourEnd: 1, askYes: 1, askNo: 1, battStart: 1, hideViewerNote: 1, hideVoBar: 1, logTeam: 1, logType: 1, statIds: 1,
     rosterToggle: 1, rmPlayer: 1, copyRoster: 1, schedToggle: 1, schedRead: 1, schedCancel: 1, schedAdd: 1, rmSched: 1, schedEdit: 1, viewAsOff: 1 };
   // Test mode lifts the limits (nothing is saved), except the view-only preview: “Start with sample games”
   // on a view-only account shows the app as that account sees it, with a sample game scored live.
@@ -3573,7 +3701,7 @@
   // ---------- event wiring ----------
   var TWO_TAP = { rmEvent: 1, rmPlayer: 1, removeSample: 1, deleteGame: 1, rmSched: 1, signOut: 1, restoreHistory: 1, takeOver: 1 };
   // What a view-only device may still do on the live screen (look, not change).
-  var VIEW_OK = { go: 1, goBack: 1, fullscreen: 1, takeOver: 1, closeDrawer: 1, drawer: 1, side: 1, pick: 1, oppPick: 1, boxTab: 1, askNo: 1, hideVoBar: 1, logTeam: 1, logType: 1 };
+  var VIEW_OK = { go: 1, goBack: 1, fullscreen: 1, takeOver: 1, tourSkip: 1, tourEnd: 1, closeDrawer: 1, drawer: 1, side: 1, pick: 1, oppPick: 1, boxTab: 1, askNo: 1, hideVoBar: 1, logTeam: 1, logType: 1 };
   function closest(el, attr) {
     while (el && el !== document) { if (el.getAttribute && el.getAttribute(attr) !== null) return el; el = el.parentNode; }
     return null;
@@ -3627,6 +3755,7 @@
       toast('View only: ' + ((sc && sc.name) || 'another device') + ' is scoring this game. Tap Take over scoring to score here.', 4000);
       return;
     }
+    if (ui.pend && a !== 'pick' && a !== 'act' && a !== 'shotAsk') ui.pend = null;
     // Any action other than answering the prompt dismisses it.
     if (!PROMPT_KEYS[a] && !((a === 'pick' && ftWhoOpen('us')) || (a === 'oppPick' && ftWhoOpen('them')))) ui.prompt = null;
     // Two-tap confirm buttons keep their armed state; any other tap disarms them.
