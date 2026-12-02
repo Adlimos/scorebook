@@ -197,8 +197,8 @@ average 15; there's no clock, so periods stand in for minutes), points created (
 points (last period or overtime, game within 5), hustle plays, triple-doubles, per-full-game numbers, assist and
 turnover rates, the record when playing and starting, and bench scoring. Players → **Impact** has all of these
 in one sortable table, and Leaders adds EFF, PER, points created, clutch points, hustle plays and OVR.
-Only coaches (view-only accounts) and full-access accounts see the ratings; player accounts (and **View as** a
-player) never do, not even in search. Settings → **Player ratings** hides them for everyone (the other numbers stay).
+Only full-access accounts see the ratings; coach (view-only) and player accounts, and **View as** either, never do,
+not even in search. Settings → **Player ratings** hides them for everyone (the other numbers stay).
 
 **Search** (the magnifier at the top of Stats and player pages; it opens into a search field, and × or
 Escape closes it): as you type, a list of matching players, stats

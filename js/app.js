@@ -837,9 +837,9 @@
       ratings: ratingsShown(), fullGame: rules.periods || 4
     };
   }
-  // Player ratings (OVR and the five ratings): coaches and full-access accounts only, never player accounts
-  // (nor "View as" a player), and only while Settings has them on.
-  function ratingsShown() { return meta.settings.ratings !== false && !playerAcct; }
+  // Player ratings (OVR and the five ratings): full-access accounts only, never view-only (coach) or player
+  // accounts (nor "View as" either), and only while Settings has them on.
+  function ratingsShown() { return meta.settings.ratings !== false && !viewer; }
   // A player no longer on the roster, from a game's roster snapshot.
   function findInGames(id) {
     for (var i = 0; i < games.length; i++) { var p = find(games[i].roster || [], id); if (p) return p; }
@@ -2195,9 +2195,9 @@
       'flagrants −2 more, an ejection −10) and a growing cost per turnover.</p>' + R.gsLegend() +
       '<div class="form"><button class="btn" data-a="go" data-x="#gamescore">How Game Score is worked out ›</button></div>');
     h.push('<h2>Player ratings</h2><div class="form"><div class="fld"><label for="s-rt">Player ratings (OVR)</label><select id="s-rt" data-setting="ratings">' +
-      '<option value="1"' + (s.ratings !== false ? ' selected' : '') + '>Show them to coaches (not players)</option>' +
+      '<option value="1"' + (s.ratings !== false ? ' selected' : '') + '>Show them (full-access accounts only)</option>' +
       '<option value="0"' + (s.ratings === false ? ' selected' : '') + '>Hide them (EFF, PER and the rest stay)</option></select></div></div>' +
-      '<p class="note">Ratings (40–99) compare players with their teammates. Only coaches and full-access accounts see them; player accounts never do.</p>');
+      '<p class="note">Ratings (40–99) compare players with their teammates. Only full-access accounts see them; coach (view-only) and player accounts never do.</p>');
     h.push('<h2>Sharing</h2><div class="form">' +
       '<div class="fld"><label for="s-names">Names on reports</label><select id="s-names" data-setting="names">' +
       [['jersey', 'Jersey numbers only'], ['first', 'First name + last initial'], ['full', 'Full names']].map(function (o) {
