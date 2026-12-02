@@ -1451,3 +1451,34 @@ body.touring #testbar { display: none; }
 .prac-ed select { flex: none; width: 8.5rem; }
 .prac-ed input { flex: 1; min-width: 0; }
 .prac-game { flex: 1 1 100%; color: var(--ink2); padding-left: 0.2rem; }
+
+/* ---------- Game day box (Home) ---------- */
+.gameday { display: flex; align-items: center; gap: 1rem; margin: 0 0 1rem; padding: 0.9rem 1.1rem; border-radius: 0.6rem;
+  background: var(--ink); color: #fff; box-shadow: inset 4px 0 0 var(--accent); }
+.gameday .ob.gd { flex: none; width: 3.6rem; height: 3.6rem; border-radius: 50%; background: #fff; object-fit: contain; padding: 0.2rem; }
+.gameday .ob-init.gd { display: flex; align-items: center; justify-content: center; color: var(--ink); font-weight: 700; font-size: 1.1rem; }
+.gd-txt { display: flex; flex-direction: column; gap: 0.15rem; min-width: 0; }
+.gd-eye { font-size: 0.7rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: #9DB0FF; }
+.gd-title { font-size: 1.6rem; line-height: 1.1; }
+.gd-when { font-size: 1rem; color: #DCE3EA; }
+.gd-note { font-size: 1rem; font-weight: 700; color: #FFD98A; }
+/* ---------- New season highs / milestones ---------- */
+.my-news { display: flex; align-items: center; gap: 0.8rem; width: 100%; margin: 0 0 1rem; padding: 0.7rem 1rem; text-align: left;
+  border: 2px solid #E9C46A; border-radius: 0.6rem; background: #FFF8E6; color: var(--ink); font: inherit; }
+.my-news .mn-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.1rem; }
+.my-news .mn-txt b { font-size: 1.05rem; }
+.my-news small { color: var(--ink2); }
+.my-news .go { font-size: 1.6rem; color: var(--ink2); }
+.my-news .tag, .sx-news .tag { flex: none; align-self: flex-start; padding: 0.15rem 0.45rem; border-radius: 0.25rem; background: #C98A00; color: #fff;
+  font-size: 0.65rem; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; }
+.sx-news { display: flex; gap: 0.8rem; margin: 0.8rem 0 0.2rem; padding: 0.7rem 1rem; border: 2px solid #E9C46A; border-radius: 0.6rem; background: #FFF8E6; }
+.sx-news ul { margin: 0.25rem 0 0; padding-left: 1.1rem; }
+.sx-news li { margin: 0.1rem 0; }
+@media print { .sx-news { border-color: #999; background: none; } }
+/* ---------- Tap a heading for what it means ---------- */
+th.has-tip { cursor: help; }
+th.has-tip, th.has-tip button { text-decoration: underline dotted; text-underline-offset: 0.25em; text-decoration-thickness: 1px; }
+@media print { th.has-tip, th.has-tip button { text-decoration: none; } }
+.stat-tip { position: absolute; z-index: 40; max-width: min(22rem, calc(100vw - 16px)); padding: 0.55rem 0.75rem; border-radius: 0.45rem;
+  background: var(--ink); color: #fff; font-size: 0.88rem; line-height: 1.35; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25); pointer-events: none; }
+.stat-tip b { color: #9DB0FF; margin-right: 0.2rem; }

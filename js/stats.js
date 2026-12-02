@@ -1127,9 +1127,12 @@
       return [lab, b ? b.v + ' <small>' + esc(vs(b.g.d.g)) + ', ' + shortDate(b.g.d.g.date) + '</small>' : '—'];
     }
 
+    // New season highs / milestones from their latest game (only with all games shown, where "season high" holds).
+    var nw = ctx.filter === 'All games' ? playerNews(S, id) : null;
     // Overview: the main numbers, points by game, highs and the last few games. Detailed has the rest.
     if (simple) {
       h.push(gsHero());
+      if (nw) h.push(newsCard(ctx, nw));
       h.push(kpis([
         [per(l.pts, gp), 'Points / game', '', rk(avgOf(function (x) { return x.pts; }))],
         [per(reb(l), gp), 'Rebounds / game', '', rk(avgOf(reb))],
@@ -1152,6 +1155,7 @@
       return '<section class="sx player">' + h.join('') + '</section>';
     }
     h.push(gsHero());
+    if (nw) h.push(newsCard(ctx, nw));
     h.push(kpis([
       [per(l.pts, gp), 'Points', '', rk(avgOf(function (x) { return x.pts; }))],
       [per(reb(l), gp), 'Rebounds', '', rk(avgOf(reb))],
@@ -1253,7 +1257,41 @@
     return '<section class="sx player">' + h.join('') + '</section>';
   }
 
+  // ---------- What's new for a player: season highs, firsts and milestones from their latest game ----------
+  // S: season stats (all games, not a filter). Returns null or { g (the latest game's entry), items: [text] }.
+  var MILESTONES = { pts: [25, 50, 75, 100, 150, 200, 250, 300, 400, 500, 750, 1000], reb: [25, 50, 75, 100, 150, 200, 300], ast: [10, 25, 50, 75, 100, 150] };
+  function playerNews(S, id) {
+    var s = S.players[id];
+    if (!s || !s.games.length) return null;
+    var games = s.games, last = games[games.length - 1], prior = games.slice(0, -1), items = [];
+    var cats = [['Points', 'points', function (x) { return x.pts; }], ['Rebounds', 'rebounds', reb], ['Assists', 'assists', function (x) { return x.ast; }],
+      ['Steals', 'steals', function (x) { return x.stl; }], ['Blocks', 'blocks', function (x) { return x.blk; }], ['3-pointers', '3-pointers', function (x) { return x.tpm; }]];
+    if (prior.length) {
+      var bestGs = Math.max.apply(null, prior.map(function (g) { return g.gs; }));
+      if (last.gs > bestGs && last.gs > 0) items.push('Season-best Game Score: ' + C.fmtGs(last.gs));
+      cats.forEach(function (c) {
+        var v = c[2](last.line), before = Math.max.apply(null, prior.map(function (g) { return c[2](g.line); }));
+        if (v > 0 && before === 0 && c[0] === '3-pointers') items.push('First 3-pointer of the season' + (v > 1 ? 's (' + v + ')' : ''));
+        else if (v > before && v >= 2) items.push('Season high: ' + v + ' ' + c[1]);
+      });
+    }
+    var dd = function (x) { return [x.pts, reb(x), x.ast, x.stl, x.blk].filter(function (n) { return n >= 10; }).length >= 2; };
+    if (dd(last.line) && !prior.some(function (g) { return dd(g.line); })) items.push('First double-double of the season');
+    var tot = { pts: 0, reb: 0, ast: 0 };
+    prior.forEach(function (g) { tot.pts += g.line.pts; tot.reb += reb(g.line); tot.ast += g.line.ast; });
+    [['pts', 'season points', last.line.pts], ['reb', 'season rebounds', reb(last.line)], ['ast', 'season assists', last.line.ast]].forEach(function (m) {
+      var before = tot[m[0]], after = before + m[2], hit = null;
+      MILESTONES[m[0]].forEach(function (t) { if (before < t && after >= t) hit = t; });
+      if (hit) items.push(hit + ' ' + m[1]);
+    });
+    return items.length ? { g: last, items: items } : null;
+  }
+  function newsCard(ctx, nw) {
+    return '<div class="sx-news"><span class="tag">New</span><div><b>From ' + esc(vs(nw.g.d.g)) + ', ' + shortDate(nw.g.d.g.date) + '</b><ul>' +
+      nw.items.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul></div></div>';
+  }
   root.SBStats = {
+    news: playerNews,
     VIEWS: VIEWS, overview: overviewSheet, team: teamSheet, scout: scoutSheet, players: playersSheet, leaders: leadersSheet, lineups: lineupsSheet, games: gamesSheet, player: playerSheet
   };
 })(this);

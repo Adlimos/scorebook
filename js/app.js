@@ -587,6 +587,7 @@
     route = { name: parts[0] || 'home', id: parts[1] || null };
     if (prevGame && !(route.name === 'game' && route.id === prevGame)) releaseGame(prevGame);
     ui.drawer = null; ui.prompt = null; ui.armed = null; ui.ask = null; ui.pend = null;
+    hideTip();
     if (route.name !== 'report') ui.reportFor = null;   // a game report always opens on its overview
     if (route.name !== 'player') ui.playerFull = false; // and so does a player page (from anywhere but another player)
     if (ui.updatePending && safeToReload()) return reloadNow();
@@ -625,6 +626,7 @@
       if (on && rail.scrollWidth > rail.clientWidth) rail.scrollLeft = on.offsetLeft - (rail.clientWidth - on.offsetWidth) / 2;
     }
     if (route.name === 'report' && R.bindCharts) R.bindCharts(app);
+    markTips();
     if (route.name === 'game' && ui.drawer === 'log') applyLogFilter();
     if (ui.tour) tourCheck();
     reapplyPressed();
@@ -712,6 +714,8 @@
     h.push('<div class="pg-bd">');
     if (readOnlyNow() && !playerAcct && !viewerNoteHidden()) h.push('<p class="viewer-note"><b>View only</b><span>' + VIEWER_WHAT + '</span><button class="vn-x" data-a="hideViewerNote" aria-label="Close">×</button></p>');
     if (!syncing || pulledNow) seedPractice();
+    h.push(gameDayBox());
+    h.push(myNewsCard());
     h.push('<div class="home-top">');
     live.forEach(function (g) {
       var c = C.computeGame(g);
@@ -2144,6 +2148,92 @@
     meta.practiceSeeded = 1;
     saveMeta();
   }
+
+  // ----- Game day on Home: a big box when there's a game today that hasn't started -----
+  function gameDayBox() {
+    var t = today(), pr = practiceOn(t), gs = gamesOn(t).filter(function (x) { var g = x.gameId && gameById(x.gameId); return !g; });
+    var started = seasonGames().some(function (g) { return g.date === t; });
+    if (started || (!gs.length && !(pr && pr.kind === 'game'))) return '';
+    var x = gs[0] || null, opp = x ? x.opponent : '', where = x ? (x.homeAway === 'away' ? 'Away' : 'Home') : '';
+    var title = x ? (x.homeAway === 'away' ? '@ ' : 'vs ') + esc(opp) : esc((pr && pr.game) || 'Game today');
+    var bits = [];
+    if (x && x.time) bits.push(esc(x.time));
+    if (where) bits.push(where);
+    if (x && x.location) bits.push(esc(x.location));
+    return '<div class="gameday">' + (opp ? oppBadge(opp, 'gd') : '<span class="ob ob-init gd">GD</span>') +
+      '<div class="gd-txt"><span class="gd-eye">Game day · today</span><b class="gd-title">' + title + '</b>' +
+      (bits.length ? '<span class="gd-when">' + bits.join(' · ') + '</span>' : '') +
+      (pr && pr.details ? '<span class="gd-note">' + esc(pr.details) + '</span>' : '') + '</div></div>';
+  }
+  // ----- Home, signed-in player: new season highs and milestones from their latest game (within 10 days) -----
+  function myNewsCard() {
+    var me = myPlayer();
+    if (!me || !window.SBStats.news) return '';
+    var nw = window.SBStats.news(window.SBStatsCalc.compute(seasonFinals(), seasonPlayers(), gsBase()), me.id);
+    if (!nw) return '';
+    var g = nw.g.d.g, p = (g.date || '').split('-'), age = (Date.now() - new Date(+p[0], +p[1] - 1, +p[2]).getTime()) / 864e5;
+    if (age > 10) return '';
+    return '<button class="my-news" data-a="go" data-x="#player/' + me.id + '"><span class="tag">New</span><span class="mn-txt"><b>' + esc(nw.items[0]) + '</b>' +
+      '<small>' + (nw.items.length > 1 ? '+' + (nw.items.length - 1) + ' more · ' : '') + (g.homeAway === 'away' ? '@ ' : 'vs ') + esc(g.opponent) + ' · ' + esc(R.fmtDate(g.date).replace(/, \d{4}$/, '')) + '</small></span><span class="go">›</span></button>';
+  }
+
+  // ----- What a stat means: tap a column heading (stats, player pages, game reports) for a one-line explanation -----
+  var GLOSS = {
+    GP: 'Games played', PTS: 'Points', REB: 'Rebounds (offensive + defensive)', OR: 'Offensive rebounds', OREB: 'Offensive rebounds', DR: 'Defensive rebounds', DREB: 'Defensive rebounds',
+    AST: 'Assists: passes that led straight to a basket', STL: 'Steals', BLK: 'Blocks', TO: 'Turnovers: losing the ball to the other team', PF: 'Personal fouls (technicals and flagrants count here too)',
+    CHG: 'Charges taken: drawing an offensive foul', XP: 'Extra passes: the pass that turns a good shot into a great one', DSTP: 'Defensive fast break stops',
+    TF: 'Technical fouls (also in PF)', FF: 'Flagrant fouls (also in PF)', GRN: 'Grenades: made–tried (made ones also count as field goals)', CLT: 'Clutch shots: made in the last 30 seconds of Q4 or OT, game within 8',
+    FG: 'Field goals: 2s and 3s made–attempted (not free throws)', FGM: 'Field goals made', FGA: 'Field goals attempted', 'FG%': 'Field goal %: made ÷ attempted (2s and 3s)',
+    '2P': '2-pointers made–attempted', '2P%': '2-point %', '3P': '3-pointers made–attempted', '3PM': '3-pointers made', '3PA': '3-pointers attempted', '3P%': '3-point %',
+    FT: 'Free throws made–attempted', FTM: 'Free throws made', FTA: 'Free throws attempted', 'FT%': 'Free throw %',
+    'EFG%': 'Effective FG%: like FG%, but a made 3 counts as 1.5 makes', 'TS%': 'True shooting %: scoring efficiency counting 2s, 3s and free throws',
+    'PTS/FGA': 'Points per shot (field goal attempt; free throws left out)', '3PA%': 'Share of shots that are 3s', FTR: 'Free throw rate: free throw attempts per field goal attempt',
+    'GAME SCORE': 'Game Score: one game summed up from 0 to 100 (season = average of games). Home → Game Score explains it step by step',
+    RAW: 'Raw score per game, before Game Score’s 0–100 scale (× 100 ÷ 36)', 'GS HIGH': 'Best single-game Game Score',
+    '%PTS': 'Share of the team’s points in games they played', 'USG%': 'Usage: share of team possessions they finished (shots, free throws, turnovers)',
+    QTRS: 'Periods played per game', 'ON / OFF': 'Team points scored minus allowed per 100 possessions with them on / off the court', DIFF: 'On minus off: how much better the team does with them on the court',
+    DD: 'Double-doubles: 10+ in two of points, rebounds, assists, steals, blocks', TD: 'Triple-doubles', '+/−': 'Plus/minus: team points minus opponent points while they were on the court',
+    OVR: 'Overall rating, 40–99, against teammates', EFF: 'Efficiency: points + rebounds + assists + steals + blocks − misses − turnovers, per game',
+    PER: 'Efficiency per period played; team average = 15', 'PTS+2A': 'Points created: points + 2 × assists', 'PTS/FULL': 'Points per full game played (scaled to every period)',
+    'AST%': 'Share of teammates’ baskets they assisted', 'TOV%': 'Turnovers per 100 plays they used', HUSTLE: 'Offensive rebounds + steals + blocks + charges, per game',
+    CLUTCH: 'Points in the last period or overtime with the game within 5', PPG: 'Points per game', RPG: 'Rebounds per game', APG: 'Assists per game',
+    POSS: 'Possessions (estimated)', LC: 'Lead changes', 'A/TO': 'Assists per turnover', 'AST/TO': 'Assists per turnover', STOCKS: 'Steals + blocks'
+  };
+  // Marks the headings that have an explanation (after every render of a stats, player or report screen).
+  function markTips() {
+    if (!/^(stats|player|report|scout)$/.test(route.name)) return;
+    Array.prototype.forEach.call(app.querySelectorAll('.sx-wrap th, .rpt-wrap th'), function (th) {
+      var key = th.textContent.replace(/[▲▼]/g, '').replace(/\s+/g, ' ').trim().toUpperCase(), tip = GLOSS[key];
+      if (key === 'GS') {
+        // GS is Game Score where the column holds Game Score chips (reports, splits, recent games), else games started.
+        var row = th.closest('table') && th.closest('table').querySelector('tbody tr'), cell = row && row.children[th.cellIndex];
+        tip = route.name === 'report' || (cell && cell.querySelector('.gsv')) ? 'Game Score, 0–100' : 'Games started';
+      }
+      if (!tip && th.title) tip = th.title;
+      if (tip) { th.setAttribute('data-tip', (key ? key + ': ' : '') + tip); th.classList.add('has-tip'); }
+    });
+  }
+  var tipEl = null, tipTimer = null;
+  function hideTip() { if (tipEl) { tipEl.remove(); tipEl = null; } clearTimeout(tipTimer); }
+  function showTip(el) {
+    hideTip();
+    var txt = el.getAttribute('data-tip'), r = el.getBoundingClientRect(), i = txt.indexOf(': ');
+    tipEl = document.createElement('div');
+    tipEl.className = 'stat-tip';
+    tipEl.innerHTML = i > 0 ? '<b>' + esc(txt.slice(0, i)) + '</b> ' + esc(txt.slice(i + 2)) : esc(txt);
+    document.body.appendChild(tipEl);
+    var w = tipEl.offsetWidth, x = Math.max(8, Math.min(window.innerWidth - w - 8, r.left + r.width / 2 - w / 2));
+    var y = r.bottom + 8 + tipEl.offsetHeight > window.innerHeight ? r.top - tipEl.offsetHeight - 8 : r.bottom + 8;
+    tipEl.style.left = (x + window.scrollX) + 'px'; tipEl.style.top = (y + window.scrollY) + 'px';
+    tipTimer = setTimeout(hideTip, 6000);
+  }
+  // A tap on a heading shows its meaning (a sortable heading still sorts too); any other tap or a scroll hides it.
+  document.addEventListener('click', function (ev) {
+    var th = ev.target.closest && ev.target.closest('[data-tip]');
+    if (th && app.contains(th)) { var same = tipEl && tipEl._for === th; hideTip(); if (!same) { showTip(th); tipEl._for = th; } }
+    else hideTip();
+  }, true);
+  window.addEventListener('scroll', function () { if (tipEl) hideTip(); }, { passive: true });
 
   // ----- Settings -----
   function playerSettings() {

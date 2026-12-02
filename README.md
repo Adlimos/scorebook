@@ -85,6 +85,18 @@ working on that device.
 - **Technicals:** a player's card shows a red **1T** badge and turns amber after one technical; the second
   ejects them (red card, EJECTED). In the box score, **EJ** = ejected and **FO** = fouled out.
 
+**Game day:** on a day with a game on the game schedule (or a *Game day* entry in the practice schedule) that hasn't
+started yet, Home opens with a big box: the opponent and logo, time, home or away, and the day's note (e.g. where to
+meet). Once the game starts, the live game card takes over.
+
+**New for players:** a player's page shows what's new from their latest game: season highs (points, rebounds,
+assists, steals, blocks, 3-pointers, Game Score), firsts (first 3-pointer, first double-double) and season milestones
+(e.g. 100 points, 50 rebounds). A player signed in to their own account also sees the first of these on Home for 10
+days after the game, linking to their page. (Only with *All games* shown, so a "season high" is one.)
+
+**What a stat means:** tap any column heading in the stats, a player page or a game report (the dotted-underlined
+ones: PTS, OR, eFG%, USG%, +/−, …) for a one-line explanation; a heading that sorts still sorts.
+
 **Practice schedule:** Home shows **Today** and **Tomorrow** at the top for every account (players and coaches
 too): a practice, open gym, day off or game day, with its time and place. On a game day the game comes from the game
 schedule as it is (nothing is added to or changed there), and the day's entry only adds its note, e.g. *Meet at 4:30 in
