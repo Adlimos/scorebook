@@ -620,6 +620,10 @@
     // No pull-to-refresh on the live screen, where a downward swipe is easy to make by accident.
     document.documentElement.classList.toggle('in-game', route.name === 'game');
     if (route.name === 'stats' || route.name === 'player') applyStatSearch(false);
+    if (route.name === 'player') {
+      var rail = app.querySelector('.pl-strip'), on = rail && rail.querySelector('.on');
+      if (on && rail.scrollWidth > rail.clientWidth) rail.scrollLeft = on.offsetLeft - (rail.clientWidth - on.offsetWidth) / 2;
+    }
     if (route.name === 'report' && R.bindCharts) R.bindCharts(app);
     if (route.name === 'game' && ui.drawer === 'log') applyLogFilter();
     if (ui.tour) tourCheck();
@@ -1099,9 +1103,10 @@
       searchBox() + '<button class="btn sm" data-a="printStats">Print</button>';
     var h = [pageHead(ui.sqOpen ? '' : statIds() === 'init' ? shortName(p) : pTag(p), backBtn('#stats/' + (ui.lastStats || 'players'), 'Stats'), nav)];
     // Every player's jersey, to jump straight to anyone.
-    if (ps.length > 1) h.push('<div class="pl-strip no-print">' + ps.map(function (x) {
-      return '<button data-a="go" data-x="#player/' + x.id + '" class="' + (x.id === p.id ? 'on' : '') + '"><b>' + esc(statJersey(x)) + '</b><small>' + esc(shortName(x)) + '</small></button>';
-    }).join('') + '</div>');
+    if (ps.length > 1) h.push('<nav class="pl-rail no-print" aria-label="Players"><div class="pl-strip">' + ps.map(function (x) {
+      return '<button data-a="go" data-x="#player/' + x.id + '" class="' + (x.id === p.id ? 'on' : '') + '"' + (x.id === p.id ? ' aria-current="page"' : '') +
+        '><b>' + esc(statJersey(x)) + '</b><small>' + esc(shortName(x)) + '</small></button>';
+    }).join('') + '</div></nav>');
     // Opens on the overview; Detailed stays on while moving between players.
     var full = !!ui.playerFull, S = statsData();
     h.push('<div class="stat-bar no-print"><div class="seg stat-mode"><button data-a="playerFull" data-x="0" class="' + (full ? '' : 'on') + '">Overview</button>' +

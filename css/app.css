@@ -1076,12 +1076,30 @@ html.readonly label[for="imp"] { display: none !important; }
 .pl-st b { font-family: var(--f-num); font-size: 1.15rem; color: var(--ink); letter-spacing: 0; }
 .pl-go { flex: none; color: var(--ink2); font-size: 1.4rem; }
 /* Player page: every jersey, to jump to anyone. */
-.pl-strip { display: flex; gap: 0.35rem; overflow-x: auto; padding: 0.1rem 0 0.5rem; margin-bottom: 0.3rem; -webkit-overflow-scrolling: touch; }
-.pl-strip button { flex: none; min-width: 3.4rem; min-height: 3rem; padding: 0.25rem 0.45rem; border: 2px solid var(--rule); border-radius: 0.45rem; background: var(--card); }
-.pl-strip button b { display: block; font-family: var(--f-num); font-size: 1.15rem; }
-.pl-strip button small { display: block; font-size: 0.62rem; color: var(--ink2); max-width: 5rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pl-strip button.on { background: var(--ledger); border-color: var(--ledger); color: #fff; }
-.pl-strip button.on small { color: rgba(255, 255, 255, 0.8); }
+.pl-rail { max-width: 76rem; margin: 0 auto; padding: 0.9rem 1.25rem 0; }
+.pl-strip {
+  display: grid; grid-auto-flow: column; grid-auto-columns: minmax(4.9rem, 1fr); gap: 0.25rem;
+  padding: 0.3rem; background: var(--card); border: 2px solid var(--rule); border-radius: 0.6rem;
+  overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; scroll-padding: 0 2rem;
+}
+.pl-strip::-webkit-scrollbar { display: none; }
+.pl-strip button {
+  position: relative; min-width: 0; min-height: 3.5rem; padding: 0.35rem 0.4rem 0.4rem; border: 0; border-radius: 0.4rem;
+  background: transparent; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.15rem;
+  transition: background 0.12s;
+}
+.pl-strip button:hover { background: var(--paper); }
+.pl-strip button + button::before { content: ''; position: absolute; left: -0.15rem; top: 25%; bottom: 25%; width: 1px; background: var(--rule); }
+.pl-strip button.on::before, .pl-strip button.on + button::before { display: none; }
+.pl-strip button b { font-family: var(--f-num); font-size: 1.35rem; line-height: 1; font-variant-numeric: tabular-nums; }
+.pl-strip button small { max-width: 100%; font-size: 0.68rem; color: var(--ink2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pl-strip button.on { background: var(--accent); color: #fff; box-shadow: 0 2px 6px rgba(35, 64, 200, 0.3); }
+.pl-strip button.on small { color: rgba(255, 255, 255, 0.85); font-weight: 700; }
+@media (max-width: 600px) {
+  .pl-rail { padding: 0.7rem 0.75rem 0; }
+  .pl-strip { grid-auto-columns: 4.4rem; -webkit-mask-image: linear-gradient(to right, transparent, #000 1rem, #000 calc(100% - 1rem), transparent);
+    mask-image: linear-gradient(to right, transparent, #000 1rem, #000 calc(100% - 1rem), transparent); }
+}
 .stat-ids { display: flex; align-items: center; gap: 0.4rem; font-size: 0.8rem; color: var(--ink2); }
 .stat-ids .seg button { min-height: 2.4rem; padding: 0 0.7rem; font-size: 0.82rem; }
 /* Free throws after a foul: who shoots, then made / missed for each shot. */
