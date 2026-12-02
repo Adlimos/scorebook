@@ -834,9 +834,12 @@
       full: function (p) { return ((p.first || '') + ' ' + (p.last || '')).trim() || 'Player'; },
       periodLabel: function (q) { return C.periodLabel(q, rules); },
       teamColor: meta.team.color, teamShort: meta.team.name, logo: LOGO, oppLogo: oppLogo,
-      ratings: meta.settings.ratings !== false, fullGame: rules.periods || 4
+      ratings: ratingsShown(), fullGame: rules.periods || 4
     };
   }
+  // Player ratings (OVR and the five ratings): coaches and full-access accounts only, never player accounts
+  // (nor "View as" a player), and only while Settings has them on.
+  function ratingsShown() { return meta.settings.ratings !== false && !playerAcct; }
   // A player no longer on the roster, from a game's roster snapshot.
   function findInGames(id) {
     for (var i = 0; i < games.length; i++) { var p = find(games[i].roster || [], id); if (p) return p; }
@@ -924,6 +927,7 @@
       }
     });
     STAT_INDEX.forEach(function (s) {
+      if (s[3] === 'ovr' && !ratingsShown()) return;
       if (sqHas(s[0] + ' ' + s[1], words)) out.push({ kind: 'Stat', label: s[0], stat: s });
     });
     seasonGames().filter(function (g) { return g.status === 'final'; }).forEach(function (g) {
@@ -1433,7 +1437,7 @@
         '</button><button data-a="side" data-x="them" class="' + (ui.side === 'them' ? 'on' : '') + '">' + esc(g.opponent) + '</button></div>');
       h.push(ui.side === 'us' ? ourCards(g, c) : oppChips(g, c));
     }
-    h.push('</section><section class="lv-pad">');
+    h.push('</section><section class="lv-pad" data-pad="1">');
     h.push(padHead(g, c));
     h.push(ui.side === 'us' ? ourPad(g) : oppPad());
     h.push('</section></main>');
@@ -2191,9 +2195,9 @@
       'flagrants −2 more, an ejection −10) and a growing cost per turnover.</p>' + R.gsLegend() +
       '<div class="form"><button class="btn" data-a="go" data-x="#gamescore">How Game Score is worked out ›</button></div>');
     h.push('<h2>Player ratings</h2><div class="form"><div class="fld"><label for="s-rt">Player ratings (OVR)</label><select id="s-rt" data-setting="ratings">' +
-      '<option value="1"' + (s.ratings !== false ? ' selected' : '') + '>Show on player pages and stats</option>' +
+      '<option value="1"' + (s.ratings !== false ? ' selected' : '') + '>Show them to coaches (not players)</option>' +
       '<option value="0"' + (s.ratings === false ? ' selected' : '') + '>Hide them (EFF, PER and the rest stay)</option></select></div></div>' +
-      '<p class="note">Ratings (40–99) compare players with their teammates. This applies to every account, including players.</p>');
+      '<p class="note">Ratings (40–99) compare players with their teammates. Only coaches and full-access accounts see them; player accounts never do.</p>');
     h.push('<h2>Sharing</h2><div class="form">' +
       '<div class="fld"><label for="s-names">Names on reports</label><select id="s-names" data-setting="names">' +
       [['jersey', 'Jersey numbers only'], ['first', 'First name + last initial'], ['full', 'Full names']].map(function (o) {
@@ -2246,6 +2250,7 @@
     if (testMode) {
       h.push('<h2>Test mode</h2><p class="note"><b>Test mode is on.</b> Nothing you do is saved or synced. Exit test mode (or reload the app) ' +
         'to go back to your real games exactly as they were.</p><div class="form"><button class="btn pri" data-a="testExit">Exit test mode</button>' +
+        '<button class="btn" data-a="practice">Practice scoring</button>' +
         (hasSample ? '' : '<button class="btn" data-a="loadSample">Add sample games</button>') + '</div>');
     } else {
       h.push('<h2>Test mode</h2><p class="note">Practice or try things out without keeping anything: score a pretend game, change settings, ' +
@@ -3746,8 +3751,8 @@
     var a = el.getAttribute('data-a');
     if (!actions[a]) return;
     ev.preventDefault();
-    // (Not on player cards in the live game: they have their own flash and a selected look.)
-    if (!el.getAttribute('data-self') && a !== 'pick' && a !== 'oppPick') markPressed(el, a);
+    // Tap feedback only on the scoring pad of a live game (the stat keys and the question strip above them).
+    if (route.name === 'game' && closest(el, 'data-pad')) markPressed(el, a);
     if (playerAcct && !PLAYER_OK[a]) { toast('This is a player account: it can look, not change anything.', 3000); return; }
     if (readOnlyNow() && !VIEWER_OK[a]) { viewerToast(); return; }
     if (route.name === 'game' && !VIEW_OK[a] && viewOnly(gameById(route.id))) {

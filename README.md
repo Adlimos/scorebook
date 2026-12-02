@@ -23,6 +23,8 @@ working on that device.
 - **Stat first works too:** tap a key (+2, ×3, FOUL, GRENADE, …) with no player picked and it lights up and the pad
   says *Select a player for Made 2*; the next player card tapped gets it, no second tap on the key. Tap the key again,
   **Cancel**, or anything else to drop it. (TECH with no player still means a coach or bench technical.)
+- **Tap feedback:** on the live scoring pad (the stat keys and the question strip above them), a tapped key lights up
+  and fades back over about a second. Other buttons in the app don't.
 - **The last play** shows along the bottom. Right after a play it's highlighted for a moment with an **Undo** next to
   it (for about 6 seconds; the Undo at the top right is always there). The same play recorded again in a row shows a
   count, e.g. *defensive rebound (2)*, so a repeat never looks like nothing happened.
@@ -195,7 +197,8 @@ average 15; there's no clock, so periods stand in for minutes), points created (
 points (last period or overtime, game within 5), hustle plays, triple-doubles, per-full-game numbers, assist and
 turnover rates, the record when playing and starting, and bench scoring. Players → **Impact** has all of these
 in one sortable table, and Leaders adds EFF, PER, points created, clutch points, hustle plays and OVR.
-Settings → **Player ratings** hides the ratings for every account (the other numbers stay).
+Only coaches (view-only accounts) and full-access accounts see the ratings; player accounts (and **View as** a
+player) never do, not even in search. Settings → **Player ratings** hides them for everyone (the other numbers stay).
 
 **Search** (the magnifier at the top of Stats and player pages; it opens into a search field, and × or
 Escape closes it): as you type, a list of matching players, stats
