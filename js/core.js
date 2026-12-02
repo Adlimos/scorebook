@@ -491,7 +491,7 @@
    * brand-new tablet's blank record (meta.fresh) always gives way to the cloud's.
    * Returns { meta, local: differs from local, remote: differs from remote }.
    */
-  var META_LISTS = ['seasons', 'players', 'opponents', 'schedule'];
+  var META_LISTS = ['seasons', 'players', 'opponents', 'schedule', 'practice'];
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
   function itemKey(list, x) { return list === 'opponents' ? 'n:' + String(x.name || '').toLowerCase() : 'i:' + x.id; }
   // JSON with sorted keys and no undefined values, so equal records compare equal whatever the key order.
@@ -521,6 +521,7 @@
     for (k in gone) if (gone[k] < top - 180 * 864e5) delete gone[k];   // forget deletions after six months
     out.gone = gone;
     META_LISTS.forEach(function (name) {
+      if (!out[name] && !older[name]) return;   // a list neither copy has yet (e.g. practice) isn't added
       var list = (out[name] || []).slice(), seen = {};
       list.forEach(function (x) { seen[itemKey(name, x)] = true; });
       (older[name] || []).forEach(function (x) {

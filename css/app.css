@@ -1414,3 +1414,19 @@ body.touring #testbar { display: none; }
 /* Long stat lines on a card end in … instead of running into the foul boxes. */
 .card .nm small, .card .nm b { overflow: hidden; text-overflow: ellipsis; }
 .card .nm b .tag-warn { vertical-align: middle; margin-left: 0.3rem; }
+
+/* ---------- Practice schedule: today / tomorrow on Home, and #practice ---------- */
+.today-strip { display: flex; gap: 0.6rem; align-items: stretch; flex-wrap: wrap; margin: 0 0 1rem; }
+.today-strip .day { flex: 1 1 15rem; min-width: 0; display: flex; flex-direction: column; gap: 0.15rem; padding: 0.55rem 0.8rem;
+  border: 2px solid var(--rule); border-radius: 0.5rem; background: var(--card); }
+.today-strip .day.now { border-color: var(--accent); background: var(--accent-soft); }
+.today-strip .when { font-size: 0.7rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink2); }
+.today-strip .day.now .when { color: var(--accent); }
+.today-strip .what { font-size: 1rem; }
+.today-strip > .btn { align-self: center; width: auto; }
+.games.prac .sch-row { flex-wrap: wrap; }
+.games.prac .is-today { border-color: var(--accent); background: var(--accent-soft); }
+.prac-ed { flex: 1; min-width: 14rem; display: flex; gap: 0.4rem; }
+.prac-ed select { flex: none; width: 8.5rem; }
+.prac-ed input { flex: 1; min-width: 0; }
+.prac-game { flex: 1 1 100%; color: var(--ink2); padding-left: 0.2rem; }

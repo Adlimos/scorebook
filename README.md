@@ -85,6 +85,14 @@ working on that device.
 - **Technicals:** a player's card shows a red **1T** badge and turns amber after one technical; the second
   ejects them (red card, EJECTED). In the box score, **EJ** = ejected and **FO** = fouled out.
 
+**Practice schedule:** Home shows **Today** and **Tomorrow** at the top for every account (players and coaches
+too): a practice, open gym, day off or game day, with its time and place. On a game day the game comes from the game
+schedule as it is (nothing is added to or changed there), and the day's entry only adds its note, e.g. *Meet at 4:30 in
+the locker room*; if the game isn't on the game schedule, the entry can name it. **Practice schedule ›** lists the
+days ahead; full-access accounts add, change and remove days there (one entry per day; adding a day that has one
+replaces it). It's stored in the record as `meta.practice` and syncs like the roster. The week of 2–6 Dec 2026 was
+added from the coach's message.
+
 **One device scores a game.** The device that opens a live game is its scorer. On other signed-in devices the game
 updates live but is view-only, with a banner saying who's scoring and **Take over scoring** (two taps) to move it.
 Leaving the game frees it, and a claim goes stale after 3 minutes without activity (e.g. the tablet went to

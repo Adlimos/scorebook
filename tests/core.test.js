@@ -355,6 +355,13 @@ test('gsParts: the "How Game Score works" rows add up to rawScore', function () 
   assert.deepStrictEqual(SB.gsParts(SB.emptyLine()), []);
 });
 
+test('practice schedule: merged by id like the other lists, deletions stick', function () {
+  var here = rec(300, { practice: [{ id: 'p1', date: '2026-12-02', kind: 'practice' }], gone: { p2: 290 } });
+  var cloud = rec(100, { practice: [{ id: 'p2', date: '2026-12-03', kind: 'off' }, { id: 'p3', date: '2026-12-04', kind: 'game' }] });
+  var r = SB.mergeMeta(here, cloud);
+  assert.deepStrictEqual(r.meta.practice.map(function (p) { return p.id; }).sort(), ['p1', 'p3']);
+});
+
 var failed = 0;
 tests.forEach(function (t) {
   try { t[1](); console.log('ok   ' + t[0]); }

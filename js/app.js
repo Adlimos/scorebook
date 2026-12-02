@@ -707,6 +707,8 @@
       (phoneNow() ? '' : '<button class="btn sm pri" data-a="go" data-x="#new">New game</button>')).replace('class="pg-hd"', 'class="pg-hd home-hd"'));
     h.push('<div class="pg-bd">');
     if (readOnlyNow() && !playerAcct && !viewerNoteHidden()) h.push('<p class="viewer-note"><b>View only</b><span>' + VIEWER_WHAT + '</span><button class="vn-x" data-a="hideViewerNote" aria-label="Close">×</button></p>');
+    if (!syncing || pulledNow) seedPractice();
+    h.push(todayStrip());
     h.push('<div class="home-top">');
     live.forEach(function (g) {
       var c = C.computeGame(g);
@@ -2070,6 +2072,74 @@
     return h.join('');
   };
 
+  // ----- Practice schedule (meta.practice): practices, days off and game-day notes, one entry per day -----
+  // Kept apart from the game schedule: it never adds games there. Home shows today's (and tomorrow's) entry to
+  // every account; on a game day the game itself comes from the game schedule and the entry only adds its note.
+  // Full-access accounts edit it at #practice; everyone else can read it.
+  var PRACTICE_KINDS = [['practice', 'Practice'], ['open', 'Open gym'], ['off', 'Off'], ['game', 'Game day'], ['other', 'Other']];
+  function kindLabel(k) { for (var i = 0; i < PRACTICE_KINDS.length; i++) if (PRACTICE_KINDS[i][0] === k) return PRACTICE_KINDS[i][1]; return 'Practice'; }
+  function practiceOn(date) { return (meta.practice || []).filter(function (x) { return x.date === date; })[0] || null; }
+  function gamesOn(date) { return (meta.schedule || []).filter(function (x) { return x.date === date && x.seasonId === meta.currentSeasonId; }); }
+  function addDays(iso, n) { var p = iso.split('-'), d = new Date(+p[0], +p[1] - 1, +p[2] + n); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+  // One day's line: the scheduled game(s) first on a game day, then the practice entry.
+  function dayText(date) {
+    var gs = gamesOn(date), pr = practiceOn(date), out = [];
+    gs.forEach(function (x) { out.push('<b>Game:</b> ' + (x.homeAway === 'away' ? '@ ' : 'vs ') + esc(x.opponent) + (x.time ? ' · ' + esc(x.time) : '')); });
+    // (pr.game: the game as the coach wrote it, shown only when it isn't on the game schedule.)
+    if (pr && pr.kind === 'game' && !gs.length && pr.game) out.push('<b>Game:</b> ' + esc(pr.game));
+    if (pr && (pr.details || !(pr.kind === 'game' && out.length))) out.push((pr.kind === 'game' && out.length ? '' : '<b>' + esc(kindLabel(pr.kind)) + (pr.details ? ':' : '') + '</b> ') + esc(pr.details || ''));
+    return out.join(' · ');
+  }
+  function todayStrip() {
+    var t = today(), tm = addDays(t, 1), a = dayText(t), b = dayText(tm);
+    if (!a && !b && !(meta.practice || []).length) return '';
+    return '<div class="today-strip"><div class="day now"><span class="when">Today · ' + esc(weekday(t)) + '</span><span class="what">' + (a || 'Nothing scheduled') + '</span></div>' +
+      '<div class="day"><span class="when">Tomorrow · ' + esc(weekday(tm)) + '</span><span class="what">' + (b || 'Nothing scheduled') + '</span></div>' +
+      '<button class="btn sm" data-a="go" data-x="#practice">Practice schedule ›</button></div>';
+  }
+  screens.practice = function () {
+    var t = today(), edit = !viewer && !playerAcct, h = [pageHead('Practice schedule', backBtn('#home', 'Home'), '')];
+    h.push('<div class="pg-bd"><p class="note">Practices, days off and game-day notes. Games themselves stay on the game schedule; on a game day this only adds its note (e.g. when to meet).</p>');
+    var list = (meta.practice || []).filter(function (x) { return x.date >= t; }).sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
+    if (!list.length) h.push('<p class="note">Nothing coming up.</p>');
+    else h.push('<ul class="games prac">' + list.map(function (x) {
+      var gs = gamesOn(x.date), armed = ui.armed === 'pr' + x.id;
+      return '<li class="sch-row' + (x.date === t ? ' is-today' : '') + '"><span class="sch-when"><b>' + esc(weekday(x.date) + ' ' + R.fmtDate(x.date).replace(/, \d{4}$/, '')) + '</b><small>' +
+        (x.date === t ? 'Today' : esc(kindLabel(x.kind))) + '</small></span>' +
+        (edit ? '<span class="prac-ed"><select data-prac="kind" data-x="' + x.id + '">' + PRACTICE_KINDS.map(function (k) { return '<option value="' + k[0] + '"' + (x.kind === k[0] ? ' selected' : '') + '>' + k[1] + '</option>'; }).join('') +
+          '</select><input data-prac="details" data-x="' + x.id + '" value="' + esc(x.details || '') + '" placeholder="(no details)" autocomplete="off"></span>' +
+          '<button class="btn sm' + (armed ? ' danger armed' : ' ghost') + '" data-a="practiceRm" data-x="' + x.id + '">' + (armed ? 'Confirm' : 'Remove') + '</button>'
+          : '<span class="op">' + esc(kindLabel(x.kind)) + (x.details ? ' · ' + esc(x.details) : '') + '</span>') +
+        (!gs.length && x.game ? '<small class="prac-game">Game: ' + esc(x.game) + '</small>' : '') + (gs.length ? '<small class="prac-game">Game: ' + gs.map(function (g) { return (g.homeAway === 'away' ? '@ ' : 'vs ') + esc(g.opponent) + (g.time ? ' ' + esc(g.time) : ''); }).join(', ') + '</small>' : '') + '</li>';
+    }).join('') + '</ul>');
+    if (edit) h.push('<h2>Add a day</h2><div class="form prac-add"><div class="fld xs" style="flex-basis:10rem"><label for="pr-date">Date</label><input id="pr-date" type="date" value="' + esc(ui.prDate || t) + '"></div>' +
+      '<div class="fld xs" style="flex-basis:10rem"><label for="pr-kind">What</label><select id="pr-kind">' + PRACTICE_KINDS.map(function (k) { return '<option value="' + k[0] + '">' + k[1] + '</option>'; }).join('') + '</select></div>' +
+      '<div class="fld"><label for="pr-det">Time, place, notes</label><input id="pr-det" placeholder="4:30 PM · 5th floor" autocomplete="off"></div>' +
+      '<div class="fld xs" style="flex-basis:8rem"><span class="lab">&nbsp;</span><button class="btn pri" data-a="practiceAdd">Add</button></div></div>' +
+      '<p class="note">A day that already has an entry is replaced. Changes save as you type and go to every device.</p>');
+    h.push('</div>');
+    return h.join('');
+  };
+  // This week's schedule as the coach sent it (2–6 Dec 2026). Fixed ids, so two tablets adding it at once
+  // end up with one copy; added once (practiceSeeded), so a removed day doesn't come back.
+  var PRACTICE_SEED = [
+    ['2026-12-02', 'practice', '4:30 PM · 5th floor'],
+    ['2026-12-03', 'practice', '3:45 PM · 5th floor'],
+    ['2026-12-04', 'game', 'Meet at 4:30 in the locker room', 'Home vs. Grace, 5 PM'],
+    ['2026-12-05', 'practice', 'TBA: 2 PM or 5:30 PM'],
+    ['2026-12-06', 'off', '']
+  ];
+  function seedPractice() {
+    if (testMode || viewer || playerAcct || meta.practiceSeeded) return;
+    meta.practice = meta.practice || [];
+    PRACTICE_SEED.forEach(function (r) {
+      var id = 'pr-' + r[0];
+      if (!(meta.gone || {})[id] && !meta.practice.some(function (x) { return x.id === id || x.date === r[0]; })) meta.practice.push(r[3] ? { id: id, date: r[0], kind: r[1], details: r[2], game: r[3] } : { id: id, date: r[0], kind: r[1], details: r[2] });
+    });
+    meta.practiceSeeded = 1;
+    saveMeta();
+  }
+
   // ----- Settings -----
   function playerSettings() {
     var u = Cloud.currentUser(), h = [pageHead('Account', backBtn('#home', 'Home'), '')];
@@ -2267,6 +2337,22 @@
 
   // ---------- actions ----------
   var actions = {};
+  // Practice schedule (see screens.practice).
+  actions.practiceAdd = function () {
+    var d = document.getElementById('pr-date'), k = document.getElementById('pr-kind'), det = document.getElementById('pr-det');
+    if (!d || !d.value) { toast('Pick a date first.'); return; }
+    meta.practice = (meta.practice || []).filter(function (x) { if (x.date === d.value) { markGone(x.id); return false; } return true; });
+    meta.practice.push({ id: uid(), date: d.value, kind: k.value, details: det.value.trim() });
+    ui.prDate = addDays(d.value, 1);   // the next day is usually next
+    saveMeta();
+    toast('Added ' + weekday(d.value) + ' ' + R.fmtDate(d.value).replace(/, \d{4}$/, '') + '.');
+    render();
+  };
+  actions.practiceRm = function (x) {
+    if (ui.armed !== 'pr' + x) { ui.armed = 'pr' + x; return render(); }
+    meta.practice = (meta.practice || []).filter(function (p) { return p.id !== x; });
+    markGone(x); ui.armed = null; saveMeta(); render();
+  };
 
   actions.go = function (x) {
     draft = x === '#new' ? null : draft;
@@ -3780,6 +3866,9 @@
     } else if (el.getAttribute('data-devname')) {
       try { if (el.value.trim()) localStorage.setItem('sb-device-name', el.value.trim().slice(0, 30)); else localStorage.removeItem('sb-device-name'); } catch (e) {}
       toast('Saved: this device is “' + deviceName() + '”.');
+    } else if ((k = el.getAttribute('data-prac'))) {
+      var pe = (meta.practice || []).filter(function (x) { return x.id === el.getAttribute('data-x'); })[0];
+      if (pe) { pe[k] = el.value.trim(); saveMeta(); if (k === 'kind') render(); }
     } else if (el.getAttribute('data-statfilter')) {
       ui.statFilter = el.value; render();
     } else if ((k = el.getAttribute('data-draft'))) {
