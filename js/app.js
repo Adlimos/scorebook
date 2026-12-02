@@ -708,7 +708,6 @@
     h.push('<div class="pg-bd">');
     if (readOnlyNow() && !playerAcct && !viewerNoteHidden()) h.push('<p class="viewer-note"><b>View only</b><span>' + VIEWER_WHAT + '</span><button class="vn-x" data-a="hideViewerNote" aria-label="Close">×</button></p>');
     if (!syncing || pulledNow) seedPractice();
-    h.push(todayStrip());
     h.push('<div class="home-top">');
     live.forEach(function (g) {
       var c = C.computeGame(g);
@@ -721,6 +720,7 @@
       '<div><b class="num">' + (s.team.gp ? (s.team.pf / s.team.gp).toFixed(1) : '—') + '</b><span>Pts / game</span></div>' +
       '<div><b class="num">' + (s.team.gp ? (s.team.pa / s.team.gp).toFixed(1) : '—') + '</b><span>Allowed</span></div></div>');
     h.push('</div>');
+    h.push(todayStrip());
 
     var next = upcoming().slice(0, 3);
     if (next.length) {
@@ -2095,7 +2095,7 @@
     if (!a && !b && !(meta.practice || []).length) return '';
     return '<div class="today-strip"><div class="day now"><span class="when">Today · ' + esc(weekday(t)) + '</span><span class="what">' + (a || 'Nothing scheduled') + '</span></div>' +
       '<div class="day"><span class="when">Tomorrow · ' + esc(weekday(tm)) + '</span><span class="what">' + (b || 'Nothing scheduled') + '</span></div>' +
-      '<button class="btn sm" data-a="go" data-x="#practice">Practice schedule ›</button></div>';
+      '<button class="day go" data-a="go" data-x="#practice"><span class="when">Practice schedule</span><span class="what">See every day ›</span></button></div>';
   }
   screens.practice = function () {
     var t = today(), edit = !viewer && !playerAcct, h = [pageHead('Practice schedule', backBtn('#home', 'Home'), '')];
