@@ -65,6 +65,8 @@ working on that device.
   Q2, Q2**, so "when did he get his third?" is two taps and a number.
 - **Reloading mid-game** (reload button, pull-to-refresh) asks first; pull-to-refresh is also turned off on
   the live screen. Everything is saved either way. (Safari on iPad doesn't show this question.)
+- **Roster** (bottom bar, highlighted until the first play): a clean list for the other scorebook to copy: every
+  jersey number and full name in number order, the starting five marked **S**, and the opponent numbers entered so far.
 - **Subs:** open **Subs** (bottom left; the pad's old SUB key is now GRENADE) and tap anyone to take them off (dashed amber) or put them in
   (blue), in any order and with any count along the way. Nothing changes until **Save lineup**, which only
   works with exactly five picked (or everyone still eligible, if fewer than five can play); **Cancel**

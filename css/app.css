@@ -1482,3 +1482,14 @@ th.has-tip, th.has-tip button { text-decoration: underline dotted; text-underlin
 .stat-tip { position: absolute; z-index: 40; max-width: min(22rem, calc(100vw - 16px)); padding: 0.55rem 0.75rem; border-radius: 0.45rem;
   background: var(--ink); color: #fff; font-size: 0.88rem; line-height: 1.35; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25); pointer-events: none; }
 .stat-tip b { color: #9DB0FF; margin-right: 0.2rem; }
+
+/* ---------- Roster for the other book (live screen) ---------- */
+.book-roster { list-style: none; margin: 0.4rem 0 0.8rem; padding: 0; display: grid; gap: 0; }
+.book-roster.two { grid-template-columns: 1fr 1fr; column-gap: 1.5rem; }
+.book-roster li { display: flex; align-items: baseline; gap: 0.9rem; padding: 0.5rem 0.2rem; border-bottom: 1px solid var(--rule); font-size: 1.25rem; }
+.book-roster .num { flex: none; width: 2.6rem; text-align: right; font-family: var(--f-num); font-size: 1.6rem; font-variant-numeric: tabular-nums; }
+.book-roster span { flex: 1; min-width: 0; }
+.book-roster em { flex: none; font-style: normal; font-size: 0.75rem; font-weight: 700; padding: 0.05rem 0.4rem; border-radius: 0.25rem; background: var(--accent); color: #fff; }
+@media (max-width: 600px) { .book-roster.two { grid-template-columns: 1fr; } }
+.card .nm small.wline { overflow: visible; }
+.card .nm small.wline .tag-warn { font-size: 0.78rem; padding: 0.05rem 0.35rem; }

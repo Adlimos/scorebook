@@ -1455,8 +1455,11 @@
 
     var touring = ui.tour && ui.tour.gid === g.id;
     // Practicing: the guide takes the place of Subs and Box score, beside the last play.
+    // Roster for the other book: highlighted until the first play, when the other table usually copies it.
+    var early = !g.events.some(function (e) { return e.t !== 'sub'; });
     if (touring) h.push('<footer class="lv-bot touring"><button class="btn" data-a="drawer" data-x="log">Play log</button>' + tourBox(g) + lastLine(g) + '</footer>');
     else h.push('<footer class="lv-bot"><button class="btn" data-a="drawer" data-x="bench">Subs</button>' +
+      '<button class="btn' + (early ? ' pri' : '') + '" data-a="drawer" data-x="roster">Roster</button>' +
       '<button class="btn" data-a="drawer" data-x="log">Play log</button>' +
       (ui.timer && ui.timer.game === g.id ? timerChip(g) : lastLine(g)) +
       '<button class="btn" data-a="drawer" data-x="box">Box score</button></footer>');
@@ -1576,7 +1579,7 @@
       var cls = 'card' + (ui.sel === id ? ' sel' : '') + (st === 'warn' ? ' warn' : '') + (st === 'out' ? ' out' : '') +
         (ui.flash === id ? ' hit' : '');
       h.push('<button class="' + cls + '" data-a="pick" data-x="' + id + '"' + (ui.flash === id ? ' data-flash="1"' : '') + '>' +
-        '<span class="jr">' + esc(jerseyOf(p)) + '</span><span class="nm"><b>' + esc(shortName(p)) + warnTag(l, c.rules) + '</b><small>FG ' + l.fgm + '/' + l.fga +
+        '<span class="jr">' + esc(jerseyOf(p)) + '</span><span class="nm"><b>' + esc(shortName(p)) + '</b>' + (warnTag(l, c.rules) ? '<small class="wline">' + warnTag(l, c.rules) + '</small><small style="display:none">' : '<small>') + 'FG ' + l.fgm + '/' + l.fga +
         ' · 3P ' + l.tpm + '/' + l.tpa + ' · FT ' + l.ftm + '/' + l.fta + ' · REB ' + (l.oreb + l.dreb) + '</small></span>' +
         '<span class="' + (st === 'warn' ? 'warn' : st === 'out' ? 'out' : '') + '">' + outTag(l, c.rules) +
         foulBoxes(l.pf, c.rules, l.tf, l.ff) + '</span><span class="pts">' + l.pts + '<small>PTS</small></span></button>');
@@ -1774,6 +1777,19 @@
       h += '<button class="btn ghost" data-a="drawer" data-x="rules">Rules for this game<small>timeouts, fouls, periods</small></button>';
       h += '</div>';
       return sheet('Period · now ' + C.periodLabel(q, r), h, '', true);
+    }
+    if (d === 'roster') {
+      // A clean list for the other scorebook to copy: jersey and full name, by number; starters marked.
+      var rp = (g.roster && g.roster.length ? g.roster : seasonPlayers()).map(function (x) { return player(x.id) || x; })
+        .filter(function (x) { return x && (x.num || x.first || x.last); }).sort(R.byJersey);
+      var st = g.starters || [];
+      h = '<p class="note" style="margin-top:0">' + esc(meta.team.name) + ' · ' + rp.length + ' players' + (st.length ? ' · <b>S</b> = starting five' : '') + '</p>' +
+        '<ol class="book-roster' + (rp.length > 10 ? ' two' : '') + '">' + rp.map(function (x) {
+          return '<li><b class="num">' + esc(x.num || '–') + '</b><span>' + esc(((x.first || '') + ' ' + (x.last || '')).trim() || 'Player') + '</span>' +
+            (st.indexOf(x.id) >= 0 ? '<em>S</em>' : '') + '</li>';
+        }).join('') + '</ol>' +
+        ((g.oppNums || []).length ? '<p class="note">' + esc(g.opponent || 'Opponent') + ' numbers so far: ' + (g.oppNums || []).slice().sort(function (a, b) { return R.byJersey({ num: a }, { num: b }); }).map(esc).join(', ') + '</p>' : '');
+      return sheet('Roster for the book', h, '<button class="btn pri" data-a="closeDrawer">Done</button>');
     }
     if (d === 'box') {
       var bt = ui.boxTab === 'them' ? 'them' : 'us';
