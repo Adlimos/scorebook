@@ -1508,3 +1508,8 @@ th.has-tip, th.has-tip button { text-decoration: underline dotted; text-underlin
 .games.prac .prac-game { order: 2; }
 .games.prac .prac-j, .games.prac .jchip { order: 3; flex: 1 1 100%; padding-left: 0.2rem; }
 .games.prac .jchip { font-size: 0.9rem; }
+.gameday { position: relative; }
+.gd-sched { position: absolute; right: 0.7rem; bottom: 0.45rem; padding: 0.15rem 0.45rem; border: 0; border-radius: 0.3rem; background: transparent;
+  color: #9DB0FF; font: inherit; font-size: 0.75rem; font-weight: 700; cursor: pointer; }
+.gd-sched:active { background: #24313B; }
+.gameday { padding-bottom: 1.5rem; }

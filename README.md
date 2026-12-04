@@ -89,7 +89,8 @@ working on that device.
 
 **Game day:** on a day with a game on the game schedule (or a *Game day* entry in the practice schedule) that hasn't
 started yet, Home opens with a big box: the opponent and logo, time, home or away, and the day's note (e.g. where to
-meet). Once the game starts, the live game card takes over.
+meet). On those days it takes the place of the Today / Tomorrow row, with a small **Practice schedule ›** link in its
+corner. Once the game starts, the live game card takes over (and the Today / Tomorrow row comes back).
 The box, the Today/Tomorrow line and the practice schedule also say which **jerseys** to wear: white at home and
 black away by default (home or away comes from the game schedule, or the game-day note). Full-access accounts can
 change it for any game day on the practice schedule (White, Black or Blue); scheduled games in the next three weeks
