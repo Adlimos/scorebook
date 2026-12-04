@@ -1513,3 +1513,11 @@ th.has-tip, th.has-tip button { text-decoration: underline dotted; text-underlin
   color: #9DB0FF; font: inherit; font-size: 0.75rem; font-weight: 700; cursor: pointer; }
 .gd-sched:active { background: #24313B; }
 .gameday { padding-bottom: 1.5rem; }
+.gd-shirt { flex: none; width: 4.4rem; height: auto; display: block; filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.35)); }
+.gd-shirt .gd-shirt-team { font-family: var(--f-num); font-weight: 700; letter-spacing: 1.8px; }
+.gd-shirt .gd-shirt-num { font-family: var(--f-num); font-weight: 700; letter-spacing: -1px; }
+.gameday { padding-top: 1rem; }
+.gd-jersey { gap: 0.8rem; }
+@media (max-width: 600px) { .gd-shirt { width: 3.4rem; } }
+.gameday { padding-bottom: 2rem; }
+.gd-sched { bottom: 0.35rem; }

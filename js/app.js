@@ -2125,6 +2125,35 @@
     return '<svg class="jsw' + (big ? ' big' : '') + '" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 2h3a1.5 1.5 0 0 0 3 0h3l1.2 5.2-2.2 1V22h-11V8.2l-2.2-1z" fill="' + fill +
       '" stroke="' + (c === 'black' ? '#6B7880' : '#8A979C') + '" stroke-width="1.3" stroke-linejoin="round"/></svg>';
   }
+  // The game-day jersey, drawn like the one on player pages: the tank top in that color with the tiger-stripe
+  // sides, piped trim, the team name and, for a signed-in player, their own number.
+  var gdJerseyN = 0;
+  function gameJerseySvg(c, num) {
+    var id = 'gdj' + (++gdJerseyN), team = (meta.team.name || '').toUpperCase().slice(0, 10), blue = meta.team.color || '#2340C8';
+    var pal = {
+      white: { top: '#FFFFFF', mid: '#F3F5F7', bot: '#D9DFE4', stripe: blue, so: 0.22, trim: blue, text: blue, edge: '#8A979C' },
+      black: { top: '#3A444B', mid: '#1A2126', bot: '#080B0D', stripe: blue, so: 0.55, trim: blue, text: '#FFFFFF', edge: '#7D8B93' },
+      blue: { top: '#5068D8', mid: blue, bot: '#14266F', stripe: '#0B1A55', so: 0.55, trim: '#FFFFFF', text: '#FFFFFF', edge: '#0B1A55' }
+    }[c] || null;
+    if (!pal) pal = { top: '#fff', mid: '#eee', bot: '#ccc', stripe: blue, so: 0.2, trim: blue, text: blue, edge: '#888' };
+    var body = 'M30 6 L46 6 C48 27 72 27 74 6 L90 6 C91 26 98 42 108 50 L110 133 Q60 138 10 133 L12 50 C22 42 29 26 30 6 Z';
+    var stripes = ['M11 60 C18 60 24 63 29 68 C23 67 17 67 11 69 Z', 'M11 78 C19 77 26 80 31 86 C24 84 17 85 11 88 Z',
+      'M11 97 C18 96 25 99 30 105 C23 103 17 104 11 107 Z', 'M11 116 C17 115 22 118 26 123 C20 121 15 122 11 125 Z', 'M16 52 C20 53 24 55 27 59 C23 58 19 58 15 59 Z'];
+    var sp = stripes.map(function (d) { return '<path d="' + d + '"/>'; }).join('');
+    var n = num ? String(num) : '', size = n.length >= 3 ? 34 : n.length === 2 ? 48 : 56;
+    return '<svg class="gd-shirt" viewBox="0 0 120 140" aria-hidden="true"><defs><linearGradient id="' + id + 'g" x1="0" y1="0" x2="0.35" y2="1">' +
+      '<stop offset="0" stop-color="' + pal.top + '"/><stop offset="0.55" stop-color="' + pal.mid + '"/><stop offset="1" stop-color="' + pal.bot + '"/></linearGradient>' +
+      '<clipPath id="' + id + 'c"><path d="' + body + '"/></clipPath></defs>' +
+      '<path d="' + body + '" fill="url(#' + id + 'g)"/>' +
+      '<g clip-path="url(#' + id + 'c)" fill="' + pal.stripe + '" opacity="' + pal.so + '">' + sp + '<g transform="translate(120 0) scale(-1 1)">' + sp + '</g></g>' +
+      '<path d="M36 10 C40 40 42 70 40 130" stroke="#fff" stroke-opacity="0.1" stroke-width="10" fill="none" clip-path="url(#' + id + 'c)"/>' +
+      '<path d="M46 6 C48 27 72 27 74 6" fill="none" stroke="' + pal.trim + '" stroke-width="5"/>' +
+      '<path d="M90 6 C91 26 98 42 108 50" fill="none" stroke="' + pal.trim + '" stroke-width="5"/><path d="M30 6 C29 26 22 42 12 50" fill="none" stroke="' + pal.trim + '" stroke-width="5"/>' +
+      '<path d="' + body + '" fill="none" stroke="' + pal.edge + '" stroke-width="2.5" stroke-linejoin="round"/>' +
+      (team ? '<text x="60" y="' + (n ? 46 : 76) + '" text-anchor="middle" class="gd-shirt-team" fill="' + pal.text + '" font-size="' + (n ? 9.5 : 12) + '">' + esc(team) + '</text>' : '') +
+      (n ? '<text x="60" y="' + (98 + (56 - size) / 6).toFixed(0) + '" text-anchor="middle" class="gd-shirt-num" font-size="' + size + '" fill="' + pal.text + '"' +
+        (c === 'white' ? '' : ' stroke="' + pal.edge + '" stroke-width="2" paint-order="stroke"') + '>' + esc(n) + '</text>' : '') + '</svg>';
+  }
   function jerseyChip(j) { return '<span class="jchip">' + jerseyIcon(j.color) + esc(jerseyName(j.color)) + ' jerseys</span>'; }
   // One day's line: the scheduled game(s) first on a game day, then the practice entry.
   function dayText(date) {
@@ -2216,7 +2245,7 @@
       '<div class="gd-txt"><span class="gd-eye">Game day · today</span><b class="gd-title">' + title + '</b>' +
       (bits.length ? '<span class="gd-when">' + bits.join(' · ') + '</span>' : '') +
       (pr && pr.details ? '<span class="gd-note">' + esc(pr.details) + '</span>' : '') + '</div>' +
-      (jerseyFor(t) ? '<div class="gd-jersey">' + jerseyIcon(jerseyFor(t).color, true) + '<span>' + esc(jerseyName(jerseyFor(t).color)) + '<small>jerseys</small></span></div>' : '') +
+      (jerseyFor(t) ? '<div class="gd-jersey">' + gameJerseySvg(jerseyFor(t).color, myPlayer() && myPlayer().num) + '<span>' + esc(jerseyName(jerseyFor(t).color)) + '<small>jerseys</small></span></div>' : '') +
       '<button class="gd-sched" data-a="go" data-x="#practice">Practice schedule ›</button></div>';
   }
   // ----- Home, signed-in player: new season highs and milestones from their latest game (within 10 days) -----
