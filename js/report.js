@@ -348,7 +348,7 @@
     var rows = boxPlayers(game, meta, c), t = c.team.us, pm = c.pm, sf = hasSF(c);
     var h = ['<div class="tw"><table><thead><tr><th class="l">#</th><th class="l">Player</th>',
       '<th class="b">PTS</th><th class="b" title="Game Score, 0–100">GS</th><th>FG</th><th>3P</th><th>FT</th>' + (sf ? '<th>SF</th>' : '') + '<th>OR</th><th>DR</th><th>REB</th>',
-      '<th>AST</th><th>STL</th><th>BLK</th><th>CHG</th><th title="Extra passes">XP</th><th title="Defensive fast break stops">DSTP</th><th>TO</th><th>PF</th>' + (pm ? '<th>+/−</th>' : '') +
+      '<th>AST</th><th>STL</th><th>BLK</th><th>CHG</th><th title="Defensive fast break stops">DSTP</th><th>TO</th><th>PF</th>' + (pm ? '<th>+/−</th>' : '') +
       '</tr></thead><tbody>'];
     rows.forEach(function (r) {
       var l = r.line, pmCell = pm ? '<td>' + C.fmtPm(pm[r.id]) + '</td>' : '';
@@ -356,17 +356,17 @@
         '</td><td class="b">' + l.pts + '</td><td>' + gsChip(l, base) + '</td><td>' + ma(l.fgm, l.fga) + '</td><td>' + ma(l.tpm, l.tpa) +
         '</td><td>' + ma(l.ftm, l.fta) + (sf ? '</td><td>' + (l.awd || 0) : '') + '</td><td>' + l.oreb + '</td><td>' + l.dreb + '</td><td>' +
         (l.oreb + l.dreb) + '</td><td>' + l.ast + '</td><td>' + l.stl + '</td><td>' + l.blk +
-        '</td><td>' + (l.chg || 0) + '</td><td>' + (l.ep || 0) + '</td><td>' + (l.dfs || 0) + '</td><td>' + l.to + '</td>' + pfCell(l, c.rules) + pmCell + '</tr>');
+        '</td><td>' + (l.chg || 0) + '</td><td>' + (l.dfs || 0) + '</td><td>' + l.to + '</td>' + pfCell(l, c.rules) + pmCell + '</tr>');
     });
     h.push('<tr class="tot"><td class="l" colspan="2">Team</td><td>' + t.pts + '</td><td></td><td>' + ma(t.fgm, t.fga) +
       '</td><td>' + ma(t.tpm, t.tpa) + '</td><td>' + ma(t.ftm, t.fta) + (sf ? '</td><td>' + (t.awd || 0) : '') + '</td><td>' + t.oreb + '</td><td>' +
       t.dreb + '</td><td>' + (t.oreb + t.dreb) + '</td><td>' + t.ast + '</td><td>' + t.stl + '</td><td>' +
-      t.blk + '</td><td>' + (t.chg || 0) + '</td><td>' + (t.ep || 0) + '</td><td>' + (t.dfs || 0) + '</td><td>' + t.to + '</td><td>' + t.pf + (t.tf ? ' (' + t.tf + 'T)' : '') + '</td>' + (pm ? '<td></td>' : '') + '</tr>');
+      t.blk + '</td><td>' + (t.chg || 0) + '</td><td>' + (t.dfs || 0) + '</td><td>' + t.to + '</td><td>' + t.pf + (t.tf ? ' (' + t.tf + 'T)' : '') + '</td>' + (pm ? '<td></td>' : '') + '</tr>');
     var on = C.pctShown(meta.settings);
     h.push('<tr class="pct"><td colspan="4"></td><td>' + pctText(on.fg, t.fgm, t.fga) + '</td><td>' +
       pctText(on.tp, t.tpm, t.tpa) + '</td><td>' + pctText(on.ft, t.ftm, t.fta) + '</td><td colspan="' + (11 + (pm ? 1 : 0) + (sf ? 1 : 0)) + '"></td></tr>');
     h.push('</tbody></table></div>' + extrasLine(rows) + staffLine(c, 'us') + (sf ? SF_KEY : '') +
-      '<p class="key">XP = extra passes · DSTP = defensive fast break stops · GS = Game Score, 0–100 (raw score × 100 ÷ 36).</p>' + gsLegend());
+      '<p class="key">DSTP = defensive fast break stops · GS = Game Score, 0–100 (raw score × 100 ÷ 36).</p>' + gsLegend());
     return h.join('');
   }
 

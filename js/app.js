@@ -892,7 +892,7 @@
     ['Technical fouls', 'technicals tf tech', 'totals', 'tf'], ['Season totals', 'totals season total', 'totals', 'pts'],
     ['Game Score', 'game score gs gmsc rating performance average', 'pergame', 'gsc'], ['Game Score scale', 'game score scale performance amazing outstanding excellent good poor', 'team', 'Game Score'],
     ['Raw score', 'raw score game score', 'advanced', 'gsr'], ['Best Game Score', 'best game score high', 'advanced', 'gsh'],
-    ['Extra passes', 'extra pass passes xp', 'pergame', 'ep'], ['Defensive fast break stops', 'defensive fast break stops stop dstp dfs defense fastbreak', 'pergame', 'dfs'],
+    ['Defensive fast break stops', 'defensive fast break stops stop dstp dfs defense fastbreak', 'pergame', 'dfs'],
     ['Grenades', 'grenade grenades grn', 'totals', 'gm'], ['Clutch shots', 'clutch shots clt', 'totals', 'cs'], ['Flagrant fouls', 'flagrant fouls ff', 'totals', 'ff'],
     ['Usage', 'usage usg possessions used', 'advanced', 'usg'],
     ['Share of team points', 'share team points %pts', 'advanced', 'share'], ['Assist-to-turnover', 'assist turnover ratio ast/to ato', 'advanced', 'ato'],
@@ -1603,7 +1603,7 @@
       var cls = 'card' + (ui.side === 'them' && ui.oppSel === n ? ' osel' : '') + (st === 'warn' ? ' warn' : '') + (st === 'out' ? ' out' : '') + (n === lastN ? ' recent' : '');
       h.push('<button class="' + cls + '" data-a="oppPick" data-x="' + esc(n) + '"><span class="jr">' + esc(n) + '</span>' +
         '<span class="nm"><span class="' + (st === 'warn' ? 'warn' : st === 'out' ? 'out' : '') + '">' + outTag(l, c.rules) +
-        foulBoxes(l.pf, c.rules, l.tf, l.ff) + warnTag(l, c.rules) + '</span><small>FG ' + l.fgm + ' · 3P ' + l.tpm + ' · FT ' + l.ftm + '</small></span>' +
+        foulBoxes(l.pf, c.rules, l.tf, l.ff) + '</span><small>FG ' + l.fgm + ' · 3P ' + l.tpm + ' · FT ' + l.ftm + '</small></span>' +
         '<span class="pts">' + l.pts + '<small>PTS</small></span></button>');
     });
     var tl = c.opp[''] || C.emptyLine();
@@ -1725,8 +1725,8 @@
       key('act', 'miss:1', '×1', 'Missed FT', 'miss') + key('act', 'stl:', 'STL', 'Steal', 'stat') +
       key('act', 'reb:o', 'OREB', 'Off. rebound', 'stat') + key('act', 'reb:d', 'DREB', 'Def. rebound', 'stat') +
       key('act', 'blk:', 'BLK', 'Block', 'stat') + key('act', 'to:', 'TO', 'Turnover', 'stat') +
-      key('act', 'xp:', 'XP', 'Extra pass', 'stat') + key('act', 'dstop:', 'STOP', 'Fast break stop', 'stat') +
-      key('act', 'chg:', 'CHG', 'Took a charge', 'stat') + key('shotAsk', 'grenade', 'GRENADE', 'Made 3 · 2 · or missed', 'stat long') +
+      key('act', 'dstop:', 'STOP', 'Fast break stop', 'stat') +
+      key('act', 'chg:', 'CHG', 'Took a charge', 'stat') + key('shotAsk', 'grenade', 'GRENADE', 'Made 3 · 2 · or missed', 'stat long wide') +
       key('act', 'foul:p', 'FOUL', 'Personal foul', 'foul') + key('act', 'foul:t', 'TECH', 'Technical', 'foul') +
       key('act', 'foul:f', 'FLAG', 'Flagrant foul', 'foul') + (cOk ? key('shotAsk', 'clutch', 'CLUTCH', 'Clutch shot', 'make long') : key('shotAsk', 'clutch', 'CLUTCH', last + ' and OT only', 'stat long off')) +
       '</div>';
@@ -1880,6 +1880,16 @@
       h = '<div class="kp-show num">' + (ui.kp ? esc(ui.kp) : '<span style="color:var(--rule)">#</span>') + '</div><div class="keypad">';
       ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '00'].forEach(function (k) { h += '<button data-a="kp" data-x="' + k + '">' + k + '</button>'; });
       h += '<button data-a="kp" data-x="del">⌫</button></div>';
+      // Their numbers so far: one entered by mistake can be removed (two taps), if it has no plays yet.
+      if (!forChg && (g.oppNums || []).length) {
+        var used = {};
+        g.events.forEach(function (e) { if (e.tm === 'them' && e.p) used[String(e.p)] = (used[String(e.p)] || 0) + 1; });
+        h += '<div class="opp-nums-ed"><span class="lab">Remove a number</span>' + (g.oppNums || []).slice().sort(function (a, b) { return R.byJersey({ num: a }, { num: b }); }).map(function (n) {
+          var armed = ui.armed === 'onum' + n;
+          return '<button class="onum' + (armed ? ' armed' : '') + (used[n] ? ' used' : '') + '" data-a="oppRm" data-x="' + esc(n) + '">' + esc(n) +
+            (armed ? ' · remove?' : ' ×') + '</button>';
+        }).join('') + '</div>';
+      }
       return sheet(forChg ? 'Offensive foul on ' + g.opponent + ' #' : g.opponent + ' player number', h,
         '<button class="btn pri" data-a="kpAdd"' + (ui.kp ? '' : ' disabled') + '>' + (forChg ? 'Foul on #' : 'Add #') + esc(ui.kp) + '</button>', true);
     }
@@ -2128,7 +2138,7 @@
   // The game-day jersey, drawn like the one on player pages: the tank top in that color with the tiger-stripe
   // sides, piped trim, the team name and, for a signed-in player, their own number.
   var gdJerseyN = 0;
-  function gameJerseySvg(c, num) {
+  function gameJerseySvg(c, num, mini) {
     var id = 'gdj' + (++gdJerseyN), team = (meta.team.name || '').toUpperCase().slice(0, 10), blue = meta.team.color || '#2340C8';
     var pal = {
       white: { top: '#FFFFFF', mid: '#F3F5F7', bot: '#D9DFE4', stripe: blue, so: 0.22, trim: blue, text: blue, edge: '#8A979C' },
@@ -2141,7 +2151,8 @@
       'M11 97 C18 96 25 99 30 105 C23 103 17 104 11 107 Z', 'M11 116 C17 115 22 118 26 123 C20 121 15 122 11 125 Z', 'M16 52 C20 53 24 55 27 59 C23 58 19 58 15 59 Z'];
     var sp = stripes.map(function (d) { return '<path d="' + d + '"/>'; }).join('');
     var n = num ? String(num) : '', size = n.length >= 3 ? 34 : n.length === 2 ? 48 : 56;
-    return '<svg class="gd-shirt" viewBox="0 0 120 140" aria-hidden="true"><defs><linearGradient id="' + id + 'g" x1="0" y1="0" x2="0.35" y2="1">' +
+    if (mini) { team = ''; n = ''; }
+    return '<svg class="gd-shirt' + (mini ? ' mini' : '') + '" viewBox="0 0 120 140" aria-hidden="true"><defs><linearGradient id="' + id + 'g" x1="0" y1="0" x2="0.35" y2="1">' +
       '<stop offset="0" stop-color="' + pal.top + '"/><stop offset="0.55" stop-color="' + pal.mid + '"/><stop offset="1" stop-color="' + pal.bot + '"/></linearGradient>' +
       '<clipPath id="' + id + 'c"><path d="' + body + '"/></clipPath></defs>' +
       '<path d="' + body + '" fill="url(#' + id + 'g)"/>' +
@@ -2154,7 +2165,7 @@
       (n ? '<text x="60" y="' + (98 + (56 - size) / 6).toFixed(0) + '" text-anchor="middle" class="gd-shirt-num" font-size="' + size + '" fill="' + pal.text + '"' +
         (c === 'white' ? '' : ' stroke="' + pal.edge + '" stroke-width="2" paint-order="stroke"') + '>' + esc(n) + '</text>' : '') + '</svg>';
   }
-  function jerseyChip(j) { return '<span class="jchip">' + jerseyIcon(j.color) + esc(jerseyName(j.color)) + ' jerseys</span>'; }
+  function jerseyChip(j) { return '<span class="jchip">' + gameJerseySvg(j.color, '', true) + esc(jerseyName(j.color)) + ' jerseys</span>'; }
   // One day's line: the scheduled game(s) first on a game day, then the practice entry.
   function dayText(date) {
     var gs = gamesOn(date), pr = practiceOn(date), out = [];
@@ -2264,7 +2275,7 @@
   var GLOSS = {
     GP: 'Games played', PTS: 'Points', REB: 'Rebounds (offensive + defensive)', OR: 'Offensive rebounds', OREB: 'Offensive rebounds', DR: 'Defensive rebounds', DREB: 'Defensive rebounds',
     AST: 'Assists: passes that led straight to a basket', STL: 'Steals', BLK: 'Blocks', TO: 'Turnovers: losing the ball to the other team', PF: 'Personal fouls (technicals and flagrants count here too)',
-    CHG: 'Charges taken: drawing an offensive foul', XP: 'Extra passes: the pass that turns a good shot into a great one', DSTP: 'Defensive fast break stops',
+    CHG: 'Charges taken: drawing an offensive foul', DSTP: 'Defensive fast break stops',
     TF: 'Technical fouls (also in PF)', FF: 'Flagrant fouls (also in PF)', GRN: 'Grenades: made–tried (made ones also count as field goals)', CLT: 'Clutch shots: made in the last 30 seconds of Q4 or OT, game within 8',
     FG: 'Field goals: 2s and 3s made–attempted (not free throws)', FGM: 'Field goals made', FGA: 'Field goals attempted', 'FG%': 'Field goal %: made ÷ attempted (2s and 3s)',
     '2P': '2-pointers made–attempted', '2P%': '2-point %', '3P': '3-pointers made–attempted', '3PM': '3-pointers made', '3PA': '3-pointers attempted', '3P%': '3-point %',
@@ -2571,7 +2582,10 @@
   // Scrimmage shooting-foul rule: a +1 is recorded as a made free throw, then the pad asks whether
   // it was one. "Point only" / "2 points" turn it into points that aren't a shot ('award'), so
   // free-throw percentage isn't affected.
-  function askFreeThrow(g, e) { if (C.copyRules(g.rules).shotFoulAward) ui.prompt = { k: 'ft', s: e.s }; }
+  // The free-throw prompts (who shoots / made-missed after a foul, and the scrimmage "Free throw? / Point only")
+  // are turned off: free throws are entered with +1 / ×1 like any other play. Set FT_GUIDE to true to bring them back.
+  var FT_GUIDE = false;
+  function askFreeThrow(g, e) { if (FT_GUIDE && C.copyRules(g.rules).shotFoulAward) ui.prompt = { k: 'ft', s: e.s }; }
   actions.ftConvert = function (x) {
     var g = gameById(route.id), p = x.split(':'), s = parseInt(p[0], 10), v = parseInt(p[1], 10), e = null;
     for (var i = 0; i < g.events.length; i++) if (g.events[i].s === s) e = g.events[i];
@@ -2653,6 +2667,7 @@
   // bonus); nothing is recorded until a shooter is picked. Scrimmage rules score fouled shots their own way.
   // flagrant: always two shots, no question first.
   function startFtPrompt(g, tm, flagrant) {
+    if (!FT_GUIDE) return;
     var c = C.computeGame(g), r = c.rules;
     if (r.shotFoulAward) return;
     var bonus = c.inBonus[tm] || !!flagrant;
@@ -2726,6 +2741,18 @@
     if (x === 'del') ui.kp = ui.kp.slice(0, -1);
     else if (x === '00') ui.kp = '00';
     else if (ui.kp.length < 2 && ui.kp !== '00') ui.kp += x;
+    render();
+  };
+  actions.oppRm = function (x) {
+    var g = gameById(route.id), n = String(x);
+    var plays = g.events.filter(function (e) { return e.tm === 'them' && String(e.p) === n; }).length;
+    if (plays) { toast('#' + n + ' has ' + plays + ' play' + (plays === 1 ? '' : 's') + '. Remove ' + (plays === 1 ? 'it' : 'them') + ' in the Play log first (or Undo).', 4500); return; }
+    if (ui.armed !== 'onum' + n) { ui.armed = 'onum' + n; return render(); }
+    g.oppNums = (g.oppNums || []).filter(function (y) { return String(y) !== n; });
+    if (ui.oppSel === n) ui.oppSel = null;
+    ui.armed = null;
+    saveGame(g);
+    toast('Removed #' + n + '.');
     render();
   };
   actions.kpAdd = function () {
@@ -3355,7 +3382,7 @@
       done: function () { return !ui.prompt; } },
     { say: 'The same play twice: tap a player, <b>DREB</b>, then the same player and <b>DREB</b> again. The line at the bottom shows <b>(2)</b>.', hi: '[data-a="act"][data-x="reb:d"]',
       done: function (g, n) { return n.filter(function (e) { return e.t === 'reb' && e.v === 'd'; }).length >= 2; } },
-    { say: 'A foul: tap a player, then <b>FOUL</b>. If it asks <b>Fouled on a shot?</b>, tap <b>No</b>.', hi: '[data-a="act"][data-x="foul:p"]',
+    { say: 'A foul: tap a player, then <b>FOUL</b>. Free throws are just <b>+1</b> / <b>×1</b> on the shooter.', hi: '[data-a="act"][data-x="foul:p"]',
       done: function (g, n) { return !ui.prompt && n.some(function (e) { return e.tm === 'us' && e.t === 'foul'; }); } },
     { say: 'The other team: tap one of their numbers (their column or tab), then <b>+2</b>.', hi: '[data-a="oppPick"], .tabs [data-x="them"]',
       done: function (g, n) { return !ui.prompt && n.some(function (e) { return e.tm === 'them' && e.t === 'make'; }); } },
@@ -3968,7 +3995,7 @@
   }
 
   // ---------- event wiring ----------
-  var TWO_TAP = { rmEvent: 1, rmPlayer: 1, removeSample: 1, deleteGame: 1, rmSched: 1, signOut: 1, restoreHistory: 1, takeOver: 1 };
+  var TWO_TAP = { oppRm: 1, rmEvent: 1, rmPlayer: 1, removeSample: 1, deleteGame: 1, rmSched: 1, signOut: 1, restoreHistory: 1, takeOver: 1 };
   // What a view-only device may still do on the live screen (look, not change).
   var VIEW_OK = { go: 1, goBack: 1, fullscreen: 1, takeOver: 1, tourSkip: 1, tourEnd: 1, closeDrawer: 1, drawer: 1, side: 1, pick: 1, oppPick: 1, boxTab: 1, askNo: 1, hideVoBar: 1, logTeam: 1, logType: 1 };
   function closest(el, attr) {

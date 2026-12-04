@@ -37,7 +37,7 @@ working on that device.
   steps (player then stat, stat then player, the Assist/Rebound questions, a repeat, a foul, the other team, Undo,
   the Play log). Each step moves on when it's done, or tap Skip. Nothing is saved; **End practice** leaves it.
 - **The pad** has five rows: +2 / +3 / +1 / AST, the misses and STL, OREB / DREB / BLK / TO, then
-  **XP** (extra pass), **STOP** (defensive fast break stop), **CHG** and **GRENADE**, then **FOUL**, **TECH**, **FLAG** (flagrant
+  **STOP** (defensive fast break stop), **CHG** and **GRENADE** (double width), then **FOUL**, **TECH**, **FLAG** (flagrant
   foul) and **CLUTCH**. **GRENADE** asks *Made 3-pointer / Made 2-pointer / Missed*: a made grenade is a normal made shot (a field goal
   attempt and make, with its points) plus a grenade; a missed grenade isn't a shot attempt or a miss in the box
   score (it counts as a grenade try), but it still costs the −0.20 for a shot attempt in Game Score. **CLUTCH** (only in Q4 — the 2nd half when games are played in halves — and overtime; before that the key is greyed
@@ -46,14 +46,14 @@ working on that device.
   (it counts toward fouling out and team fouls) that goes straight to *2 shots · who shoots?*; under NFHS rules the
   player is ejected (Rules → *Ejected at flagrants*, 0 = never; scrimmages default to 0). The opponent's pad has
   FLAG too.
-- **Free throws after a foul:** after any personal foul the strip above the pad guides the free throws.
-  In the bonus it asks straight away *who shoots?* (tap the jersey in the strip, the player card, or their
-  number in the opponent column); before the bonus it first asks *Fouled on a shot? / Their shooting foul?*
-  (No, or any other tap, dismisses it). Then *free throw 1 of 2: Made / Missed* for each shot (*of 2* changes
-  it to 3 or 1; 1-and-1 when the rules have a double bonus), and a missed last shot asks *Rebound?* (ours
-  after their miss is a defensive rebound). Their misses aren't recorded, as before. Scrimmages skip this.
+- **Free throws:** entered like any other play: tap the shooter, then **+1** or **×1** for each shot (the shooter stays
+  selected for the next one). The app no longer asks *Fouled on a shot? / who shoots / made or missed* after a foul, nor
+  *Free throw? / Point only* in scrimmages (`FT_GUIDE` in `js/app.js` brings both back). Extra passes (XP) aren't
+  recorded any more either; games that have them keep them, and Game Score still counts them until its formula changes.
 - **Opponent:** switch to their tab. Tap a jersey number (or **+ Number** to add one), then +1/+2/+3 or
-  FOUL. With no number picked, it's logged to their team.
+  FOUL. With no number picked, it's logged to their team. A number added by mistake can be removed from the number
+  sheet (**+ Add a number** → *Remove a number*, two taps) as long as it has no plays. Their rows turn amber one foul
+  from fouling out, without the words our cards show.
 - **Top bar:** score, team fouls this quarter (slashed boxes), and on the team that shoots: **1 TO BONUS**
   when the other side's next foul is the bonus foul, **BONUS** once it's been reached; and timeouts left (tall pips = full, short pips = 30-second). Tap the timeouts to record one; a
   countdown (1:00 or 0:30) runs in the bottom bar and turns red at zero. Tap it to end early.

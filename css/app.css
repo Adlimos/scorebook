@@ -1523,3 +1523,24 @@ th.has-tip, th.has-tip button { text-decoration: underline dotted; text-underlin
 .gd-sched { bottom: 0.35rem; }
 .home-top + .gameday { margin-top: 1rem; }
 .today-strip + .my-news, .gameday + .my-news { margin-top: 0.2rem; }
+/* Small jersey next to "White jerseys" */
+.gd-shirt.mini { display: inline-block; width: 1.05em; height: 1.2em; vertical-align: -0.22em; margin-right: 0.3em; filter: none; }
+/* Remove an opponent number (keypad sheet) */
+.opp-nums-ed { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; margin-top: 0.9rem; padding-top: 0.7rem; border-top: 1px solid var(--rule); }
+.opp-nums-ed .lab { flex: 1 1 100%; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink2); }
+.onum { min-height: 2.4rem; padding: 0 0.7rem; border: 2px solid var(--rule); border-radius: 0.35rem; background: var(--card); font-family: var(--f-num); font-weight: 700; font-size: 1rem; }
+.onum.used { color: var(--ink2); border-style: dashed; }
+.onum.armed { background: var(--out); border-color: var(--out); color: #fff; }
+/* Game-day box on phones: title across the top, the jersey and the schedule link in a row underneath. */
+@media (max-width: 600px) {
+  .gameday { flex-wrap: wrap; gap: 0.7rem 0.8rem; padding: 0.85rem 0.9rem 0.75rem; }
+  .gameday .ob.gd { width: 2.8rem; height: 2.8rem; }
+  .gameday .gd-txt { flex: 1 1 calc(100% - 4rem); }
+  .gd-title { font-size: 1.3rem; }
+  .gd-when, .gd-note { font-size: 0.92rem; }
+  .gameday .gd-jersey { flex: 1 1 auto; order: 3; padding: 0.6rem 0 0; border-left: 0; border-top: 1px solid #2E3B45; font-size: 1rem; }
+  .gd-jersey span { display: flex; align-items: baseline; gap: 0.35rem; }
+  .gd-jersey small { display: inline; }
+  .gd-shirt { width: 2.6rem; }
+  .gd-sched { position: static; order: 4; align-self: flex-end; margin-left: auto; padding: 0.3rem 0.2rem; }
+}

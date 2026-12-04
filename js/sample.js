@@ -76,7 +76,7 @@
       add('us', shooter, made ? 'make' : 'miss', v, q, extra);
       var others = on.filter(function (id) { return id !== shooter; });
       if (made && r() < 0.55) {
-        if (r() < 0.4) add('us', pick(r, others), 'xp', undefined, q);   // the pass before the assist
+        // (extra passes are no longer recorded)
         add('us', pick(r, others), 'ast', undefined, q);
       }
       if (!made && r() < 0.3) add('us', weighted(r, on, 'rb', styles), 'reb', 'o', q);
