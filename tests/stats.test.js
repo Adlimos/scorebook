@@ -152,6 +152,8 @@ test('sample season: player totals add up to the team, every sheet renders', fun
   var out = ctx.SBSample.build(meta, function () { return 'id' + (++n); });
   var finals = out.games.filter(function (g) { return g.status === 'final'; });
   assert.strictEqual(finals.length, 6);
+  // Every sample game has a full opponent list (more than 10 numbers), so checks run with a big opponent column.
+  out.games.forEach(function (g) { assert.ok((g.oppNums || []).length > 10, g.opponent + ': ' + (g.oppNums || []).length + ' opponent numbers'); });
   var R = S.compute(finals, out.players), pts = 0, ast = 0;
   Object.keys(R.players).forEach(function (id) { pts += R.players[id].line.pts; ast += R.players[id].line.ast; });
   assert.strictEqual(pts, R.team.us.pts);

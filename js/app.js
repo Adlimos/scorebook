@@ -1712,8 +1712,8 @@
     return '<button class="k ' + (cls || '') + (wait ? ' pend' : '') + '" data-a="' + a + '" data-x="' + x + '"><b>' + big + '</b><small>' + small + '</small></button>';
   }
 
-  // Five rows: shots, misses, rebounds and the rest, the extra plays (extra pass, defensive fast break stop,
-  // charge, grenade), then fouls and the clutch shot. Grenade and clutch shot ask what the shot was.
+  // Five rows: shots, misses, rebounds and the rest, the extra plays (defensive fast break stop, charge,
+  // grenade, clutch shot), then fouls (FOUL double width). Grenade and clutch shot ask what the shot was.
   // A clutch shot can only happen in the last regulation period (Q4, or the 2nd half) or overtime.
   function clutchOk(g) { return !!g && g.quarter >= ((g.rules && g.rules.periods) || 4); }
   function ourPad(g) {
@@ -1726,9 +1726,10 @@
       key('act', 'reb:o', 'OREB', 'Off. rebound', 'stat') + key('act', 'reb:d', 'DREB', 'Def. rebound', 'stat') +
       key('act', 'blk:', 'BLK', 'Block', 'stat') + key('act', 'to:', 'TO', 'Turnover', 'stat') +
       key('act', 'dstop:', 'STOP', 'Fast break stop', 'stat') +
-      key('act', 'chg:', 'CHG', 'Took a charge', 'stat') + key('shotAsk', 'grenade', 'GRENADE', 'Made 3 · 2 · or missed', 'stat long wide') +
-      key('act', 'foul:p', 'FOUL', 'Personal foul', 'foul') + key('act', 'foul:t', 'TECH', 'Technical', 'foul') +
-      key('act', 'foul:f', 'FLAG', 'Flagrant foul', 'foul') + (cOk ? key('shotAsk', 'clutch', 'CLUTCH', 'Clutch shot', 'make long') : key('shotAsk', 'clutch', 'CLUTCH', last + ' and OT only', 'stat long off')) +
+      key('act', 'chg:', 'CHG', 'Took a charge', 'stat') + key('shotAsk', 'grenade', 'GRENADE', 'Made 3 · 2 · or missed', 'stat long') +
+      (cOk ? key('shotAsk', 'clutch', 'CLUTCH', 'Clutch shot', 'make long') : key('shotAsk', 'clutch', 'CLUTCH', last + ' and OT only', 'stat long off')) +
+      key('act', 'foul:p', 'FOUL', 'Personal foul', 'foul wide') + key('act', 'foul:t', 'TECH', 'Technical', 'foul') +
+      key('act', 'foul:f', 'FLAG', 'Flagrant foul', 'foul') +
       '</div>';
   }
 
@@ -3402,7 +3403,7 @@
     var g = { id: uid(), seasonId: meta.currentSeasonId, opponent: 'Practice', date: today(), location: '', homeAway: 'home', rules: C.copyRules(meta.settings.rules),
       quarter: 1, status: 'live', events: [], seq: 0, onCourt: five.slice(), appeared: five.slice(), starters: five.slice(),
       roster: ps.map(function (p) { return { id: p.id, num: p.num, first: p.first, last: p.last }; }),
-      oppNums: ['3', '10', '14', '22', '31'], created: Date.now(), publishedUrl: '', publishId: '', subLog: true, type: 'game' };
+      oppNums: ['0', '2', '3', '5', '10', '11', '14', '15', '21', '22', '24', '31', '33'], created: Date.now(), publishedUrl: '', publishId: '', subLog: true, type: 'game' };
     g.rules.shotFoulAward = false;   // the regular free-throw flow
     games.push(g);
     ui.tour = { gid: g.id, i: 0, base: 0, seen: false };
@@ -3851,7 +3852,7 @@
     var g = { id: uid(), seasonId: meta.currentSeasonId, opponent: 'Battery test', date: today(), location: '', homeAway: 'home', rules: C.copyRules(meta.settings.rules),
       quarter: 1, status: 'live', events: [], seq: 0, onCourt: five.slice(), appeared: five.slice(), starters: five.slice(),
       roster: ps.map(function (p) { return { id: p.id, num: p.num, first: p.first, last: p.last }; }),
-      oppNums: ['1', '3', '4', '10', '12', '15', '21', '23', '24', '33'], created: Date.now(), publishedUrl: '', publishId: '', subLog: true, type: 'game' };
+      oppNums: ['1', '3', '4', '5', '10', '12', '15', '21', '23', '24', '30', '33'], created: Date.now(), publishedUrl: '', publishId: '', subLog: true, type: 'game' };
     games.push(g);
     batt = { start: Date.now(), startPct: auto ? null : typed, plays: 0, hidden: 0, hiddenAt: null, game: g.id, auto: auto, level: null, charging: false, tick: 0, plan: plan, seg: plan.segs[0] };
     battBar();

@@ -183,12 +183,12 @@
     // Finished games over the last month: different opponents, rotations and results.
     // [days ago, opponent, side, location, their numbers, seed, strength (+ helps us), rotation]
     var PAST = [
-      [-32, 'Hackley', 'away', 'Hackley Gym', ['1', '4', '5', '11', '20', '24', '33'], 20261025, 0.04, [[3, 4, 0, 1], [0, 2, 2, 3]]],
-      [-26, 'Poly Prep', 'home', 'Dalton Main Gym', ['3', '10', '12', '14', '22', '30'], 20261031, -0.06, [[1, 4, 0, 3], [2, 3, 1, 2]]],
-      [-20, 'Collegiate', 'away', 'Collegiate Gym', ['2', '5', '13', '21', '23', '34'], 20261106, 0.02, [[3, 4, 1, 0], [0, 1, 2, 4]]],
-      [-14, 'Horace Mann', 'home', 'Dalton Main Gym', ['0', '1', '10', '15', '25', '32'], 20261112, -0.01, [[2, 4, 0, 1], [1, 3, 3, 2]]],
-      [-9, 'Fieldston', 'away', 'Fieldston Gym', ['3', '6', '11', '14', '20', '42'], 20261117, 0.08, [[3, 4, 0, 1], [0, 1, 4, 3]]],
-      [-4, 'Riverdale', 'home', 'Dalton Main Gym', ['2', '4', '10', '12', '15', '21', '23'], 20261120, 0, [[3, 4, 0, 1], [1, 2, 2, 0]]]
+      [-32, 'Hackley', 'away', 'Hackley Gym', ['0', '1', '4', '5', '11', '15', '20', '24', '25', '31', '33', '35', '40'], 20261025, 0.04, [[3, 4, 0, 1], [0, 2, 2, 3]]],
+      [-26, 'Poly Prep', 'home', 'Dalton Main Gym', ['0', '3', '10', '12', '14', '15', '22', '24', '25', '30', '31', '35', '40'], 20261031, -0.06, [[1, 4, 0, 3], [2, 3, 1, 2]]],
+      [-20, 'Collegiate', 'away', 'Collegiate Gym', ['0', '2', '5', '13', '15', '21', '23', '24', '25', '31', '34', '35', '40'], 20261106, 0.02, [[3, 4, 1, 0], [0, 1, 2, 4]]],
+      [-14, 'Horace Mann', 'home', 'Dalton Main Gym', ['0', '1', '10', '15', '24', '25', '31', '32', '35', '40', '44', '50', '52'], 20261112, -0.01, [[2, 4, 0, 1], [1, 3, 3, 2]]],
+      [-9, 'Fieldston', 'away', 'Fieldston Gym', ['0', '3', '6', '11', '14', '15', '20', '24', '25', '31', '35', '40', '42'], 20261117, 0.08, [[3, 4, 0, 1], [0, 1, 4, 3]]],
+      [-4, 'Riverdale', 'home', 'Dalton Main Gym', ['0', '2', '4', '10', '12', '15', '21', '23', '24', '25', '31', '35', '40'], 20261120, 0, [[3, 4, 0, 1], [1, 2, 2, 0]]]
     ];
     var finals = PAST.map(function (x) {
       var g = baseGame(uid(), seasonId, rules, ids, { opponent: x[1], date: dateOffset(x[0]), location: x[3], homeAway: x[2], oppNums: x[4] });
@@ -211,7 +211,7 @@
     // Game in progress: early Q3, with fouls piling up so the warning states are visible.
     var g2 = baseGame(uid(), seasonId, rules, ids, {
       opponent: 'Trinity', date: dateOffset(0), location: 'Trinity Upper Gym', homeAway: 'away',
-      oppNums: ['1', '3', '7', '13', '20', '32']
+      oppNums: ['0', '1', '3', '7', '13', '15', '20', '24', '25', '31', '32', '35', '40']
     });
     g2.roster = snap;
     simulate(g2, [

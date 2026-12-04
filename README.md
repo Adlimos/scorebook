@@ -37,8 +37,8 @@ working on that device.
   steps (player then stat, stat then player, the Assist/Rebound questions, a repeat, a foul, the other team, Undo,
   the Play log). Each step moves on when it's done, or tap Skip. Nothing is saved; **End practice** leaves it.
 - **The pad** has five rows: +2 / +3 / +1 / AST, the misses and STL, OREB / DREB / BLK / TO, then
-  **STOP** (defensive fast break stop), **CHG** and **GRENADE** (double width), then **FOUL**, **TECH**, **FLAG** (flagrant
-  foul) and **CLUTCH**. **GRENADE** asks *Made 3-pointer / Made 2-pointer / Missed*: a made grenade is a normal made shot (a field goal
+  **STOP** (defensive fast break stop), **CHG**, **GRENADE** and **CLUTCH**, then **FOUL** (double width), **TECH** and
+  **FLAG** (flagrant foul). **GRENADE** asks *Made 3-pointer / Made 2-pointer / Missed*: a made grenade is a normal made shot (a field goal
   attempt and make, with its points) plus a grenade; a missed grenade isn't a shot attempt or a miss in the box
   score (it counts as a grenade try), but it still costs the −0.20 for a shot attempt in Game Score. **CLUTCH** (only in Q4 — the 2nd half when games are played in halves — and overtime; before that the key is greyed
   out) is a made shot (a normal field goal attempt and make) with 30 seconds or less left and the score within 8: it asks *Made 2 / Made 3*
@@ -518,7 +518,7 @@ and the same publish key.
 node tools/serve.js        # http://localhost:8080
 node tests/core.test.js    # stat and rules tests
 node tests/schedule.test.js  # schedule import tests
-node tests/stats.test.js   # season stats tests
+node tests/stats.test.js   # season stats tests (the sample games all have 13 opponent numbers; checks use more than 10)
 # logo and icons: icons/tiger-source.png is the original tiger. tools/render-logo.html draws the cleaned-up
 # tiger.png (header, launch screen, reports, stat sheets), favicon-64.png and the app icons from it; open
 # http://localhost:8080/tools/render-logo.html, run a receiver on port 8099 for those names, then press Save.
