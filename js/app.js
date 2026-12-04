@@ -716,8 +716,6 @@
     if (!syncing || pulledNow) seedPractice();
     // On a game day the game-day box takes the place of the Today / Tomorrow / Practice schedule row.
     var gdBox = gameDayBox();
-    h.push(gdBox);
-    h.push(myNewsCard());
     h.push('<div class="home-top">');
     live.forEach(function (g) {
       var c = C.computeGame(g);
@@ -730,7 +728,9 @@
       '<div><b class="num">' + (s.team.gp ? (s.team.pf / s.team.gp).toFixed(1) : '—') + '</b><span>Pts / game</span></div>' +
       '<div><b class="num">' + (s.team.gp ? (s.team.pa / s.team.gp).toFixed(1) : '—') + '</b><span>Allowed</span></div></div>');
     h.push('</div>');
-    if (!gdBox) h.push(todayStrip());
+    // Record first, then the game-day box (or Today / Tomorrow), then a player's news.
+    h.push(gdBox ? gdBox : todayStrip());
+    h.push(myNewsCard());
 
     var next = upcoming().slice(0, 3);
     if (next.length) {

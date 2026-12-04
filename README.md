@@ -88,7 +88,7 @@ working on that device.
   ejects them (red card, EJECTED). In the box score, **EJ** = ejected and **FO** = fouled out.
 
 **Game day:** on a day with a game on the game schedule (or a *Game day* entry in the practice schedule) that hasn't
-started yet, Home opens with a big box: the opponent and logo, time, home or away, and the day's note (e.g. where to
+started yet, Home shows a big box right under the record: the opponent and logo, time, home or away, and the day's note (e.g. where to
 meet). On those days it takes the place of the Today / Tomorrow row, with a small **Practice schedule ›** link in its
 corner. Once the game starts, the live game card takes over (and the Today / Tomorrow row comes back).
 The box, the Today/Tomorrow line and the practice schedule also say which **jerseys** to wear: white at home and

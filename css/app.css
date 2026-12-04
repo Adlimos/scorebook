@@ -1521,3 +1521,5 @@ th.has-tip, th.has-tip button { text-decoration: underline dotted; text-underlin
 @media (max-width: 600px) { .gd-shirt { width: 3.4rem; } }
 .gameday { padding-bottom: 2rem; }
 .gd-sched { bottom: 0.35rem; }
+.home-top + .gameday { margin-top: 1rem; }
+.today-strip + .my-news, .gameday + .my-news { margin-top: 0.2rem; }
