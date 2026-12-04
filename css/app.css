@@ -1493,3 +1493,18 @@ th.has-tip, th.has-tip button { text-decoration: underline dotted; text-underlin
 @media (max-width: 600px) { .book-roster.two { grid-template-columns: 1fr; } }
 .card .nm small.wline { overflow: visible; }
 .card .nm small.wline .tag-warn { font-size: 0.78rem; padding: 0.05rem 0.35rem; }
+
+/* ---------- Jersey color on game days ---------- */
+.jsw { display: inline-block; width: 1.1em; height: 1.1em; vertical-align: -0.2em; margin-right: 0.25em; }
+.jchip { white-space: nowrap; font-weight: 700; }
+.gameday .gd-txt { flex: 1; }
+.gd-jersey { flex: none; display: flex; align-items: center; gap: 0.55rem; padding-left: 1rem; border-left: 1px solid #2E3B45; font-size: 1.15rem; font-weight: 700; }
+.gd-jersey small { display: block; font-size: 0.7rem; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: #9FB2B0; }
+.jsw.big { width: 2.8rem; height: 2.8rem; margin: 0; }
+.prac-j { display: flex; align-items: center; gap: 0.4rem; }
+.prac-j label { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink2); }
+.prac-j select { width: auto; }
+@media (max-width: 600px) { .gameday { flex-wrap: wrap; } .gd-jersey { border-left: 0; padding-left: 0; } }
+.games.prac .prac-game { order: 2; }
+.games.prac .prac-j, .games.prac .jchip { order: 3; flex: 1 1 100%; padding-left: 0.2rem; }
+.games.prac .jchip { font-size: 0.9rem; }

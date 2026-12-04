@@ -90,6 +90,10 @@ working on that device.
 **Game day:** on a day with a game on the game schedule (or a *Game day* entry in the practice schedule) that hasn't
 started yet, Home opens with a big box: the opponent and logo, time, home or away, and the day's note (e.g. where to
 meet). Once the game starts, the live game card takes over.
+The box, the Today/Tomorrow line and the practice schedule also say which **jerseys** to wear: white at home and
+black away by default (home or away comes from the game schedule, or the game-day note). Full-access accounts can
+change it for any game day on the practice schedule (White, Black or Blue); scheduled games in the next three weeks
+get a row there for it even without a note.
 
 **New for players:** a player's page shows what's new from their latest game: season highs (points, rebounds,
 assists, steals, blocks, 3-pointers, Game Score), firsts (first 3-pointer, first double-double) and season milestones

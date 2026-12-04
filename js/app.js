@@ -2106,6 +2106,24 @@
   function practiceOn(date) { return (meta.practice || []).filter(function (x) { return x.date === date; })[0] || null; }
   function gamesOn(date) { return (meta.schedule || []).filter(function (x) { return x.date === date && x.seasonId === meta.currentSeasonId; }); }
   function addDays(iso, n) { var p = iso.split('-'), d = new Date(+p[0], +p[1] - 1, +p[2] + n); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+  // Jersey for a game day: white at home, black away, unless the practice entry for that day says otherwise
+  // (pr.jersey). Home or away comes from the game schedule, else the entry (pr.ha, or "away"/"@" in its text).
+  var JERSEYS = [['white', 'White'], ['black', 'Black'], ['blue', 'Blue']];
+  function jerseyName(c) { for (var i = 0; i < JERSEYS.length; i++) if (JERSEYS[i][0] === c) return JERSEYS[i][1]; return c; }
+  function jerseyFor(date) {
+    var gs = gamesOn(date)[0], pr = practiceOn(date);
+    if (!gs && !(pr && pr.kind === 'game')) return null;
+    var ha = gs ? (gs.homeAway === 'away' ? 'away' : 'home') : pr.ha || (/\baway\b|@/i.test((pr.game || '') + ' ' + (pr.details || '')) ? 'away' : 'home');
+    var def = ha === 'away' ? 'black' : 'white';
+    return { color: (pr && pr.jersey) || def, def: def, ha: ha, changed: !!(pr && pr.jersey && pr.jersey !== def) };
+  }
+  // A small jersey (tank top) in that color.
+  function jerseyIcon(c, big) {
+    var fill = { white: '#fff', black: '#11181D', blue: '#2340C8' }[c] || '#fff';
+    return '<svg class="jsw' + (big ? ' big' : '') + '" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 2h3a1.5 1.5 0 0 0 3 0h3l1.2 5.2-2.2 1V22h-11V8.2l-2.2-1z" fill="' + fill +
+      '" stroke="' + (c === 'black' ? '#6B7880' : '#8A979C') + '" stroke-width="1.3" stroke-linejoin="round"/></svg>';
+  }
+  function jerseyChip(j) { return '<span class="jchip">' + jerseyIcon(j.color) + esc(jerseyName(j.color)) + ' jerseys</span>'; }
   // One day's line: the scheduled game(s) first on a game day, then the practice entry.
   function dayText(date) {
     var gs = gamesOn(date), pr = practiceOn(date), out = [];
@@ -2113,6 +2131,8 @@
     // (pr.game: the game as the coach wrote it, shown only when it isn't on the game schedule.)
     if (pr && pr.kind === 'game' && !gs.length && pr.game) out.push('<b>Game:</b> ' + esc(pr.game));
     if (pr && (pr.details || !(pr.kind === 'game' && out.length))) out.push((pr.kind === 'game' && out.length ? '' : '<b>' + esc(kindLabel(pr.kind)) + (pr.details ? ':' : '') + '</b> ') + esc(pr.details || ''));
+    var j = jerseyFor(date);
+    if (j) out.push(jerseyChip(j));
     return out.join(' · ');
   }
   function todayStrip() {
@@ -2125,16 +2145,30 @@
   screens.practice = function () {
     var t = today(), edit = !viewer && !playerAcct, h = [pageHead('Practice schedule', backBtn('#home', 'Home'), '')];
     h.push('<div class="pg-bd"><p class="note">Practices, days off and game-day notes. Games themselves stay on the game schedule; on a game day this only adds its note (e.g. when to meet).</p>');
-    var list = (meta.practice || []).filter(function (x) { return x.date >= t; }).sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
+    var list = (meta.practice || []).filter(function (x) { return x.date >= t; });
+    // Scheduled games in the next three weeks without an entry get a row too, for their jersey.
+    var horizon = addDays(t, 21);
+    (meta.schedule || []).forEach(function (x) {
+      if (x.seasonId === meta.currentSeasonId && x.date >= t && x.date <= horizon && !practiceOn(x.date) && !list.some(function (y) { return y.date === x.date; }))
+        list.push({ id: '', date: x.date, kind: 'game', details: '', virtual: true });
+    });
+    list.sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
     if (!list.length) h.push('<p class="note">Nothing coming up.</p>');
     else h.push('<ul class="games prac">' + list.map(function (x) {
-      var gs = gamesOn(x.date), armed = ui.armed === 'pr' + x.id;
+      var gs = gamesOn(x.date), armed = ui.armed === 'pr' + x.id, j = jerseyFor(x.date), key = x.virtual ? 'data-pracnew="' + x.date + '"' : 'data-x="' + x.id + '"';
+      var jsel = j && edit ? '<span class="prac-j"><label>Jersey</label><select data-prac="jersey" ' + key + '><option value="">' + jerseyName(j.def) + ' (' + j.ha + ' default)</option>' +
+        JERSEYS.map(function (c) { return '<option value="' + c[0] + '"' + (x.jersey === c[0] ? ' selected' : '') + '>' + c[1] + '</option>'; }).join('') + '</select>' +
+        (!gs.length && !x.virtual ? '<select data-prac="ha" ' + key + '><option value="">' + (j.ha === 'away' ? 'Away' : 'Home') + ' (from the note)</option><option value="home"' + (x.ha === 'home' ? ' selected' : '') +
+          '>Home</option><option value="away"' + (x.ha === 'away' ? ' selected' : '') + '>Away</option></select>' : '') + '</span>' : j ? jerseyChip(j) : '';
+      if (x.virtual) return '<li class="sch-row' + (x.date === t ? ' is-today' : '') + '"><span class="sch-when"><b>' + esc(weekday(x.date) + ' ' + R.fmtDate(x.date).replace(/, \d{4}$/, '')) + '</b><small>' +
+        (x.date === t ? 'Today' : 'Game day') + '</small></span><span class="op">Game day</span>' + jsel +
+        '<small class="prac-game">Game: ' + gs.map(function (g) { return (g.homeAway === 'away' ? '@ ' : 'vs ') + esc(g.opponent) + (g.time ? ' ' + esc(g.time) : ''); }).join(', ') + '</small></li>';
       return '<li class="sch-row' + (x.date === t ? ' is-today' : '') + '"><span class="sch-when"><b>' + esc(weekday(x.date) + ' ' + R.fmtDate(x.date).replace(/, \d{4}$/, '')) + '</b><small>' +
         (x.date === t ? 'Today' : esc(kindLabel(x.kind))) + '</small></span>' +
         (edit ? '<span class="prac-ed"><select data-prac="kind" data-x="' + x.id + '">' + PRACTICE_KINDS.map(function (k) { return '<option value="' + k[0] + '"' + (x.kind === k[0] ? ' selected' : '') + '>' + k[1] + '</option>'; }).join('') +
           '</select><input data-prac="details" data-x="' + x.id + '" value="' + esc(x.details || '') + '" placeholder="(no details)" autocomplete="off"></span>' +
           '<button class="btn sm' + (armed ? ' danger armed' : ' ghost') + '" data-a="practiceRm" data-x="' + x.id + '">' + (armed ? 'Confirm' : 'Remove') + '</button>'
-          : '<span class="op">' + esc(kindLabel(x.kind)) + (x.details ? ' · ' + esc(x.details) : '') + '</span>') +
+          : '<span class="op">' + esc(kindLabel(x.kind)) + (x.details ? ' · ' + esc(x.details) : '') + '</span>') + jsel +
         (!gs.length && x.game ? '<small class="prac-game">Game: ' + esc(x.game) + '</small>' : '') + (gs.length ? '<small class="prac-game">Game: ' + gs.map(function (g) { return (g.homeAway === 'away' ? '@ ' : 'vs ') + esc(g.opponent) + (g.time ? ' ' + esc(g.time) : ''); }).join(', ') + '</small>' : '') + '</li>';
     }).join('') + '</ul>');
     if (edit) h.push('<h2>Add a day</h2><div class="form prac-add"><div class="fld xs" style="flex-basis:10rem"><label for="pr-date">Date</label><input id="pr-date" type="date" value="' + esc(ui.prDate || t) + '"></div>' +
@@ -2179,7 +2213,8 @@
     return '<div class="gameday">' + (opp ? oppBadge(opp, 'gd') : '<span class="ob ob-init gd">GD</span>') +
       '<div class="gd-txt"><span class="gd-eye">Game day · today</span><b class="gd-title">' + title + '</b>' +
       (bits.length ? '<span class="gd-when">' + bits.join(' · ') + '</span>' : '') +
-      (pr && pr.details ? '<span class="gd-note">' + esc(pr.details) + '</span>' : '') + '</div></div>';
+      (pr && pr.details ? '<span class="gd-note">' + esc(pr.details) + '</span>' : '') + '</div>' +
+      (jerseyFor(t) ? '<div class="gd-jersey">' + jerseyIcon(jerseyFor(t).color, true) + '<span>' + esc(jerseyName(jerseyFor(t).color)) + '<small>jerseys</small></span></div>' : '') + '</div>';
   }
   // ----- Home, signed-in player: new season highs and milestones from their latest game (within 10 days) -----
   function myNewsCard() {
@@ -3978,8 +4013,9 @@
       try { if (el.value.trim()) localStorage.setItem('sb-device-name', el.value.trim().slice(0, 30)); else localStorage.removeItem('sb-device-name'); } catch (e) {}
       toast('Saved: this device is “' + deviceName() + '”.');
     } else if ((k = el.getAttribute('data-prac'))) {
-      var pe = (meta.practice || []).filter(function (x) { return x.id === el.getAttribute('data-x'); })[0];
-      if (pe) { pe[k] = el.value.trim(); saveMeta(); if (k === 'kind') render(); }
+      var pd = el.getAttribute('data-pracnew'), pe = pd ? null : (meta.practice || []).filter(function (x) { return x.id === el.getAttribute('data-x'); })[0];
+      if (pd) { meta.practice = meta.practice || []; pe = { id: uid(), date: pd, kind: 'game', details: '' }; meta.practice.push(pe); }
+      if (pe) { pe[k] = el.value.trim(); if (!pe[k] && (k === 'jersey' || k === 'ha')) delete pe[k]; saveMeta(); if (k !== 'details') render(); }
     } else if (el.getAttribute('data-statfilter')) {
       ui.statFilter = el.value; render();
     } else if ((k = el.getAttribute('data-draft'))) {
