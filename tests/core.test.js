@@ -362,6 +362,19 @@ test('practice schedule: merged by id like the other lists, deletions stick', fu
   assert.deepStrictEqual(r.meta.practice.map(function (p) { return p.id; }).sort(), ['p1', 'p3']);
 });
 
+test('periods played: on court for a play, or subbed in during the period', function () {
+  var g = { subLog: true, status: 'final', starters: ['a', 'b', 'c', 'd', 'e'], events: [
+    ev(1, 'us', 'a', 'make', 2), { s: 90, q: 1, tm: 'us', p: 'e', t: 'sub', v: 'out' }, { s: 91, q: 1, tm: 'us', p: 'f', t: 'sub', v: 'in' },
+    ev(2, 'them', '4', 'make', 2), { s: 92, q: 3, tm: 'us', p: 'f', t: 'sub', v: 'out' }, { s: 93, q: 3, tm: 'us', p: 'e', t: 'sub', v: 'in' },
+    ev(3, 'us', 'b', 'make', 3), ev(4, 'us', 'e', 'make', 2)
+  ] };
+  var pp = SB.periodsPlayed(g);
+  assert.deepStrictEqual(Object.keys(pp.a).sort(), ['1', '2', '3', '4']);
+  assert.deepStrictEqual(Object.keys(pp.e).sort(), ['1', '3', '4']);   // started, off in Q1, back in Q3
+  assert.deepStrictEqual(Object.keys(pp.f).sort(), ['1', '2']);        // in during Q1, off at the start of Q3
+  assert.strictEqual(SB.periodsPlayed({ subLog: false, events: [] }), null);
+});
+
 var failed = 0;
 tests.forEach(function (t) {
   try { t[1](); console.log('ok   ' + t[0]); }

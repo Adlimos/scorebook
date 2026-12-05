@@ -131,6 +131,10 @@ jersey with points in each quarter, who fouled out and their timeouts). **Print*
 **Both pages** prints the Game sheet once, then a Dalton stats sheet and an opponent stats sheet, each under a
 colored banner, with nothing repeated. Saved files and published links carry everything on one page.
 
+**Quarters played:** each game report (and the live **Box score**) has a table of the quarters (or halves) every
+player was on the court: ● for each one, **S** for starters and the total. A player counts for a quarter when they
+were on court for any play in it or came in during it (from the logged subs; `SBCore.periodsPlayed`).
+
 **A game opens straight on its detailed stats** (the Dalton page, with the opponent's page one tap away). The
 Overview page is no longer shown in the app; **Print** can still print it as one page.
 

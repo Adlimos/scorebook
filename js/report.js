@@ -70,6 +70,7 @@
     '.rpt .rpt-band span{margin-left:auto;font-size:0.8rem;opacity:0.85}',
     '.rpt .rpt-band img{width:1.9rem;height:1.9rem;border-radius:50%;background:#fff}',
     '.rpt .rpt-band.game{background:var(--ink)}.rpt .rpt-band.us{background:var(--accent)}.rpt .rpt-band.them{background:#4A5A60}',
+    '.rpt table.qp td.on{color:var(--accent);font-size:1.05rem}.rpt table.qp td.q0{color:#B8C4C1}.rpt table.qp .st{display:inline-block;padding:0 0.3rem;border-radius:0.2rem;background:var(--accent);color:#fff;font-size:0.62rem;font-weight:700;vertical-align:middle}',
     '.rpt h2 small{font-weight:400;letter-spacing:0.04em;text-transform:none;color:var(--ink2);margin-left:0.3rem}',
     '.rpt .rpt-ologo{flex:none;width:3.2rem;height:3.2rem;border-radius:50%;align-self:center;box-shadow:0 0 0 1px var(--rule)}',
     '.rpt .kp{display:grid;grid-template-columns:repeat(auto-fit,minmax(6.4rem,1fr));margin-top:0.9rem;border-top:1px solid var(--rule);border-left:1px solid var(--rule)}',
@@ -279,6 +280,23 @@
     for (q = 0; q < n; q++) { tot += '<td>' + c.byPeriod.us[q] + '</td>'; run += c.byPeriod.us[q]; cum += '<td class="dim">' + run + '</td>'; }
     h.push('<tr class="tot"><td class="l" colspan="2">Team</td>' + tot + '<td>' + c.score.us + '</td></tr>');
     if (!c.rules.scoreResets) h.push('<tr class="pct"><td class="l" colspan="2">Running total</td>' + cum + '<td></td></tr>');
+    h.push('</tbody></table></div>');
+    return h.join('');
+  }
+  // Which periods each player was on the court (● = played), starters marked. Only for games that logged their subs.
+  function quartersPlayed(game, meta, c, names) {
+    var pp = C.periodsPlayed(game);
+    if (!pp) return '';
+    var n = Math.max(c.periods, game.quarter || 1), q, head = '', st = game.starters || [];
+    for (q = 1; q <= n; q++) head += '<th>' + C.periodLabel(q, c.rules) + '</th>';
+    var rows = boxPlayers(game, meta, c).filter(function (r) { return r.id && pp[r.id]; });
+    if (!rows.length) return '';
+    var h = ['<div class="tw"><table class="qp"><thead><tr><th class="l">#</th><th class="l">Player</th>' + head + '<th class="b">' + (c.rules.periods === 2 ? 'HALVES' : 'QTRS') + '</th></tr></thead><tbody>'];
+    rows.forEach(function (r) {
+      var qs = '', k = 0;
+      for (q = 1; q <= n; q++) { var on = pp[r.id][q]; if (on) k++; qs += '<td' + (on ? ' class="on"' : ' class="q0"') + '>' + (on ? '●' : '·') + '</td>'; }
+      h.push('<tr><td class="jr">' + esc(r.num) + '</td><td class="nm">' + esc(playerName(r.p, names)) + (st.indexOf(r.id) >= 0 ? ' <span class="st">S</span>' : '') + '</td>' + qs + '<td class="b">' + k + '</td></tr>');
+    });
     h.push('</tbody></table></div>');
     return h.join('');
   }
@@ -718,6 +736,8 @@
       if (mc) h.push('<h2>Score margin</h2>' + mc);
       h.push('<h2>' + esc(meta.team.name) + '</h2>' + ourBox(game, meta, c, names, base));
       h.push('<h2>' + esc(meta.team.name) + ' points by ' + (c.rules.periods === 2 ? 'half' : 'quarter') + ' <small>for checking against the other book</small></h2>' + ourQuarters(game, meta, c, names));
+      var qpb = quartersPlayed(game, meta, c, names);
+      if (qpb) h.push('<h2>' + (c.rules.periods === 2 ? 'Halves' : 'Quarters') + ' played <small>● = on the court · S = started</small></h2>' + qpb);
       h.push('<h2>Game Score</h2>' + gsBars(game, meta, c, names, base));
       h.push('<div class="rpt-grid"><div><h2>Head to head</h2>' + headToHead(game, meta, c) + '</div><div><h2>Game flow</h2>' + flowBlock(game, meta, c, names, base) + '</div></div>');
       h.push('<div class="rpt-grid"><div><h2>Who scored · ' + esc(meta.team.short || meta.team.name) + '</h2>' + scorerBars(ourRows) + '</div><div><h2>Who scored · ' + esc(oppName(game)) + '</h2>' + scorerBars(oppRows) + '</div></div>');
@@ -743,6 +763,8 @@
       h.push('<h2>' + esc(meta.team.name) + ' at a glance</h2>' + glance(game, meta, c));
       h.push('<h2>' + esc(meta.team.name) + ' box score</h2>' + ourBox(game, meta, c, names, base));
       h.push('<h2>' + esc(meta.team.name) + ' points by ' + (c.rules.periods === 2 ? 'half' : 'quarter') + ' <small>for checking against the other book</small></h2>' + ourQuarters(game, meta, c, names));
+      var qpu = quartersPlayed(game, meta, c, names);
+      if (qpu) h.push('<h2>' + (c.rules.periods === 2 ? 'Halves' : 'Quarters') + ' played <small>● = on the court · S = started</small></h2>' + qpu);
       h.push('<h2>Game Score <small>0–100</small></h2>' + gsBars(game, meta, c, names, base) + gsLegend());
       h.push('<div class="rpt-grid"><div><h2>Who scored · ' + esc(meta.team.name) + '</h2>' + scorerBars(ourRows) + '</div>' +
         (lu ? '<div><h2>' + esc(meta.team.name) + ' lineups used</h2>' + lu + '</div>' : '') + '</div>');
@@ -909,7 +931,8 @@
   function liveBox(game, meta, names, side, base) {
     var c = C.computeGame(game);
     return '<article class="rpt rpt-mini">' + lineScore(game, meta, c) + (side === 'them' ? '<h2>' + esc(oppName(game)) + ' by jersey</h2>' + oppBoxFull(game, c)
-      : '<h2>' + esc(meta.team.name) + '</h2>' + ourBox(game, meta, c, names, base) + '<h2>Points by ' + (c.rules.periods === 2 ? 'half' : 'quarter') + '</h2>' + ourQuarters(game, meta, c, names)) + '</article>';
+      : '<h2>' + esc(meta.team.name) + '</h2>' + ourBox(game, meta, c, names, base) + '<h2>Points by ' + (c.rules.periods === 2 ? 'half' : 'quarter') + '</h2>' + ourQuarters(game, meta, c, names) +
+        (C.periodsPlayed(game) ? '<h2>' + (c.rules.periods === 2 ? 'Halves' : 'Quarters') + ' played</h2>' + quartersPlayed(game, meta, c, names) : '')) + '</article>';
   }
 
   root.SBReport = {

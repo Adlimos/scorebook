@@ -270,6 +270,22 @@
 
   function lineupAfter(game) { return replayLineup(game); }
 
+  // The periods each player was on the court: { id: { 1: true, 2: true, … } }. A player counts for a period when
+  // they're on court for any play in it, or come in during it. Needs a game that logged its subs (null otherwise).
+  function periodsPlayed(game) {
+    if (!game.subLog) return null;
+    var out = {};
+    function mark(id, q) { if (!id) return; (out[id] = out[id] || {})[q] = true; }
+    (game.starters || []).forEach(function (id) { mark(id, 1); });
+    replayLineup(game, function (e, on) {
+      if (e.t === 'sub') { if (e.v === 'in') mark(e.p, e.q); return; }
+      on.forEach(function (id) { mark(id, e.q); });
+    });
+    // The current period of a live game counts for whoever is on court now, plays or not.
+    if (game.status !== 'final' && game.quarter) (game.onCourt || []).forEach(function (id) { mark(id, game.quarter); });
+    return out;
+  }
+
   // Plus/minus: our points minus theirs while each player was on court.
   // Needs a game that logged its subs (subLog); null otherwise. Players who never played are absent.
   function plusMinus(game) {
@@ -593,6 +609,7 @@
     coachStatus: coachStatus,
     lineupAfter: lineupAfter,
     plusMinus: plusMinus,
+    periodsPlayed: periodsPlayed,
     replayLineup: replayLineup,
     applyToLine: applyToLine,
     addLines: addLines,
