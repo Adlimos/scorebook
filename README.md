@@ -501,6 +501,11 @@ every header stays on one line, the stat tabs scroll sideways, and the
 stat sheets, reports and player pages stack into one column. The scoring screen needs a tablet or laptop, so on
 a phone (any account) a live game opens as its live overview instead, and New game and Start game aren't shown. Saved and published reports fit phones too.
 
+**Add to Home Screen tip:** on a phone, from the second time the app is opened in that browser, a card explains how
+to add it to the home screen (iPhone: **Share** → **Add to Home Screen** → **Add**; Android: **⋮** → **Add to Home
+screen**, with an **Install now** button where Chrome offers one). **Got it** hides it for good, **Later** brings it
+back three opens on. It never shows once the app runs from the home screen, or on tablets and computers.
+
 **Offline:** once an account has signed in online on a tablet, the app opens there with no internet:
 the sign-in and the "allowed" answer are remembered, and it starts straight from the tablet's copy
 without waiting on the network. Everything scored offline uploads when the tablet is back online, and

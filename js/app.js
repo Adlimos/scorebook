@@ -388,12 +388,48 @@
     });
   }
 
+  // "Add to Home Screen" tip: counted per open in this browser; shown on a phone from the second open on, unless the
+  // app already runs from the home screen. "Got it" hides it for good; "Later" shows it again three opens on.
+  var installEvt = null;
+  window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); installEvt = e; });
+  function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  function homeScreenTip() {
+    var standalone = window.navigator.standalone === true || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+    var opens = (parseInt(lsGet('sb-opens'), 10) || 0) + 1;
+    lsSet('sb-opens', String(opens));
+    if (standalone || testMode || !phoneNow() || lsGet('sb-a2hs') === 'done' || opens < 2 || opens < (parseInt(lsGet('sb-a2hs-after'), 10) || 0)) return;
+    var ua = navigator.userAgent || '', ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && 'ontouchend' in document);
+    var share = '<svg class="a2hs-ic" viewBox="0 0 24 24" aria-label="Share"><path d="M12 3v12M8 7l4-4 4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>' +
+      '<path d="M7 10H5.5A1.5 1.5 0 0 0 4 11.5v8A1.5 1.5 0 0 0 5.5 21h13a1.5 1.5 0 0 0 1.5-1.5v-8A1.5 1.5 0 0 0 18.5 10H17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+    var plus = '<svg class="a2hs-ic" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 8v8M8 12h8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+    var steps = ios
+      ? '<ol class="a2hs-steps"><li>Tap <b>Share</b> ' + share + ' at the bottom of Safari (top right on iPad).</li><li>Scroll down and tap <b>Add to Home Screen</b> ' + plus + '.</li><li>Tap <b>Add</b>.</li></ol>'
+      : '<ol class="a2hs-steps"><li>Tap the <b>⋮</b> menu at the top right of Chrome.</li><li>Tap <b>Add to Home screen</b> (or <b>Install app</b>).</li><li>Tap <b>Add</b> / <b>Install</b>.</li></ol>';
+    var el = document.createElement('div');
+    el.className = 'a2hs-wrap';
+    el.innerHTML = '<div class="a2hs" role="dialog" aria-labelledby="a2hs-t"><img src="icons/icon-192.png" alt="" class="a2hs-logo"><h3 id="a2hs-t">Add Scorebook to your Home Screen</h3>' +
+      '<p>It opens like an app: full screen, one tap away, and quicker to load.</p>' + steps +
+      '<div class="a2hs-ft">' + (installEvt ? '<button class="btn pri" data-k="install">Install now</button>' : '') +
+      '<button class="btn" data-k="later">Later</button><button class="btn' + (installEvt ? '' : ' pri') + '" data-k="done">Got it</button></div></div>';
+    document.body.appendChild(el);
+    el.addEventListener('click', function (ev) {
+      var k = ev.target.closest && ev.target.closest('[data-k]') && ev.target.closest('[data-k]').getAttribute('data-k');
+      if (!k && ev.target !== el) return;
+      if (k === 'install' && installEvt) { installEvt.prompt(); installEvt = null; lsSet('sb-a2hs', 'done'); }
+      else if (k === 'done') lsSet('sb-a2hs', 'done');
+      else lsSet('sb-a2hs-after', String(opens + 3));   // Later, or a tap outside
+      el.remove();
+    });
+  }
+
   // Shows the app (once): listeners, first screen, end of the launch animation.
   var appOpen = false;
   function openApp() {
     if (appOpen) { onRoute(); return; }
     appOpen = true;
     applyTheme();
+    setTimeout(homeScreenTip, 2500);   // after the launch animation
     window.addEventListener('hashchange', onRoute);
     window.addEventListener('resize', fitScale);
     hideSplash();

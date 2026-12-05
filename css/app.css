@@ -1555,3 +1555,15 @@ th.has-tip, th.has-tip button { text-decoration: underline dotted; text-underlin
 .rel-bar .btn { width: auto; flex: none; }
 .tag-hidden { display: inline-block; vertical-align: middle; margin-left: 0.35rem; padding: 0 0.35rem; border-radius: 0.2rem; background: var(--warn-soft); color: #8A5A00;
   font-size: 0.65rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
+
+/* ---------- "Add to Home Screen" tip (phones) ---------- */
+.a2hs-wrap { position: fixed; inset: 0; z-index: 60; display: flex; align-items: flex-end; justify-content: center; padding: 1rem; background: rgba(16, 24, 32, 0.55); }
+.a2hs { width: 100%; max-width: 26rem; padding: 1.2rem 1.2rem 1rem; border-radius: 1rem; background: var(--card); color: var(--ink); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3); text-align: center; }
+.a2hs-logo { width: 3.6rem; height: 3.6rem; border-radius: 0.9rem; }
+.a2hs h3 { margin: 0.5rem 0 0.3rem; font-size: 1.15rem; }
+.a2hs p { margin: 0 0 0.8rem; color: var(--ink2); font-size: 0.92rem; }
+.a2hs-steps { margin: 0 0 1rem; padding: 0.7rem 0.8rem 0.7rem 2rem; text-align: left; background: var(--paper); border-radius: 0.6rem; font-size: 0.95rem; }
+.a2hs-steps li { margin: 0.3rem 0; }
+.a2hs-ic { width: 1.2em; height: 1.2em; vertical-align: -0.25em; color: #0A7AFF; }
+.a2hs-ft { display: flex; gap: 0.5rem; }
+.a2hs-ft .btn { flex: 1; }
