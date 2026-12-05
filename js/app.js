@@ -403,9 +403,20 @@
     var share = '<svg class="a2hs-ic" viewBox="0 0 24 24" aria-label="Share"><path d="M12 3v12M8 7l4-4 4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>' +
       '<path d="M7 10H5.5A1.5 1.5 0 0 0 4 11.5v8A1.5 1.5 0 0 0 5.5 21h13a1.5 1.5 0 0 0 1.5-1.5v-8A1.5 1.5 0 0 0 18.5 10H17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
     var plus = '<svg class="a2hs-ic" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 8v8M8 12h8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
-    var steps = ios
-      ? '<ol class="a2hs-steps"><li>Tap <b>Share</b> ' + share + ' at the bottom of Safari (top right on iPad).</li><li>Scroll down and tap <b>Add to Home Screen</b> ' + plus + '.</li><li>Tap <b>Add</b>.</li></ol>'
-      : '<ol class="a2hs-steps"><li>Tap the <b>⋮</b> menu at the top right of Chrome.</li><li>Tap <b>Add to Home screen</b> (or <b>Install app</b>).</li><li>Tap <b>Add</b> / <b>Install</b>.</li></ol>';
+    // Steps for the browser in use (each puts "Add to Home Screen" somewhere else).
+    var dots = '<b>⋮</b>', inApp = /FBAN|FBAV|Instagram|GSA\/|Line\/|Snapchat|Twitter|LinkedInApp|; wv\)/.test(ua);
+    var li = function (a) { return '<ol class="a2hs-steps">' + a.map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ol>'; };
+    var steps;
+    if (inApp) steps = li(['This page is open inside another app. Open it in <b>' + (ios ? 'Safari' : 'Chrome') + '</b> first (the app’s menu → <b>Open in browser</b>).',
+      'Then come back to this tip there.']);
+    else if (ios && /CriOS/.test(ua)) steps = li(['Tap <b>Share</b> ' + share + ' in Chrome’s address bar (top right).', 'Tap <b>Add to Home Screen</b> ' + plus + ' (scroll down if you don’t see it).', 'Tap <b>Add</b>.']);
+    else if (ios && /FxiOS/.test(ua)) steps = li(['Tap the <b>☰</b> menu (bottom right).', 'Tap <b>Share</b> ' + share + ', then <b>Add to Home Screen</b> ' + plus + '.', 'Tap <b>Add</b>.']);
+    else if (ios && /EdgiOS/.test(ua)) steps = li(['Tap the <b>⋯</b> menu (bottom).', 'Tap <b>Share</b> ' + share + ', then <b>Add to Home Screen</b> ' + plus + '.', 'Tap <b>Add</b>.']);
+    else if (ios) steps = li(['Tap <b>Share</b> ' + share + ' at the bottom of Safari (top right on iPad).', 'Scroll down and tap <b>Add to Home Screen</b> ' + plus + '.', 'Tap <b>Add</b>.']);
+    else if (/SamsungBrowser/.test(ua)) steps = li(['Tap the <b>☰</b> menu (bottom right).', 'Tap <b>Add page to</b>, then <b>Home screen</b>.', 'Tap <b>Add</b>.']);
+    else if (/Firefox/.test(ua)) steps = li(['Tap the ' + dots + ' menu.', 'Tap <b>Add to Home screen</b> (or <b>Install</b>).', 'Tap <b>Add</b>.']);
+    else if (/EdgA/.test(ua)) steps = li(['Tap the <b>⋯</b> menu (bottom).', 'Tap <b>Add to phone</b>.', 'Tap <b>Install</b> / <b>Add</b>.']);
+    else steps = li(['Tap the ' + dots + ' menu at the top right of Chrome.', 'Tap <b>Add to Home screen</b> (or <b>Install app</b>).', 'Tap <b>Add</b> / <b>Install</b>.']);
     var el = document.createElement('div');
     el.className = 'a2hs-wrap';
     el.innerHTML = '<div class="a2hs" role="dialog" aria-labelledby="a2hs-t"><img src="icons/icon-192.png" alt="" class="a2hs-logo"><h3 id="a2hs-t">Add Scorebook to your Home Screen</h3>' +

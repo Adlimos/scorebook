@@ -502,8 +502,9 @@ stat sheets, reports and player pages stack into one column. The scoring screen 
 a phone (any account) a live game opens as its live overview instead, and New game and Start game aren't shown. Saved and published reports fit phones too.
 
 **Add to Home Screen tip:** on a phone, from the second time the app is opened in that browser, a card explains how
-to add it to the home screen (iPhone: **Share** → **Add to Home Screen** → **Add**; Android: **⋮** → **Add to Home
-screen**, with an **Install now** button where Chrome offers one). **Got it** hides it for good, **Later** brings it
+to add it to the home screen, with steps for the browser in use: Safari, Chrome, Firefox and Edge on iPhone; Chrome,
+Samsung Internet, Firefox and Edge on Android (plus an **Install now** button where Chrome offers one). Opened inside
+another app (Instagram, Gmail…), it says to open the page in Safari or Chrome first. **Got it** hides it for good, **Later** brings it
 back three opens on. It never shows once the app runs from the home screen, or on tablets and computers.
 
 **Offline:** once an account has signed in online on a tablet, the app opens there with no internet:
