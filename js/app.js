@@ -52,8 +52,11 @@
     return meta.players.filter(function (p) { return p.seasonId === meta.currentSeasonId; }).sort(R.byJersey);
   }
 
+  // Player accounts only see games whose stats have been released (meta.released[gameId] = { at, by }); the
+  // full-access account releases and revokes them from the game's report. Everyone else sees every game.
+  function isReleased(g) { return !!(g && meta.released && meta.released[g.id]); }
   function seasonGames() {
-    return games.filter(function (g) { return g.seasonId === meta.currentSeasonId; })
+    return games.filter(function (g) { return g.seasonId === meta.currentSeasonId && (!playerAcct || isReleased(g)); })
       .sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : (b.created || 0) - (a.created || 0); });
   }
 
@@ -754,6 +757,7 @@
         h.push('<li><button data-a="go" data-x="' + (g.status === 'final' ? '#report/' : '#game/') + g.id + '">' +
           '<span class="wl ' + cls + '">' + wl + '</span>' + oppBadge(g.opponent, 'gl') + '<span class="op">' + (g.homeAway === 'away' ? '@ ' : 'vs ') + esc(g.opponent) +
           (g.type === 'scrimmage' ? ' <span class="tag-scrim">Scrimmage</span>' : '') +
+          (!playerAcct && !isReleased(g) ? ' <span class="tag-hidden" title="Player accounts can’t see this game yet">Not released</span>' : '') +
           '<small>' + esc(R.fmtDate(g.date)) + (g.location ? ' · ' + esc(g.location) : '') + '</small></span>' +
           '<span class="sc">' + c.score.us + '–' + c.score.them + '</span></button></li>');
       });
@@ -1933,6 +1937,8 @@
   screens.report = function () {
     var g = gameById(route.id);
     if (!g) return screens.home();
+    if (playerAcct && !isReleased(g)) return pageHead('Not released yet', backBtn('#home', 'Home'), '') +
+      '<div class="pg-bd"><div class="empty-state">The stats for this game haven’t been released yet.<br>They’ll show up here once your coach releases them.</div></div>';
     logoData(oppLogo(g.opponent));
     var names = ui.reportNames || meta.settings.names || 'first';
     var live = g.status !== 'final';
@@ -1973,6 +1979,7 @@
         : 'You can still reopen or delete this game until ' + ((lh % 12) || 12) + ':' + ('0' + lt.getMinutes()).slice(-2) + (lh < 12 ? ' AM' : ' PM') + '. After that it locks for good.') + '</p>');
     }
     if (g.publishedUrl) h.push('<p class="pub no-print">Published: <b>' + esc(g.publishedUrl) + '</b></p>');
+    if (!playerAcct) h.push(releaseBar(g));
     if (ui.drawer === 'printReport') {
       h.push(sheet('Print this game', '<div class="stack"><button class="btn' + (full ? '' : ' pri') + '" data-a="printReport" data-x="overview">Overview<small>One page: score, leaders, who did what</small></button>' +
         '<button class="btn' + (full ? ' pri' : '') + '" data-a="printReport" data-x="both">Both detailed pages<small>' + esc(meta.team.name) + ' and ' + esc(g.opponent || 'Opponent') + ', one sheet each</small></button>' +
@@ -2329,6 +2336,20 @@
     else hideTip();
   }, true);
   window.addEventListener('scroll', function () { if (tipEl) hideTip(); }, { passive: true });
+
+  // ----- Releasing a game's stats to player accounts -----
+  function releaseBar(g) {
+    var r = meta.released && meta.released[g.id], canEdit = !viewer;
+    if (r) return '<div class="rel-bar on no-print"><span class="dot"></span><span><b>Released to players</b> · ' + esc(relWhen(r.at)) + '</span>' +
+      (canEdit ? '<button class="btn sm ghost" data-a="revokeGame" data-x="' + g.id + '">Revoke</button>' : '') + '</div>';
+    return '<div class="rel-bar no-print"><span class="dot"></span><span><b>Hidden from players.</b> Player accounts can’t see this game or its stats' +
+      (g.status === 'final' ? '' : ' (including live)') + ' until it’s released.</span>' +
+      (canEdit ? '<button class="btn sm pri" data-a="releaseGame" data-x="' + g.id + '">Release to players</button>' : '') + '</div>';
+  }
+  function relWhen(t) {
+    var d = new Date(t), h = d.getHours();
+    return R.fmtDate(d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2)).replace(/, \d{4}$/, '') + ', ' + ((h % 12) || 12) + ':' + ('0' + d.getMinutes()).slice(-2) + (h < 12 ? ' AM' : ' PM');
+  }
 
   // ----- Settings -----
   function playerSettings() {
@@ -2754,6 +2775,28 @@
     ui.armed = null;
     saveGame(g);
     toast('Removed #' + n + '.');
+    render();
+  };
+  actions.releaseGame = function (x) {
+    var g = gameById(x);
+    if (!g || viewer) return;
+    if (!confirmed) return ask({ title: 'Release this game to players?', ok: 'Release to players',
+      body: '<p><b>' + esc(R.title(g, meta)) + '</b></p><p>Every player account will be able to see this game: the score, the report, every player’s stats from it, and it will count in their season stats and player pages.</p>' +
+        '<p class="note">You can revoke it later; it then disappears for players again.</p>' }, 'releaseGame', x);
+    meta.released = meta.released || {};
+    meta.released[g.id] = { at: Date.now() };
+    saveMeta();
+    toast('Released to players.');
+    render();
+  };
+  actions.revokeGame = function (x) {
+    var g = gameById(x);
+    if (!g || viewer) return;
+    if (!confirmed) return ask({ title: 'Revoke this game from players?', ok: 'Revoke', danger: true,
+      body: '<p><b>' + esc(R.title(g, meta)) + '</b></p><p>Player accounts will no longer see this game, and it drops out of their season stats and player pages. Nothing is deleted; you can release it again any time.</p>' }, 'revokeGame', x);
+    if (meta.released) delete meta.released[g.id];
+    saveMeta();
+    toast('Revoked: hidden from players again.');
     render();
   };
   actions.kpAdd = function () {

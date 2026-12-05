@@ -1544,3 +1544,14 @@ th.has-tip, th.has-tip button { text-decoration: underline dotted; text-underlin
   .gd-shirt { width: 2.6rem; }
   .gd-sched { position: static; order: 4; align-self: flex-end; margin-left: auto; padding: 0.3rem 0.2rem; }
 }
+
+/* ---------- Releasing a game to player accounts ---------- */
+.rel-bar { display: flex; align-items: center; gap: 0.7rem; max-width: 60rem; margin: 0.4rem auto 0.6rem; padding: 0.55rem 0.8rem; border-radius: 0.45rem;
+  border: 2px solid var(--warn); background: var(--warn-soft); font-size: 0.9rem; }
+.rel-bar > span:nth-child(2) { flex: 1; min-width: 0; }
+.rel-bar .dot { flex: none; width: 0.65rem; height: 0.65rem; border-radius: 50%; background: var(--warn); }
+.rel-bar.on { border-color: #3C9A6B; background: #E6F4EC; }
+.rel-bar.on .dot { background: #3C9A6B; }
+.rel-bar .btn { width: auto; flex: none; }
+.tag-hidden { display: inline-block; vertical-align: middle; margin-left: 0.35rem; padding: 0 0.35rem; border-radius: 0.2rem; background: var(--warn-soft); color: #8A5A00;
+  font-size: 0.65rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
