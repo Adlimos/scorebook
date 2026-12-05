@@ -131,12 +131,8 @@ jersey with points in each quarter, who fouled out and their timeouts). **Print*
 **Both pages** prints the Game sheet once, then a Dalton stats sheet and an opponent stats sheet, each under a
 colored banner, with nothing repeated. Saved files and published links carry everything on one page.
 
-**A game opens on its Overview:** the score, one line on how it went (who won or leads, the biggest
-leads, lead changes), the score by period, our leaders in points, rebounds and assists plus their top
-scorer, a few team numbers (shooting, 3s, free throws, rebounds, turnovers, fouls) and a short
-"who did what" table (points, rebounds, assists). **Detailed stats** (the switch at the top, or the button
-under it) shows everything below, with the Dalton / opponent pages. Each game opens on the Overview again.
-Print offers the one-page Overview too; Email, Save file and Publish link always send the full report.
+**A game opens straight on its detailed stats** (the Dalton page, with the opponent's page one tap away). The
+Overview page is no longer shown in the app; **Print** can still print it as one page.
 
 The detailed report has the key team numbers at a glance, the line score, a score-margin chart (who led and by
 how much through the game, with period dividers; hover over it, or touch and slide along it, to see the

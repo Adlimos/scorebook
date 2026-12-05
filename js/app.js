@@ -1946,12 +1946,11 @@
     var h = [pageHead(R.title(g, meta), backBtn(live && !watch ? '#game/' + g.id : '#home', live && !watch ? 'Game' : 'Home'), '')];
     if (watch) h.push('<p class="live-note no-print"><i></i>Live · updates by itself as the game is scored</p>');
     // A different game opens on the overview (our page when Detailed is picked).
-    if (ui.reportFor !== g.id) { ui.reportFor = g.id; ui.reportSide = 'us'; ui.reportFull = false; }
-    var side = ui.reportSide === 'them' ? 'them' : 'us', full = !!ui.reportFull;
-    h.push('<div class="rpt-tabs no-print"><div class="seg rpt-mode"><button data-a="reportFull" data-x="0" class="' + (full ? '' : 'on') + '">Overview</button>' +
-      '<button data-a="reportFull" data-x="1" class="' + (full ? 'on' : '') + '">Detailed stats</button></div>' +
-      (full ? '<div class="seg"><button data-a="reportSide" data-x="us" class="' + (side === 'us' ? 'on' : '') + '">' + esc(meta.team.name) + '</button>' +
-      '<button data-a="reportSide" data-x="them" class="' + (side === 'them' ? 'on' : '') + '">' + esc(g.opponent || 'Opponent') + '</button></div>' : '') + '</div>');
+    // A game opens straight on its detailed stats (the Overview page is no longer shown here; it can still be printed).
+    if (ui.reportFor !== g.id) { ui.reportFor = g.id; ui.reportSide = 'us'; }
+    var side = ui.reportSide === 'them' ? 'them' : 'us', full = true;
+    h.push('<div class="rpt-tabs no-print"><div class="seg"><button data-a="reportSide" data-x="us" class="' + (side === 'us' ? 'on' : '') + '">' + esc(meta.team.name) + '</button>' +
+      '<button data-a="reportSide" data-x="them" class="' + (side === 'them' ? 'on' : '') + '">' + esc(g.opponent || 'Opponent') + '</button></div></div>');
     h.push('<div class="rpt-bar no-print">');
     h.push('<div class="seg" style="height:2.6rem;flex:0 0 18rem"><button data-a="repNames" data-x="jersey" class="' + (names === 'jersey' ? 'on' : '') + '">Jersey only</button>' +
       '<button data-a="repNames" data-x="first" class="' + (names === 'first' ? 'on' : '') + '">First name</button>' +
@@ -1987,8 +1986,7 @@
         '<button class="btn" data-a="printReport" data-x="them">' + esc(g.opponent || 'Opponent') + ' page</button></div>', '<button class="btn ghost" data-a="closeDrawer">Cancel</button>', true));
     }
     var ro = { names: names, logo: LOGO, oppLogo: oppLogo(g.opponent), side: side, gsBase: gsBase() };
-    h.push('<style>' + R.CSS + '</style><div class="rpt-wrap">' + (full ? R.render(g, meta, ro) : R.overview(g, meta, ro) +
-      '<div class="ov-more no-print"><button class="btn pri" data-a="reportFull" data-x="1">Detailed stats ›</button><span>Full box score, shooting, the margin chart, lineups, the running score and the opponent’s page.</span></div>') + '</div>');
+    h.push('<style>' + R.CSS + '</style><div class="rpt-wrap">' + R.render(g, meta, ro) + '</div>');
     h.push('<div class="ov-more no-print"><button class="btn" data-a="go" data-x="#gamescore/' + g.id + '">How Game Score is worked out ›</button>' +
       '<span>Each player’s score in this game, step by step.</span></div>');
     return h.join('');
