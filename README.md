@@ -49,7 +49,7 @@ working on that device.
 - **Free throws:** entered like any other play: tap the shooter, then **+1** or **×1** for each shot (the shooter stays
   selected for the next one). The app no longer asks *Fouled on a shot? / who shoots / made or missed* after a foul, nor
   *Free throw? / Point only* in scrimmages (`FT_GUIDE` in `js/app.js` brings both back). Extra passes (XP) aren't
-  recorded any more either; games that have them keep them, and Game Score still counts them until its formula changes.
+  recorded any more either, and they don't count in Game Score; games that have them keep them in the box score data.
 - **Opponent:** switch to their tab. Tap a jersey number (or **+ Number** to add one), then +1/+2/+3 or
   FOUL. With no number picked, it's logged to their team. A number added by mistake can be removed from the number
   sheet (**+ Add a number** → *Remove a number*, two taps) as long as it has no plays. Their rows turn amber one foul
@@ -163,7 +163,7 @@ are plain HTML/SVG, so they also show in the saved file, the published link and 
   made shots max(0.10, 0.40 − 0.02(n−1)); made free throws max(0.10, 0.45 − 0.02(n−1)); offensive rebounds
   max(0.25, 0.75 − 0.05·⌊(n−1)/3⌋); defensive rebounds max(0.15, 0.50 − 0.05·⌊(n−1)/3⌋); steals and blocks
   max(0.20, 1.00 − 0.10·⌊(n−1)/2⌋); assists max(0.25, 1.00 − 0.075(n−1)); charges max(0.50, 1.25 − 0.05(n−1));
-  plus 0.25 per extra pass, 1.25 per defensive fast break stop, 0.25 per clutch shot;
+  plus 1.25 per defensive fast break stop, 0.25 per clutch shot (extra passes no longer count);
   − 0.20 per field goal attempt (missed grenades too) − 0.55 for each of the first five misses + M per miss after
   that, M = −0.10 − 0.05·min(19, ⌊(100 − FG%) ÷ 5⌋) (FG% and misses leave out missed grenades, which only pay the
   −0.20; made grenades are normal made shots);
@@ -171,9 +171,10 @@ are plain HTML/SVG, so they also show in the saved file, the published link and 
   − 0.75 per foul (the box score's PF, so technicals and flagrants count here too) − 3 per technical − 2 per
   flagrant − 10 per ejection; − the n-th turnover min(10, 1 + 0.05(2^(n−1) − 1)) (1, 1.05, 1.15, 1.35, 1.75,
   2.55, 4.15, 7.35, then 10 each).
-- Game Score = raw × 100 ÷ 36, kept between 0 and 100 (a raw score of 36 or more is 100), shown to two decimals.
-  Typical games: 2 pts and a rebound ≈ 3; 6 pts, 3 reb, 2 ast ≈ 18; 12 pts, 5 reb, 3 ast ≈ 34; 22 pts, 8 reb,
-  4 ast ≈ 55; 32 pts, 12 reb, 6 ast ≈ 84.
+- Game Score = raw × 100 ÷ 32, kept between 0 and 100 (a raw score of 32 or more is 100), shown to two decimals.
+  Typical games: 2 pts and a rebound ≈ 4; 6 pts, 3 reb, 2 ast ≈ 20; 12 pts, 5 reb, 3 ast ≈ 38; 22 pts, 8 reb,
+  4 ast ≈ 62; 32 pts, 12 reb, 6 ast ≈ 95. (Until Dec 2026 it was raw × 100 ÷ 36 and extra passes added 0.25 each;
+  every game, old ones included, is now worked out with the new formula.)
 - Scale: 80+ Amazing · 60–79.99 Outstanding · 45–59.99 Excellent · 30–44.99 Good · 15–29.99 Average ·
   0–14.99 Below Average · Poor = a raw score below 0 (shows as 0). Chips are colored by the scale everywhere, and a
   key with each level's color and range sits under the box score, the Game Score chart and *Who did what* (so it
@@ -185,7 +186,7 @@ are plain HTML/SVG, so they also show in the saved file, the published link and 
   each player page (a big Game Score on top, Game Score by game, the scale, splits and the game log).
 - **How Game Score works** (`#gamescore`, for every account: coach, view-only and player) explains it on one page:
   the short version, a worked example (pick a game and a player: one row per part with its count, working and what it
-  adds, then the raw total, raw × 100 ÷ 36 and the final score with its level), the scale, and every part of the formula
+  adds, then the raw total, raw × 100 ÷ 32 and the final score with its level), the scale, and every part of the formula
   in plain English. It opens on the signed-in player's latest game, otherwise the latest game's best Game Score;
   `#gamescore/<gameId>~<playerId>` opens on one player's game. Links to it: the Game Score note on the stats sheets,
   the big Game Score at the top of a player page (tap it, or hover for a *How is it worked out?* button; it opens on their latest game), a button under each game report, Settings → Game

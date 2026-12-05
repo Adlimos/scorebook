@@ -73,9 +73,10 @@ function line(pts, fgm, fga, ftm, fta, o, d, s, b, a, t, pf) {
 }
 test('Game Score: the formula on typical games, and 0–100', function () {
   function r2(x) { return Math.round(x * 100) / 100; }
-  var cases = [[line(2, 1, 2, 0, 0, 0, 1, 0, 0, 0, 0, 1), 1.20, 3.33, 'Below Average'], [line(6, 3, 6, 0, 0, 1, 2, 1, 0, 2, 1, 2), 6.37, 17.68, 'Average'],
-    [line(12, 5, 10, 2, 2, 1, 4, 2, 0, 3, 2, 2), 12.18, 33.82, 'Good'], [line(22, 8, 15, 6, 8, 2, 6, 2, 1, 4, 3, 2), 19.95, 55.42, 'Excellent'],
-    [line(32, 12, 20, 8, 10, 4, 8, 3, 2, 6, 3, 2), 30.345, 84.29, 'Amazing'], [line(20, 9, 30, 2, 2, 0, 0, 0, 0, 0, 0, 0), -1.57, 0, 'Poor'],
+  // Game Score = raw × 100 ÷ 32.
+  var cases = [[line(2, 1, 2, 0, 0, 0, 1, 0, 0, 0, 0, 1), 1.20, 3.75, 'Below Average'], [line(6, 3, 6, 0, 0, 1, 2, 1, 0, 2, 1, 2), 6.37, 19.89, 'Average'],
+    [line(12, 5, 10, 2, 2, 1, 4, 2, 0, 3, 2, 2), 12.18, 38.05, 'Good'], [line(22, 8, 15, 6, 8, 2, 6, 2, 1, 4, 3, 2), 19.95, 62.34, 'Outstanding'],
+    [line(32, 12, 20, 8, 10, 4, 8, 3, 2, 6, 3, 2), 30.345, 94.83, 'Amazing'], [line(20, 9, 30, 2, 2, 0, 0, 0, 0, 0, 0, 0), -1.57, 0, 'Poor'],
     [line(40, 15, 24, 8, 9, 5, 10, 4, 2, 8, 3, 2), null, 100, 'Amazing']];
   cases.forEach(function (k) {
     var raw = C.rawScore(k[0]), gs = C.gameScore(k[0]);
@@ -106,7 +107,7 @@ test('Game Score: the formula on typical games, and 0–100', function () {
   }
 });
 
-test('Game Score: grenades, clutch shots, extra passes, stops, flagrants and the scale', function () {
+test('Game Score: grenades, clutch shots, stops (extra passes count for nothing), flagrants and the scale', function () {
   var c = C.computeGame({ quarter: 4, events: [
     { s: 1, q: 1, tm: 'us', p: 'a', t: 'miss', v: 3, gr: 1 },   // grenade miss: only the −0.20 attempt
     { s: 2, q: 1, tm: 'us', p: 'b', t: 'make', v: 3, gr: 1 },   // grenade make: a normal make, 3 + 0.4 − 0.2
@@ -122,7 +123,7 @@ test('Game Score: grenades, clutch shots, extra passes, stops, flagrants and the
   assert.deepStrictEqual([P.c.fga, P.c.fgm, P.c.cs, P.c.pts], [1, 1, 1, 2]);
   assert.strictEqual(C.rawScore(P.b), 3.2);
   assert.strictEqual(C.rawScore(P.c), 2.45);
-  assert.strictEqual(C.rawScore(P.d), 1.5);
+  assert.strictEqual(C.rawScore(P.d), 1.25);   // the stop only: an extra pass adds nothing
   assert.deepStrictEqual([P.e.pf, P.e.ff, P.e.ej], [1, 1, 1]);
   assert.strictEqual(C.outReason(P.e, c.rules), 'ejected');
   assert.strictEqual(C.rawScore(P.e), -0.75 - 2 - 10);

@@ -366,7 +366,7 @@
     h.push('<tr class="pct"><td colspan="4"></td><td>' + pctText(on.fg, t.fgm, t.fga) + '</td><td>' +
       pctText(on.tp, t.tpm, t.tpa) + '</td><td>' + pctText(on.ft, t.ftm, t.fta) + '</td><td colspan="' + (11 + (pm ? 1 : 0) + (sf ? 1 : 0)) + '"></td></tr>');
     h.push('</tbody></table></div>' + extrasLine(rows) + staffLine(c, 'us') + (sf ? SF_KEY : '') +
-      '<p class="key">DSTP = defensive fast break stops · GS = Game Score, 0–100 (raw score × 100 ÷ 36).</p>' + gsLegend());
+      '<p class="key">DSTP = defensive fast break stops · GS = Game Score, 0–100 (raw score × 100 ÷ 32).</p>' + gsLegend());
     return h.join('');
   }
 

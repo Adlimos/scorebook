@@ -367,7 +367,7 @@
    * together first: average the games' Game Scores instead).
    *
    * Raw score RS = P + FGM + FTM + OREB + DREB + STL + BLK + AST + CHG          (each with diminishing returns)
-   *              + 0.25 EP + 1.25 DFS + 0.25 CS + Shooting + FT attempts
+   *              + 1.25 DFS + 0.25 CS + Shooting + FT attempts
    *              − 0.75 PF − 3 TECH − 2 FF − 10 EJ + TO
    *   The n-th point is worth max(0.50, 1.00 − 0.10·floor((n−1)/5)): 1–5 1.00, 6–10 0.90 … 26+ 0.50.
    *   FGM max(0.10, 0.40 − 0.02(n−1)); FTM max(0.10, 0.45 − 0.02(n−1));
@@ -381,9 +381,9 @@
    *   TO: the n-th costs min(10, 1 + 0.05(2^(n−1) − 1)): −1, −1.05, −1.15, −1.35, −1.75 … −10 from the 9th.
    *   PF is the box score's PF, so technicals and flagrants are also personal fouls (a technical is
    *   −3.75 in all, a flagrant −2.75, plus −10 when it ejects).
-   * Game Score = min(100, max(0, RS × 100 / 36)): a raw score of 36 or more is 100, below 0 is 0 (Poor).
+   * Game Score = min(100, max(0, RS × 100 / 32)): a raw score of 32 or more is 100, below 0 is 0 (Poor).
    */
-  var GS_FULL = 36, GS_DEFAULT_BASE = GS_FULL;   // kept for callers that still pass a "base" (ignored)
+  var GS_FULL = 32, GS_DEFAULT_BASE = GS_FULL;   // kept for callers that still pass a "base" (ignored)
   function sumEach(n, fn) { var s = 0; for (var i = 1; i <= n; i++) s += fn(i); return s; }
   function rawScore(l) {
     var pts = Math.max(0, l.pts || 0), fga = l.fga || 0, fgm = l.fgm || 0, miss = Math.max(0, fga - fgm);
@@ -399,7 +399,7 @@
       sumEach(l.blk || 0, function (n) { return Math.max(0.20, 1.00 - 0.10 * Math.floor((n - 1) / 2)); }) +
       sumEach(l.ast || 0, function (n) { return Math.max(0.25, 1.00 - 0.075 * (n - 1)); }) +
       sumEach(l.chg || 0, function (n) { return Math.max(0.50, 1.25 - 0.05 * (n - 1)); }) +
-      0.25 * (l.ep || 0) + 1.25 * (l.dfs || 0) + 0.25 * (l.cs || 0) +
+      1.25 * (l.dfs || 0) + 0.25 * (l.cs || 0) +   // (extra passes no longer count)
       -0.20 * allFga - 0.55 * Math.min(miss, 5) + M * Math.max(miss - 5, 0) +
       sumEach(l.fta || 0, function (n) { return Math.min(-0.10, -0.40 + 0.02 * (n - 1)); }) +
       -0.75 * (l.pf || 0) - 3 * (l.tf || 0) - 2 * (l.ff || 0) - 10 * (l.ej || 0) -
@@ -442,7 +442,6 @@
     dim('stl', 'Steals', l.stl || 0, function (n) { return Math.max(0.20, 1.00 - 0.10 * Math.floor((n - 1) / 2)); });
     dim('blk', 'Blocks', l.blk || 0, function (n) { return Math.max(0.20, 1.00 - 0.10 * Math.floor((n - 1) / 2)); });
     dim('chg', 'Charges taken', l.chg || 0, function (n) { return Math.max(0.50, 1.25 - 0.05 * (n - 1)); });
-    flat('ep', 'Extra passes', l.ep || 0, 0.25);
     flat('dfs', 'Defensive fast break stops', l.dfs || 0, 1.25);
     flat('cs', 'Clutch shots (bonus)', l.cs || 0, 0.25);
     flat('fga', 'Shot attempts' + (gMiss ? ' (missed grenades too)' : ''), fga + gMiss, -0.20);

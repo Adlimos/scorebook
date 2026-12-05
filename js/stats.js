@@ -18,7 +18,7 @@
   function ratio(n, d) { return d ? n / d : null; }
   function efg(l) { return ratio(l.fgm + 0.5 * l.tpm, l.fga); }
   function ts(l) { return ratio(l.pts - (l.awd || 0), 2 * (l.fga + 0.44 * l.fta)); }
-  // Game Score (see SBCore.rawScore): 0–100, raw × 100 ÷ 36.
+  // Game Score (see SBCore.rawScore): 0–100, raw × 100 ÷ 32.
   function avgGs(s) { return s && s.gp ? s.gsSum / s.gp : null; }
   // Ten or more in two (or three) of points, rebounds, assists, steals, blocks.
   function doubles(l) {
@@ -96,7 +96,7 @@
    * Season numbers from a list of finished games (any filter the caller applied).
    * players: the season roster (so players with no games still get a row).
    */
-  // gsBase: unused (Game Score is raw × 100 ÷ 36; see SBCore.gameScoreOf).
+  // gsBase: unused (Game Score is raw × 100 ÷ 32; see SBCore.gameScoreOf).
   function compute(games, players, gsBase) {
     var details = games.slice().sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : (a.created || 0) - (b.created || 0); })
       .map(gameDetail);
@@ -284,7 +284,7 @@
     }).join('') + '</div>';
   }
   function gsNote(S, ctx) {
-    return 'Game Score = raw score × 100 ÷ 36, from 0 to 100 (a raw score of 36 or more is 100). The raw score adds up points, made shots and free throws, rebounds, steals, blocks, assists and charges (each worth a little less the more a player has in a game), plus extra passes, defensive fast break stops and clutch shots; it takes off for every shot attempt, misses (more for a low FG%), free throw attempts, fouls, technicals, flagrants, ejections and turnovers (each turnover costs more than the last). Poor = a raw score below 0.' +
+    return 'Game Score = raw score × 100 ÷ 32, from 0 to 100 (a raw score of 32 or more is 100). The raw score adds up points, made shots and free throws, rebounds, steals, blocks, assists and charges (each worth a little less the more a player has in a game), plus defensive fast break stops and clutch shots; it takes off for every shot attempt, misses (more for a low FG%), free throw attempts, fouls, technicals, flagrants, ejections and turnovers (each turnover costs more than the last). Poor = a raw score below 0.' +
       (ctx && ctx.link ? ' <a class="tap gs-how" data-a="go" data-x="#gamescore">How Game Score is worked out ›</a>' : '');
   }
   function link(ctx, hash) { return ctx.link ? ' class="tap" data-a="go" data-x="' + hash + '"' : ''; }
@@ -1167,7 +1167,7 @@
     var gsGood = s.games.filter(function (g) { return g.gs >= 70; }).length;
     h.push(h2('Game Score', 'every game on the performance scale') + '<div class="sx-cols"><div>' + gsBars() + dl([
       ['Average Game Score', gsChip(gsAvg, s.rawSum / gp, true) + (gsRk ? ' <small>' + gsRk + '</small>' : '')],
-      ['Raw score / game', f1(s.rawSum / gp), 'Game Score = raw × 100 ÷ 36'],
+      ['Raw score / game', f1(s.rawSum / gp), 'Game Score = raw × 100 ÷ 32'],
       ['Best game', gsChip(bestGs.gs, bestGs.raw) + ' <small>' + esc(vs(bestGs.d.g)) + ', ' + shortDate(bestGs.d.g.date) + '</small>'],
       ['Excellent or better (70+)', gsGood + ' of ' + gp]
     ]) + '</div><div>' + gsScale(s.gsDist, gp) + '</div></div>');

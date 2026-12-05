@@ -652,7 +652,7 @@
     return e;
   }
 
-  // Game Score is raw × 100 ÷ 36 (SBCore.gameScoreOf); the "base" passed around is no longer used.
+  // Game Score is raw × 100 ÷ 32 (SBCore.gameScoreOf); the "base" passed around is no longer used.
   function gsBase() { return C.GS_DEFAULT_BASE; }
 
   function describe(e, g) {
@@ -2042,7 +2042,7 @@
     h.push('<h2>In short</h2><p>Game Score sums up <b>one game</b> in a number from 0 to 100.</p><ul class="gsx-list">' +
       '<li>Good plays add to a <b>raw score</b>; shot attempts, misses, free throw attempts, fouls and turnovers take away.</li>' +
       '<li>Most good plays are worth a little less the more a player piles up in one game, so an all-around game scores higher than one stat run up.</li>' +
-      '<li><b>Game Score = raw × 100 ÷ 36</b>, kept between 0 and 100: a raw score of 36 or more is 100, and a raw score below 0 is 0 (“Poor”).</li>' +
+      '<li><b>Game Score = raw × 100 ÷ 32</b>, kept between 0 and 100: a raw score of 32 or more is 100, and a raw score below 0 is 0 (“Poor”).</li>' +
       '<li>A season Game Score is the <b>average of each game’s score</b>, never the formula run on season totals.</li></ul>');
 
     // Worked out for one player's game.
@@ -2092,7 +2092,6 @@
       ['Steals and blocks (each on its own)', 0, '1.00 each for the first 2, then 0.10 less for each 2 after, down to 0.20'],
       ['Assists', 0, '1.00 for the first, 0.075 less for each one after, down to 0.25'],
       ['Charges taken', 0, '1.25 for the first, 0.05 less for each one after, down to 0.50'],
-      ['Extra passes', 0, '+0.25 each'],
       ['Defensive fast break stops', 0, '+1.25 each'],
       ['Clutch shots', 0, '+0.25 each, a bonus on top of the made shot and its points'],
       ['Shot attempts', 1, '−0.20 for every field goal attempt, made or missed (missed grenades too)'],
@@ -2291,7 +2290,7 @@
     'EFG%': 'Effective FG%: like FG%, but a made 3 counts as 1.5 makes', 'TS%': 'True shooting %: scoring efficiency counting 2s, 3s and free throws',
     'PTS/FGA': 'Points per shot (field goal attempt; free throws left out)', '3PA%': 'Share of shots that are 3s', FTR: 'Free throw rate: free throw attempts per field goal attempt',
     'GAME SCORE': 'Game Score: one game summed up from 0 to 100 (season = average of games). Home → Game Score explains it step by step',
-    RAW: 'Raw score per game, before Game Score’s 0–100 scale (× 100 ÷ 36)', 'GS HIGH': 'Best single-game Game Score',
+    RAW: 'Raw score per game, before Game Score’s 0–100 scale (× 100 ÷ 32)', 'GS HIGH': 'Best single-game Game Score',
     '%PTS': 'Share of the team’s points in games they played', 'USG%': 'Usage: share of team possessions they finished (shots, free throws, turnovers)',
     QTRS: 'Periods played per game', 'ON / OFF': 'Team points scored minus allowed per 100 possessions with them on / off the court', DIFF: 'On minus off: how much better the team does with them on the court',
     DD: 'Double-doubles: 10+ in two of points, rebounds, assists, steals, blocks', TD: 'Triple-doubles', '+/−': 'Plus/minus: team points minus opponent points while they were on the court',
@@ -2470,7 +2469,7 @@
       pctSel('two', '2-pointers') + pctSel('three', '3-pointers') + pctSel('ft', 'Free throws') +
       '</div><p class="note">Switch a shot type to N/A if you don’t record its misses, so it doesn’t show a false 100%. FG% counts 2s and 3s, so it shows N/A if either is off. Applies to all reports and season stats.</p>');
 
-    h.push('<h2>Game Score</h2><p class="note">Game Score = raw score × 100 ÷ 36, from 0 to 100: a raw score of 36 or more is 100, and below 0 shows as 0 (Poor). ' +
+    h.push('<h2>Game Score</h2><p class="note">Game Score = raw score × 100 ÷ 32, from 0 to 100: a raw score of 32 or more is 100, and below 0 shows as 0 (Poor). ' +
       'The raw score gives diminishing returns for points, made shots and free throws, rebounds, steals, blocks, assists and charges; takes −0.20 for every shot attempt, ' +
       '−0.55 for each of the first five misses and more per miss after that the lower the FG%; −0.40 down to −0.10 per free throw attempt; −0.75 per foul (technicals −3 more, ' +
       'flagrants −2 more, an ejection −10) and a growing cost per turnover.</p>' + R.gsLegend() +
