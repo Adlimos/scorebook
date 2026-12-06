@@ -136,7 +136,7 @@ player was on the court: ● for each one, **S** for starters and the total. A p
 were on court for any play in it or came in during it (from the logged subs; `SBCore.periodsPlayed`).
 
 **A game opens straight on its detailed stats** (the Dalton page, with the opponent's page one tap away). The
-Overview page is no longer shown in the app; **Print** can still print it as one page.
+Overview page is gone from the app and from **Print** (both pages, or either team's page).
 
 The detailed report has the key team numbers at a glance, the line score, a score-margin chart (who led and by
 how much through the game, with period dividers; hover over it, or touch and slide along it, to see the

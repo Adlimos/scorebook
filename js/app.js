@@ -1186,7 +1186,7 @@
     var sel = ui.printSel || {}, opts = [['overview', 'Overview'], ['team', 'Team summary'], ['players:pergame', 'Players · per game'], ['players:totals', 'Players · totals'],
       ['players:shooting', 'Players · shooting'], ['players:advanced', 'Players · advanced'], ['players:ratings', 'Players · impact'], ['leaders', 'Leaders and highs'], ['lineups', 'Lineups'],
       ['games', 'Game log']];
-    if (pid) opts.unshift(['playerov:' + pid, 'This player · overview'], ['player:' + pid, 'This player · detailed page']);
+    if (pid) opts.unshift(['playerov:' + pid, 'This player · one-page summary'], ['player:' + pid, 'This player · every stat']);
     opts.push(['allplayers', 'Every player’s page (one each)']);
     var h = '<p class="note" style="margin-top:0">Covering <b>' + esc(statFilterLabel()) + '</b>. Each sheet prints on its own page.</p><div class="print-pick">' +
       opts.map(function (o) {
@@ -2033,8 +2033,8 @@
     if (g.publishedUrl) h.push('<p class="pub no-print">Published: <b>' + esc(g.publishedUrl) + '</b></p>');
     if (!playerAcct) h.push(releaseBar(g));
     if (ui.drawer === 'printReport') {
-      h.push(sheet('Print this game', '<div class="stack"><button class="btn' + (full ? '' : ' pri') + '" data-a="printReport" data-x="overview">Overview<small>One page: score, leaders, who did what</small></button>' +
-        '<button class="btn' + (full ? ' pri' : '') + '" data-a="printReport" data-x="both">Both detailed pages<small>' + esc(meta.team.name) + ' and ' + esc(g.opponent || 'Opponent') + ', one sheet each</small></button>' +
+      h.push(sheet('Print this game', '<div class="stack">' +
+        '<button class="btn pri" data-a="printReport" data-x="both">Both pages<small>' + esc(meta.team.name) + ' and ' + esc(g.opponent || 'Opponent') + ', one sheet each</small></button>' +
         '<button class="btn" data-a="printReport" data-x="us">' + esc(meta.team.name) + ' page</button>' +
         '<button class="btn" data-a="printReport" data-x="them">' + esc(g.opponent || 'Opponent') + ' page</button></div>', '<button class="btn ghost" data-a="closeDrawer">Cancel</button>', true));
     }
