@@ -548,15 +548,25 @@
     return sheet(ctx, 'Overview', '<b>' + n + '</b> game' + (n === 1 ? '' : 's'), h.join(''));
   }
 
+  // Games that share a high: "vs Riverdale, Dec 2", "vs Riverdale, Dec 2 · @ Trinity, Dec 6", or "4 games" past 3.
+  function tiedGames(gs) {
+    if (gs.length > 3) return gs.length + ' games (tied)';
+    return gs.map(function (g) { return esc(vs(g)) + ', ' + shortDate(g.date); }).join(' · ');
+  }
   function teamHighs(S, ctx) {
     var D = S.details;
+    // The best value and every game that reached it (a tie lists them all).
     function best(fn, low, min) {
       var b = null;
-      D.forEach(function (d) { var v = fn(d); if (v === null || (min && !min(d))) return; if (!b || (low ? v < b.v : v > b.v)) b = { v: v, d: d }; });
+      D.forEach(function (d) {
+        var v = fn(d); if (v === null || (min && !min(d))) return;
+        if (!b || (low ? v < b.v : v > b.v)) b = { v: v, ds: [d] };
+        else if (v === b.v) b.ds.push(d);
+      });
       return b;
     }
     function row(lab, b, fmt) {
-      return [lab, b ? (fmt ? fmt(b.v) : b.v) + ' <small>' + esc(vs(b.d.g)) + ', ' + shortDate(b.d.g.date) + '</small>' : '—'];
+      return [lab, b ? (fmt ? fmt(b.v) : b.v) + ' <small>' + tiedGames(b.ds.map(function (d) { return d.g; })) + '</small>' : '—'];
     }
     var u = function (d) { return d.c.team.us; };
     return dl([
@@ -851,13 +861,29 @@
       ['Defensive fast break stops', function (l) { return l.dfs || 0; }]];
     cats.unshift(['Game Score', function (l, g) { return g.gs; }]);
     h.push('<table class="sx-t"><thead><tr><th class="l">Category</th><th>High</th><th class="l">Player</th><th class="l">Game</th></tr></thead><tbody>');
+    function tieCount(all) {
+      var ids = {}; all.forEach(function (x) { ids[x.p.id || x.p.num] = 1; });
+      var np = Object.keys(ids).length;
+      return np === all.length ? np + ' players' : all.length + ' times · ' + np + ' player' + (np === 1 ? '' : 's');
+    }
+    // Ties: everyone who reached the high is listed (each with the game), not just whoever came first.
     cats.forEach(function (cat) {
       var best = null;
       rosterRows(S, ctx).forEach(function (r) {
-        r.s.games.forEach(function (g) { var v = cat[1](g.line, g); if (v > 0 && (!best || v > best.v)) best = { v: v, p: r.p, g: g }; });
+        r.s.games.forEach(function (g) {
+          var v = cat[1](g.line, g);
+          if (!(v > 0)) return;
+          if (!best || v > best.v) best = { v: v, all: [{ p: r.p, g: g }] };
+          else if (v === best.v) best.all.push({ p: r.p, g: g });
+        });
       });
-      h.push('<tr' + (best ? link(ctx, '#report/' + best.g.d.g.id) : '') + '><td class="l">' + cat[0] + '</td><td class="b">' + (best ? (cat[0] === 'Game Score' ? gsChip(best.v, best.g.raw) : best.v) : '—') +
-        '</td><td class="l nm">' + (best ? pTag(ctx, best.p) : '') + '</td><td class="l dim">' + (best ? esc(vs(best.g.d.g)) + ', ' + shortDate(best.g.d.g.date) : '') + '</td></tr>');
+      var one = best && best.all.length === 1, first = best && best.all[0], MAXT = 4;
+      var who = !best ? '' : best.all.slice(0, MAXT).map(function (x) {
+        return '<span class="tie">' + pTag(ctx, x.p) + (one ? '' : ' <small class="dim">' + esc(vs(x.g.d.g)) + ', ' + shortDate(x.g.d.g.date) + '</small>') + '</span>';
+      }).join('') + (best.all.length > MAXT ? '<span class="tie dim">+' + (best.all.length - MAXT) + ' more</span>' : '');
+      h.push('<tr' + (one ? link(ctx, '#report/' + first.g.d.g.id) : '') + '><td class="l">' + cat[0] + (best && !one ? ' <small class="dim">tied</small>' : '') + '</td><td class="b">' +
+        (best ? (cat[0] === 'Game Score' ? gsChip(best.v, first.g.raw) : best.v) : '—') + '</td><td class="l nm">' + who + '</td><td class="l dim">' +
+        (one ? esc(vs(first.g.d.g)) + ', ' + shortDate(first.g.d.g.date) : best ? tieCount(best.all) : '') + '</td></tr>');
     });
     h.push('</tbody></table>');
     h.push('<p class="sx-foot">Top 5 in each category. Percentages need at least one attempt per game played (and 5 in all). ' + gsNote(S, ctx) + '</p>');
@@ -1122,8 +1148,8 @@
     }
     function high(lab, fn) {
       var b = null;
-      s.games.forEach(function (g) { var v = fn(g.line); if (v > 0 && (!b || v > b.v)) b = { v: v, g: g }; });
-      return [lab, b ? b.v + ' <small>' + esc(vs(b.g.d.g)) + ', ' + shortDate(b.g.d.g.date) + '</small>' : '—'];
+      s.games.forEach(function (g) { var v = fn(g.line); if (v > 0 && (!b || v > b.v)) b = { v: v, gs: [g.d.g] }; else if (b && v === b.v) b.gs.push(g.d.g); });
+      return [lab, b ? b.v + ' <small>' + tiedGames(b.gs) + '</small>' : '—'];
     }
 
     // New season highs / milestones from their latest game (only with all games shown, where "season high" holds).
@@ -1224,8 +1250,11 @@
     h.push('<div class="sx-cols"><div>' + h2('Points by ' + (s.byQ.length === 2 ? 'half' : 'quarter'), 'average') + '<div class="sx-perq">' + qs + '</div>');
     h.push(h2('Season highs') + dl([['Points', 'pts'], ['Rebounds', 'reb'], ['Assists', 'ast'], ['Steals', 'stl'], ['Blocks', 'blk'], ['3-pointers', 'tpm'], ['Defensive fast break stops', 'dfs'], ['Game Score', 'gs']].map(function (c) {
       var b = null;
-      s.games.forEach(function (g) { var v = c[1] === 'reb' ? reb(g.line) : c[1] === 'gs' ? g.gs : g.line[c[1]] || 0; if (v > 0 && (!b || v > b.v)) b = { v: v, g: g }; });
-      return [c[0], b ? (c[1] === 'gs' ? gsChip(b.v, b.g.raw) : b.v) + ' <small>' + esc(vs(b.g.d.g)) + ', ' + shortDate(b.g.d.g.date) + '</small>' : '—'];
+      s.games.forEach(function (g) {
+        var v = c[1] === 'reb' ? reb(g.line) : c[1] === 'gs' ? g.gs : g.line[c[1]] || 0;
+        if (v > 0 && (!b || v > b.v)) b = { v: v, g: g, gs: [g.d.g] }; else if (b && v === b.v) b.gs.push(g.d.g);
+      });
+      return [c[0], b ? (c[1] === 'gs' ? gsChip(b.v, b.g.raw) : b.v) + ' <small>' + tiedGames(b.gs) + '</small>' : '—'];
     })) + '</div>');
     var home = s.games.filter(function (g) { return g.d.g.homeAway !== 'away'; }), away = s.games.filter(function (g) { return g.d.g.homeAway === 'away'; });
     h.push('<div>' + h2('Splits', 'per game') + '<table class="sx-t sx-split"><thead><tr><th class="l"></th><th>GP</th><th>GS</th><th>PTS</th><th>REB</th><th>AST</th><th>STL</th><th>TO</th>' +

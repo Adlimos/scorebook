@@ -1572,3 +1572,6 @@ th.has-tip, th.has-tip button { text-decoration: underline dotted; text-underlin
 .games button.locked .op, .games button.locked .wl { opacity: 0.75; }
 .games .sc .lk { display: block; font-family: var(--f-body); font-size: 0.62rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink2); text-align: right; }
 .live-card.locked { opacity: 0.9; }
+/* Single-game highs: tied players, one per line. */
+.sx-t td .tie { display: block; white-space: nowrap; }
+.sx-t td .tie + .tie { margin-top: 0.15rem; }
