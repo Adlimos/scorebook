@@ -52,11 +52,15 @@
     return meta.players.filter(function (p) { return p.seasonId === meta.currentSeasonId; }).sort(R.byJersey);
   }
 
-  // Player accounts only see games whose stats have been released (meta.released[gameId] = { at, by }); the
-  // full-access account releases and revokes them from the game's report. Everyone else sees every game.
+  // A game's stats are released to player accounts by the full-access account (meta.released[gameId] = { at }).
+  // Players still see every game's score, result and the team record; an unreleased game just can't be opened,
+  // and its player stats stay out of everything a player sees (stats, player pages, leaders, scouting, search).
   function isReleased(g) { return !!(g && meta.released && meta.released[g.id]); }
+  function releasedOnly(list) { return playerAcct ? list.filter(isReleased) : list; }
+  // A player can't open this game yet.
+  function locked(g) { return playerAcct && !isReleased(g); }
   function seasonGames() {
-    return games.filter(function (g) { return g.seasonId === meta.currentSeasonId && (!playerAcct || isReleased(g)); })
+    return games.filter(function (g) { return g.seasonId === meta.currentSeasonId; })
       .sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : (b.created || 0) - (a.created || 0); });
   }
 
@@ -769,7 +773,7 @@
     h.push('<div class="home-top">');
     live.forEach(function (g) {
       var c = C.computeGame(g);
-      h.push('<button class="live-card" data-a="go" data-x="' + (playerAcct || phoneNow() ? '#report/' : '#game/') + g.id + '"><span class="sc">' + c.score.us + '–' +
+      h.push('<button class="live-card' + (locked(g) ? ' locked' : '') + '" data-a="' + (locked(g) ? 'lockedGame' : 'go') + '" data-x="' + (playerAcct || phoneNow() ? '#report/' : '#game/') + g.id + '"><span class="sc">' + c.score.us + '–' +
         c.score.them + '</span><div><b>' + (viewOnly(g) || phoneNow() || playerAcct ? 'Live ' : 'Resume ') + (g.type === 'scrimmage' ? 'scrimmage ' : '') + 'vs ' + esc(g.opponent) + '</b><small>' +
         C.periodLabel(g.quarter, c.rules) + ' · ' + esc(R.fmtDate(g.date)) + (viewOnly(g) && scorerOf(g) ? ' · scoring on ' + esc(scorerOf(g).name) : '') + '</small></div><span class="btn sm">' +
         (viewOnly(g) || phoneNow() || playerAcct ? 'Watch' : 'Resume') + '</span></button>');
@@ -801,17 +805,19 @@
         else if (c.score.us > c.score.them) { wl = 'W'; cls = 'w'; }
         else if (c.score.us < c.score.them) { wl = 'L'; cls = 'l'; }
         else { wl = 'T'; cls = 'l'; }
-        h.push('<li><button data-a="go" data-x="' + (g.status === 'final' ? '#report/' : '#game/') + g.id + '">' +
+        h.push('<li><button' + (locked(g) ? ' class="locked" data-a="lockedGame"' : ' data-a="go"') + ' data-x="' + (g.status === 'final' ? '#report/' : '#game/') + g.id + '">' +
           '<span class="wl ' + cls + '">' + wl + '</span>' + oppBadge(g.opponent, 'gl') + '<span class="op">' + (g.homeAway === 'away' ? '@ ' : 'vs ') + esc(g.opponent) +
           (g.type === 'scrimmage' ? ' <span class="tag-scrim">Scrimmage</span>' : '') +
           (!playerAcct && !isReleased(g) ? ' <span class="tag-hidden" title="Player accounts can’t see this game yet">Not released</span>' : '') +
           '<small>' + esc(R.fmtDate(g.date)) + (g.location ? ' · ' + esc(g.location) : '') + '</small></span>' +
-          '<span class="sc">' + c.score.us + '–' + c.score.them + '</span></button></li>');
+          '<span class="sc">' + c.score.us + '–' + c.score.them + (locked(g) ? '<small class="lk">Stats soon</small>' : '') + '</span></button></li>');
       });
       h.push('</ul>');
     }
 
-    if (finals.length) h.push('<h2>Season leaders</h2>' + leaders(s));
+    // Leaders are player stats: a player account counts released games only (the record above counts them all).
+    var ls = playerAcct ? C.computeSeason(releasedOnly(finals), seasonPlayers()) : s;
+    if (releasedOnly(finals).length) h.push('<h2>Season leaders</h2>' + leaders(ls));
     h.push('<h2>Stats</h2><div class="stat-links">' + [['overview', 'Overview', 'Record, leaders, recent games, players at a glance'], ['team', 'Team', 'Record, scoring by quarter, shooting, situations'],
       ['byplayer', 'By player', 'Each player’s page: every game, highs, trends'],
       ['players', 'Players', 'Per game, totals, shooting, advanced'], ['leaders', 'Leaders', 'Top 5 in every category, single-game highs'],
@@ -876,7 +882,7 @@
   function statFilter() { return ui.statFilter || 'all'; }
   function statFilterLabel() { var f = statFilter(), l = 'All games'; STAT_FILTERS.forEach(function (x) { if (x[0] === f) l = x[1]; }); return l; }
   function statGames() {
-    var f = statFilter(), done = seasonGames().filter(function (g) { return g.status === 'final'; });
+    var f = statFilter(), done = releasedOnly(seasonGames()).filter(function (g) { return g.status === 'final'; });
     if (f === 'scrim') return done.filter(function (g) { return g.type === 'scrimmage'; });
     var list = done.filter(function (g) { return g.type !== 'scrimmage'; });
     function margin(g) { var c = C.computeGame(g); return c.score.us - c.score.them; }
@@ -993,7 +999,7 @@
       if (s[3] === 'ovr' && !ratingsShown()) return;
       if (sqHas(s[0] + ' ' + s[1], words)) out.push({ kind: 'Stat', label: s[0], stat: s });
     });
-    seasonGames().filter(function (g) { return g.status === 'final'; }).forEach(function (g) {
+    releasedOnly(seasonGames()).filter(function (g) { return g.status === 'final'; }).forEach(function (g) {
       var c = C.computeGame(g), d = R.fmtDate(g.date);
       if (sqHas(g.opponent + ' ' + d + ' ' + (g.homeAway === 'away' ? 'away @' : 'home vs') + (g.type === 'scrimmage' ? ' scrimmage' : ''), words)) {
         out.push({ kind: 'Game', label: (g.homeAway === 'away' ? '@ ' : 'vs ') + g.opponent + ' · ' + d.replace(/, \d{4}$/, '') + ' · ' +
@@ -1088,14 +1094,14 @@
   // ----- Scouting report (an opponent, from this season's games against them) -----
   function hasPlayed(name) {
     var k = oppKey(name);
-    return !!k && seasonGames().some(function (g) { return g.status === 'final' && oppKey(g.opponent) === k; });
+    return !!k && releasedOnly(seasonGames()).some(function (g) { return g.status === 'final' && oppKey(g.opponent) === k; });
   }
   function scoutLink(name, cls) {
     return '<button class="btn sm ghost' + (cls ? ' ' + cls : '') + '" data-a="go" data-x="#scout/' + encodeURIComponent(name) + '">Scout</button>';
   }
   screens.scout = function () {
     var name = decodeURIComponent(route.id || ''), key = oppKey(name);
-    var list = seasonGames().filter(function (g) { return g.status === 'final' && oppKey(g.opponent) === key; });
+    var list = releasedOnly(seasonGames()).filter(function (g) { return g.status === 'final' && oppKey(g.opponent) === key; });
     var shown = list.length ? list[0].opponent : name, ctx = statsCtx(false);
     ctx.filter = 'This season' + (list.some(function (g) { return g.type === 'scrimmage'; }) ? ' (games and scrimmages)' : '');
     var S = window.SBStatsCalc.compute(list, seasonPlayers(), gsBase());
@@ -1208,7 +1214,7 @@
     if (g) {
       var c = C.computeGame(g);
       right = g.status === 'final'
-        ? '<button class="btn sm ghost" data-a="go" data-x="#report/' + g.id + '">' + (g.type === 'scrimmage' ? 'Scrimmage ' : c.score.us > c.score.them ? 'W ' : c.score.us < c.score.them ? 'L ' : 'T ') + c.score.us + '–' + c.score.them + '</button>'
+        ? '<button class="btn sm ghost" data-a="' + (locked(g) ? 'lockedGame' : 'go') + '" data-x="#report/' + g.id + '">' + (g.type === 'scrimmage' ? 'Scrimmage ' : c.score.us > c.score.them ? 'W ' : c.score.us < c.score.them ? 'L ' : 'T ') + c.score.us + '–' + c.score.them + '</button>'
         : '<button class="btn sm pri" data-a="go" data-x="#game/' + g.id + '">Resume ' + c.score.us + '–' + c.score.them + '</button>';
     } else {
       right = phoneNow() ? '' : '<button class="btn sm pri" data-a="startScheduled" data-x="' + x.id + '">' + (x.type === 'scrimmage' ? 'Start scrimmage' : 'Start game') + '</button>';
@@ -2041,7 +2047,7 @@
 
   // ----- How Game Score works (#gamescore, or #gamescore/<gameId>~<playerId> to open on one player's game) -----
   // Games to pick from: this season's finished and live games, newest first.
-  function gsxGames() { return seasonGames().filter(function (g) { return g.status === 'final' || (g.events || []).length; }); }
+  function gsxGames() { return releasedOnly(seasonGames()).filter(function (g) { return g.status === 'final' || (g.events || []).length; }); }
   // Everyone in a game with their stat line, best Game Score first.
   function gsxPlayers(g) {
     var c = C.computeGame(g), seen = {}, out = [];
@@ -2315,7 +2321,7 @@
   function myNewsCard() {
     var me = myPlayer();
     if (!me || !window.SBStats.news) return '';
-    var nw = window.SBStats.news(window.SBStatsCalc.compute(seasonFinals(), seasonPlayers(), gsBase()), me.id);
+    var nw = window.SBStats.news(window.SBStatsCalc.compute(releasedOnly(seasonFinals()), seasonPlayers(), gsBase()), me.id);
     if (!nw) return '';
     var g = nw.g.d.g, p = (g.date || '').split('-'), age = (Date.now() - new Date(+p[0], +p[1] - 1, +p[2]).getTime()) / 864e5;
     if (age > 10) return '';
@@ -2821,6 +2827,7 @@
     toast('Removed #' + n + '.');
     render();
   };
+  actions.lockedGame = function () { toast('Game stats aren’t available yet. They’ll show up once your coach releases them.', 3500); };
   actions.releaseGame = function (x) {
     var g = gameById(x);
     if (!g || viewer) return;
@@ -4066,7 +4073,7 @@
   // on a view-only account shows the app as that account sees it, with a sample game scored live.
   function readOnlyNow() { return viewer && (!testMode || voPreview); }
   var PLAYER_WHAT = 'This is a player account: you can follow live games and see every game, stat and the schedule, but nothing can be changed from it.';
-  var PLAYER_OK = { go: 1, goBack: 1, fullscreen: 1, closeDrawer: 1, reportSide: 1, reportFull: 1, playerFull: 1, printReportPick: 1, printReport: 1,
+  var PLAYER_OK = { go: 1, goBack: 1, lockedGame: 1, fullscreen: 1, closeDrawer: 1, reportSide: 1, reportFull: 1, playerFull: 1, printReportPick: 1, printReport: 1,
     repNames: 1, print: 1, statView: 1, statSort: 1, sqGo: 1, sqOpen: 1, sqClose: 1, sqClear: 1, printStats: 1, printToggle: 1, printGo: 1,
     dlReport: 1, shareReport: 1, checkUpdate: 1, reload: 1, signIn: 1, signInOther: 1, signOut: 1, askNo: 1, statIds: 1, boxTab: 1, viewAsOff: 1 };
   // A phone (either way up): the scoring screen doesn't fit, so live games open as the live overview.

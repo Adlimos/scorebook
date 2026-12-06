@@ -1567,3 +1567,8 @@ th.has-tip, th.has-tip button { text-decoration: underline dotted; text-underlin
 .a2hs-ic { width: 1.2em; height: 1.2em; vertical-align: -0.25em; color: #0A7AFF; }
 .a2hs-ft { display: flex; gap: 0.5rem; }
 .a2hs-ft .btn { flex: 1; }
+/* A game a player account can't open yet (stats not released): the score shows, the row is muted. */
+.games button.locked { cursor: default; }
+.games button.locked .op, .games button.locked .wl { opacity: 0.75; }
+.games .sc .lk { display: block; font-family: var(--f-body); font-size: 0.62rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink2); text-align: right; }
+.live-card.locked { opacity: 0.9; }

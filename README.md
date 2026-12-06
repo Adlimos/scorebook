@@ -453,13 +453,15 @@ every 6 seconds, to the final in about 5 minutes). Remove the field to
 give full access. The app watches the access document while it's open, so a role change applies within
 seconds on every signed-in device, with no sign-out needed.
 
-**Releasing games to players:** player accounts only see games whose stats have been released. Each game's report
+**Releasing games to players:** player accounts see every game's score and result, and the team record, points per
+game and points allowed count every game; but a game's stats are only theirs once it's released. Each game's report
 shows a bar: *Hidden from players* with **Release to players**, or *Released to players · date* with **Revoke**; both
 ask for confirmation, and only full-access accounts can use them (view-only coaches see the status). Home marks games
-that aren't released (**Not released**). Unreleased games, live ones included, are left out everywhere a player looks:
-Home, the record, stats, player pages, scouting, the Game Score page; opening one's link says it isn't released yet.
-Releases are stored in the record (`meta.released`) and sync to every device. This is a view rule in the app: the
-database rules still let a signed-in player account read every game.
+that aren't released (**Not released**). For a player, an unreleased game (live ones too) shows its score with
+*Stats soon* and can't be opened (a tap says the stats aren't available yet), and its player stats are left out of
+the stats pages, player pages, season leaders, scouting, search and the Game Score page. Releases are stored in the
+record (`meta.released`) and sync to every device. This is a view rule in the app: the database rules still let a
+signed-in player account read every game.
 
 **Player accounts** (players, on a phone or computer): add `role: "player"` to their `access` document. They
 see Home, live games, every game report, all the stats and player pages, the schedule and the roster (a list;
