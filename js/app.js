@@ -95,7 +95,7 @@
   var OPP_LOGOS = [[/riverdale/, 'riverdale'], [/trinity/, 'trinity'], [/horace\s*mann/, 'horacemann'], [/hackley/, 'hackley'],
     [/friends/, 'friendsseminary'], [/berkeley/, 'berkeleycarroll'], [/hunter/, 'hunter'], [/grace\s*church/, 'gracechurch'],
     [/trevor/, 'trevorday'], [/\brye\b/, 'ryecountryday'], [/fieldston|ethical\s*culture|\becfs\b/, 'fieldston'], [/collegiate/, 'collegiate'],
-    [/poly\s*prep|^poly$/, 'polyprep'], [/dwight/, 'dwight']];
+    [/poly\s*prep|^poly$/, 'polyprep'], [/dwight/, 'dwight'], [/packer/, 'packer']];
   function oppLogo(name) {
     var n = String(name || '').toLowerCase();
     for (var i = 0; i < OPP_LOGOS.length; i++) if (OPP_LOGOS[i][0].test(n)) return 'icons/opp/' + OPP_LOGOS[i][1] + '.png';
