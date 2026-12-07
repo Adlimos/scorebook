@@ -109,8 +109,8 @@ too): a practice, open gym, day off or game day, with its time and place. On a g
 schedule as it is (nothing is added to or changed there), and the day's entry only adds its note, e.g. *Meet at 4:30 in
 the locker room*; if the game isn't on the game schedule, the entry can name it. **Practice schedule ›** lists the
 days ahead; full-access accounts add, change and remove days there (one entry per day; adding a day that has one
-replaces it). It's stored in the record as `meta.practice` and syncs like the roster. The week of 2–6 Dec 2026 was
-added from the coach's message.
+replaces it). It's stored in the record as `meta.practice` and syncs like the roster. The weeks of 2–6 and 7–13 Dec 2026
+were added from the coach's messages (`PRACTICE_WEEKS` in `js/app.js`; each week is added once, on a full-access device).
 
 **One device scores a game.** The device that opens a live game is its scorer. On other signed-in devices the game
 updates live but is view-only, with a banner saying who's scoring and **Take over scoring** (two taps) to move it.

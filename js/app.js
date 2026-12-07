@@ -2279,24 +2279,43 @@
     h.push('</div>');
     return h.join('');
   };
-  // This week's schedule as the coach sent it (2–6 Dec 2026). Fixed ids, so two tablets adding it at once
-  // end up with one copy; added once (practiceSeeded), so a removed day doesn't come back.
-  var PRACTICE_SEED = [
-    ['2026-12-02', 'practice', '4:30 PM · 5th floor'],
-    ['2026-12-03', 'practice', '3:45 PM · 5th floor'],
-    ['2026-12-04', 'game', 'Meet at 4:30 in the locker room', 'Home vs. Grace, 5 PM'],
-    ['2026-12-05', 'practice', 'TBA: 2 PM or 5:30 PM'],
-    ['2026-12-06', 'off', '']
+  // Weeks of the practice schedule as the coach sent them, added once each on a full-access device (meta.practiceSeeds
+  // records which; the first week used meta.practiceSeeded). Fixed ids, so two tablets adding a week at once end up
+  // with one copy, and a removed day doesn't come back. A day that already has an entry is left alone.
+  // Each day: [date, kind, details, extra] where extra may hold game (the game as written), ha (home/away), jersey.
+  var PRACTICE_WEEKS = [
+    ['2026-12-02', [
+      ['2026-12-02', 'practice', '4:30 PM · 5th floor'],
+      ['2026-12-03', 'practice', '3:45 PM · 5th floor'],
+      ['2026-12-04', 'game', 'Meet at 4:30 in the locker room', { game: 'Home vs. Grace, 5 PM' }],
+      ['2026-12-05', 'practice', 'TBA: 2 PM or 5:30 PM'],
+      ['2026-12-06', 'off', '']]],
+    ['2026-12-07', [
+      ['2026-12-07', 'practice', '3:45 PM · 5th floor'],
+      ['2026-12-08', 'practice', '4:30 PM · 5th floor · meet at 4 PM in the ping pong room to talk about Rye'],
+      ['2026-12-09', 'game', 'Leaving at 3 PM from 89th (coach will explain) · bring both jerseys', { game: '@ Rye Country Day, 5:30 PM', ha: 'away', jersey: 'white' }],
+      ['2026-12-10', 'practice', '5 PM · 3rd floor · meeting at 4:30 in the old weight room'],
+      ['2026-12-11', 'game', 'Clinic at 3:30 PM', { game: 'vs. Dwight, 6 PM', ha: 'home' }],
+      ['2026-12-12', 'off', ''],
+      ['2026-12-13', 'practice', '7:30 AM · 3rd floor']]]
   ];
   function seedPractice() {
-    if (testMode || viewer || playerAcct || meta.practiceSeeded) return;
-    meta.practice = meta.practice || [];
-    PRACTICE_SEED.forEach(function (r) {
-      var id = 'pr-' + r[0];
-      if (!(meta.gone || {})[id] && !meta.practice.some(function (x) { return x.id === id || x.date === r[0]; })) meta.practice.push(r[3] ? { id: id, date: r[0], kind: r[1], details: r[2], game: r[3] } : { id: id, date: r[0], kind: r[1], details: r[2] });
+    if (testMode || viewer || playerAcct) return;
+    var done = meta.practiceSeeds || {}, changed = false;
+    if (meta.practiceSeeded) done['2026-12-02'] = 1;
+    PRACTICE_WEEKS.forEach(function (w) {
+      if (done[w[0]]) return;
+      meta.practice = meta.practice || [];
+      w[1].forEach(function (r) {
+        var id = 'pr-' + r[0];
+        if ((meta.gone || {})[id] || meta.practice.some(function (x) { return x.id === id || x.date === r[0]; })) return;
+        var e = { id: id, date: r[0], kind: r[1], details: r[2] }, x = r[3] || {};
+        for (var k in x) if (x.hasOwnProperty(k)) e[k] = x[k];
+        meta.practice.push(e);
+      });
+      done[w[0]] = 1; changed = true;
     });
-    meta.practiceSeeded = 1;
-    saveMeta();
+    if (changed) { meta.practiceSeeds = done; saveMeta(); }
   }
 
   // ----- Game day on Home: a big box when there's a game today that hasn't started -----
@@ -2310,7 +2329,9 @@
     if (x && x.time) bits.push(esc(x.time));
     if (where) bits.push(where);
     if (x && x.location) bits.push(esc(x.location));
-    return '<div class="gameday">' + (opp ? oppBadge(opp, 'gd') : '<span class="ob ob-init gd">GD</span>') +
+    // The opponent's logo: from the game schedule, else from the game as written in the note ("@ Rye Country Day").
+    var logoFor = opp || (pr && pr.game && oppLogo(pr.game) ? pr.game : '');
+    return '<div class="gameday">' + (logoFor ? oppBadge(logoFor, 'gd') : '<span class="ob ob-init gd">GD</span>') +
       '<div class="gd-txt"><span class="gd-eye">Game day · today</span><b class="gd-title">' + title + '</b>' +
       (bits.length ? '<span class="gd-when">' + bits.join(' · ') + '</span>' : '') +
       (pr && pr.details ? '<span class="gd-note">' + esc(pr.details) + '</span>' : '') + '</div>' +
