@@ -2,16 +2,9 @@ name = "scorebook-reports"
 main = "src/index.js"
 compatibility_date = "2026-11-01"
 
-[[r2_buckets]]
-binding = "REPORTS"
-bucket_name = "scorebook-reports"
+# Reports, notification subscriptions and the notification keys live here.
+[[kv_namespaces]]
+binding = "SCOREBOOK"
+id = "f728e7590bd048b5afc77836192deda6"
 
-[vars]
-# Set to the address the app is served from (e.g. https://scorebook.pages.dev) to restrict publishing to it.
-ALLOWED_ORIGIN = ""
-# Who the push services can contact about these notifications (a mailto: or the app's address).
-VAPID_SUBJECT = "https://dalton-scorebook.pages.dev"
-
-# The publish key is a secret: wrangler secret put PUBLISH_KEY
-
-# Notifications: node tools/vapid-keys.js, then wrangler secret put VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY
+# The publish key is a secret (Settings → Variables and Secrets in the dashboard, or: wrangler secret put PUBLISH_KEY).

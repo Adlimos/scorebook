@@ -517,19 +517,24 @@ the app then catches up with changes from other tablets. The very first sign-in 
 The Firebase SDK is bundled in `vendor/firebase` (so sign-in works offline once cached) and is only loaded
 when a config is set; with `config: null` the app runs on the tablet alone, as before.
 
-## Publishing reports (optional)
+## Publishing reports and notifications (optional)
 
-```
-cd worker
-npx wrangler r2 bucket create scorebook-reports
-npx wrangler secret put PUBLISH_KEY
-npx wrangler deploy
-```
+One Cloudflare Worker does both: **Publish link** (a private, unlisted link to a report) and the notifications sent
+when a game's stats are released. It's a single file, `worker/src/index.js`, set up in the Cloudflare dashboard:
 
-Then in the app's Settings enter the worker address (e.g. `https://scorebook-reports.<you>.workers.dev`)
-and the same publish key.
+1. **Workers & Pages → Create → Create Worker** (Hello World), name it `scorebook-reports`, **Deploy**.
+2. **Edit code**: replace everything with the contents of `worker/src/index.js`, **Deploy**.
+3. **Settings → Bindings → Add binding → KV namespace**: variable name `SCOREBOOK`, namespace `scorebook`, add.
+4. **Settings → Variables and Secrets → Add**: type **Secret**, name `PUBLISH_KEY`, value: a long password you make up.
+5. Open the worker's address (`https://scorebook-reports.<your-subdomain>.workers.dev`): it says *Scorebook worker is
+   running.*
+6. In the app: Settings → Sharing → **Publish address** = that address, **Publish key** = the same password.
 
-## Notifications (optional)
+Reports, notification subscriptions (at most 500) and the notification keys (made by the worker on first use) live in
+the KV namespace. (`worker/wrangler.toml` does the same from the command line: `npx wrangler deploy`, then
+`npx wrangler secret put PUBLISH_KEY`.)
+
+## Notifications
 
 Players (and anyone else) can get a notification when a game's stats are released: Settings / Account →
 **Notifications** → **Turn on notifications**. It works in Chrome, Edge, Firefox and Safari on computers and Android,
@@ -539,19 +544,6 @@ and tapping it opens that game. Each browser is subscribed on its own; **Turn of
 Player and view-only accounts are also asked on Home (*Get notified when stats are out?*: **Turn on**, **Not now**
 (asked again three opens later) or **Don't ask again**) once the worker is set up and the browser can get them; on
 iPhone that's in the Home Screen app, after the Add to Home Screen tip.
-
-They go through the publishing worker (above), which needs a key pair once:
-
-```
-node tools/vapid-keys.js                     # prints VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY
-cd worker
-npx wrangler secret put VAPID_PUBLIC_KEY     # paste the first
-npx wrangler secret put VAPID_PRIVATE_KEY    # paste the second (keep it private)
-npx wrangler deploy
-```
-
-and the app needs Settings → **Publish address** and **Publish key** (the release is sent with the key). The worker
-keeps the subscriptions in its R2 bucket (`push/…`, at most 500) and drops ones the push service says are gone.
 
 ## Development
 
