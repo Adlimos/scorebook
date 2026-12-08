@@ -2434,6 +2434,7 @@
     h.push('<h2>Stats</h2><p class="note">Show players by jersey number or initials.</p><div class="form">' + idsToggle() + '</div>');
     h.push('<h2>Game Score</h2><p class="note">Game Score sums up one game in a number from 0 to 100.</p>' +
       '<div class="form"><button class="btn" data-a="go" data-x="#gamescore">How Game Score is worked out ›</button></div>');
+    h.push(notifySection());
     h.push('<h2>App version</h2><p class="note">Running <b>' + esc(swVersion || 'the local test copy') + '</b>. New versions install by themselves.</p>' +
       '<div class="form"><button class="btn" data-a="checkUpdate">Check for updates</button></div></div>');
     return h.join('');
@@ -2546,6 +2547,7 @@
       '−0.55 for each of the first five misses and more per miss after that the lower the FG%; −0.40 down to −0.10 per free throw attempt; −0.75 per foul (technicals −3 more, ' +
       'flagrants −2 more, an ejection −10) and a growing cost per turnover.</p>' + R.gsLegend() +
       '<div class="form"><button class="btn" data-a="go" data-x="#gamescore">How Game Score is worked out ›</button></div>');
+    h.push(notifySection());
     h.push('<h2>Player ratings</h2><div class="form"><div class="fld"><label for="s-rt">Player ratings (OVR)</label><select id="s-rt" data-setting="ratings">' +
       '<option value="1"' + (s.ratings !== false ? ' selected' : '') + '>Show them (full-access accounts only)</option>' +
       '<option value="0"' + (s.ratings === false ? ' selected' : '') + '>Hide them (EFF, PER and the rest stay)</option></select></div></div>' +
@@ -2848,17 +2850,94 @@
     toast('Removed #' + n + '.');
     render();
   };
+  // ----- Notifications when a game's stats are released (Web Push through the publishing worker) -----
+  // Each browser turns them on for itself (Settings / Account); releasing a game sends one to every browser that has.
+  // iPhone and iPad only allow it in the Home Screen app (iOS 16.4 or later).
+  function pushBase() { return String((meta.settings && meta.settings.publishUrl) || '').replace(/\/+$/, ''); }
+  function pushState() {
+    var ua = navigator.userAgent || '', ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && 'ontouchend' in document);
+    var standalone = window.navigator.standalone === true || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+    if (!pushBase()) return 'noworker';
+    if (ios && !standalone) return 'ios-browser';
+    if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window) || location.protocol !== 'https:') return 'unsupported';
+    if (Notification.permission === 'denied') return 'denied';
+    return 'ok';
+  }
+  // Whether this browser is subscribed: looked up once per visit to Settings (ui.pushOn: true / false / null = checking).
+  function checkPush() {
+    if (ui.pushChecking || pushState() !== 'ok') return;
+    ui.pushChecking = true;
+    navigator.serviceWorker.ready.then(function (reg) { return reg.pushManager.getSubscription(); })
+      .then(function (s) { ui.pushOn = !!s; ui.pushChecking = false; if (route.name === 'settings') render(); })['catch'](function () { ui.pushChecking = false; ui.pushOn = false; });
+  }
+  function notifySection() {
+    var st = pushState(), h = '<h2>Notifications</h2>';
+    if (st === 'noworker') return h + '<p class="note">Notifications aren’t set up yet' + (viewer ? '.' : ': they go through the publishing worker (Settings → Sharing → Publish address).') + '</p>';
+    if (st === 'ios-browser') return h + '<p class="note">To get a notification when a game’s stats are released, add Scorebook to your Home Screen first (in Safari: <b>Share</b> → <b>Add to Home Screen</b>), open it from there, and turn notifications on here. iPhone only allows notifications for Home Screen apps.</p>';
+    if (st === 'unsupported') return h + '<p class="note">This browser can’t show notifications from the app' + (location.protocol !== 'https:' ? ' at this address (it needs the https one)' : '') + '.</p>';
+    if (st === 'denied') return h + '<p class="note">Notifications are blocked for this site. Allow them in the browser’s site settings (the icon next to the address, or iPhone Settings → Notifications → Scorebook), then come back here.</p>';
+    if (ui.pushOn === undefined || ui.pushOn === null) checkPush();
+    var on = ui.pushOn === true;
+    return h + '<p class="note">' + (on ? '<b>On for this ' + (phoneNow() ? 'phone' : 'browser') + '.</b> You’ll get a notification when a game’s stats are released.'
+      : 'Get a notification on this ' + (phoneNow() ? 'phone' : 'browser') + ' when a game’s stats are released.') + '</p>' +
+      '<div class="form"><button class="btn' + (on ? '' : ' pri') + '" data-a="' + (on ? 'pushOff' : 'pushOn') + '">' + (on ? 'Turn off notifications' : 'Turn on notifications') + '</button></div>';
+  }
+  function urlKey(b64) {
+    var s = atob(b64.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((b64.length + 3) % 4)), out = new Uint8Array(s.length);
+    for (var i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);
+    return out;
+  }
+  function postJson(url, body, key) {
+    return fetch(url, { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, key ? { Authorization: 'Bearer ' + key } : {}), body: JSON.stringify(body) })
+      .then(function (r) { return r.json()['catch'](function () { return {}; }).then(function (j) { if (!r.ok) throw new Error(j.error || ('error ' + r.status)); return j; }); });
+  }
+  actions.pushOn = function () {
+    if (pushState() !== 'ok') return render();
+    // Asked straight from the tap (browsers only show the question for a tap).
+    Notification.requestPermission().then(function (p) {
+      if (p !== 'granted') { toast('Notifications weren’t allowed.'); return render(); }
+      return fetch(pushBase() + '/push/key').then(function (r) { return r.json(); }).then(function (k) {
+        if (!k.key) throw new Error(k.error || 'no key');
+        return navigator.serviceWorker.ready.then(function (reg) {
+          return reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlKey(k.key) });
+        });
+      }).then(function (sub) { return postJson(pushBase() + '/push/sub', sub.toJSON()); })
+        .then(function () { ui.pushOn = true; toast('Notifications are on.'); render(); });
+    })['catch'](function (e) { toast('Couldn’t turn notifications on: ' + (e.message || e), 5000); render(); });
+  };
+  actions.pushOff = function () {
+    navigator.serviceWorker.ready.then(function (reg) { return reg.pushManager.getSubscription(); }).then(function (sub) {
+      if (!sub) return;
+      var ep = sub.endpoint;
+      return sub.unsubscribe().then(function () { return postJson(pushBase() + '/push/unsub', { endpoint: ep })['catch'](function () {}); });
+    }).then(function () { ui.pushOn = false; toast('Notifications are off.'); render(); })['catch'](function (e) { toast('Couldn’t turn them off: ' + (e.message || e)); });
+  };
+  // After a release: tell every subscribed browser (the publish key proves it's the scorebook asking).
+  function sendReleasePush(g) {
+    var s = meta.settings || {};
+    if (testMode || !pushBase() || !s.publishKey) return;
+    var c = C.computeGame(g), wl = c.score.us > c.score.them ? 'W' : c.score.us < c.score.them ? 'L' : 'T';
+    postJson(pushBase() + '/push/send', {
+      title: 'Game stats are out', tag: 'rel-' + g.id,
+      body: meta.team.name + ' ' + c.score.us + ', ' + (g.opponent || 'Opponent') + ' ' + c.score.them + (g.status === 'final' ? ' (' + wl + ')' : '') + ' · ' + R.fmtDate(g.date).replace(/, \d{4}$/, '') + '. Tap to see the stats.',
+      url: location.origin + location.pathname + '#report/' + g.id
+    }, s.publishKey).then(function (r) {
+      toast('Released. Notified ' + r.sent + ' device' + (r.sent === 1 ? '' : 's') + '.');
+    })['catch'](function (e) { toast('Released, but notifications didn’t go out: ' + (e.message || e), 5000); });
+  }
+
   actions.lockedGame = function () { toast('Game stats aren’t available yet. They’ll show up once your coach releases them.', 3500); };
   actions.releaseGame = function (x) {
     var g = gameById(x);
     if (!g || viewer) return;
     if (!confirmed) return ask({ title: 'Release this game to players?', ok: 'Release to players',
       body: '<p><b>' + esc(R.title(g, meta)) + '</b></p><p>Every player account will be able to see this game: the score, the report, every player’s stats from it, and it will count in their season stats and player pages.</p>' +
-        '<p class="note">You can revoke it later; it then disappears for players again.</p>' }, 'releaseGame', x);
+        '<p class="note">You can revoke it later; it then disappears for players again.' + (pushBase() && (meta.settings || {}).publishKey ? ' Everyone who turned notifications on gets one.' : '') + '</p>' }, 'releaseGame', x);
     meta.released = meta.released || {};
     meta.released[g.id] = { at: Date.now() };
     saveMeta();
     toast('Released to players.');
+    sendReleasePush(g);
     render();
   };
   actions.revokeGame = function (x) {
@@ -4088,13 +4167,13 @@
   var VIEWER_OK = { go: 1, goBack: 1, fullscreen: 1, drawer: 1, closeDrawer: 1, side: 1, pick: 1, oppPick: 1, boxTab: 1, reportSide: 1, reportFull: 1, playerFull: 1, printReportPick: 1,
     printReport: 1, repNames: 1, print: 1, statView: 1, statSort: 1, sqGo: 1, sqOpen: 1, sqClose: 1, sqClear: 1, printStats: 1, printToggle: 1, printGo: 1,
     dlReport: 1, shareReport: 1, email: 1, checkUpdate: 1, reload: 1, signIn: 1, signInOther: 1, signOut: 1, exportAll: 1, testStart: 1, testExit: 1,
-    loadHistory: 1, backupNow: 1, practice: 1, tourSkip: 1, tourEnd: 1, askYes: 1, askNo: 1, battStart: 1, hideViewerNote: 1, hideVoBar: 1, logTeam: 1, logType: 1, statIds: 1,
+    loadHistory: 1, backupNow: 1, pushOn: 1, pushOff: 1, practice: 1, tourSkip: 1, tourEnd: 1, askYes: 1, askNo: 1, battStart: 1, hideViewerNote: 1, hideVoBar: 1, logTeam: 1, logType: 1, statIds: 1,
     rosterToggle: 1, rmPlayer: 1, copyRoster: 1, schedToggle: 1, schedRead: 1, schedCancel: 1, schedAdd: 1, rmSched: 1, schedEdit: 1, viewAsOff: 1 };
   // Test mode lifts the limits (nothing is saved), except the view-only preview: “Start with sample games”
   // on a view-only account shows the app as that account sees it, with a sample game scored live.
   function readOnlyNow() { return viewer && (!testMode || voPreview); }
   var PLAYER_WHAT = 'This is a player account: you can follow live games and see every game, stat and the schedule, but nothing can be changed from it.';
-  var PLAYER_OK = { go: 1, goBack: 1, lockedGame: 1, fullscreen: 1, closeDrawer: 1, reportSide: 1, reportFull: 1, playerFull: 1, printReportPick: 1, printReport: 1,
+  var PLAYER_OK = { go: 1, goBack: 1, lockedGame: 1, pushOn: 1, pushOff: 1, fullscreen: 1, closeDrawer: 1, reportSide: 1, reportFull: 1, playerFull: 1, printReportPick: 1, printReport: 1,
     repNames: 1, print: 1, statView: 1, statSort: 1, sqGo: 1, sqOpen: 1, sqClose: 1, sqClear: 1, printStats: 1, printToggle: 1, printGo: 1,
     dlReport: 1, shareReport: 1, checkUpdate: 1, reload: 1, signIn: 1, signInOther: 1, signOut: 1, askNo: 1, statIds: 1, boxTab: 1, viewAsOff: 1 };
   // A phone (either way up): the scoring screen doesn't fit, so live games open as the live overview.
@@ -4218,6 +4297,7 @@
     } else if ((k = el.getAttribute('data-setting'))) {
       meta.settings[k] = k === 'ratings' ? el.value === '1' : el.value.trim();
       saveMeta();
+      if (k === 'publishUrl') render();   // the Notifications section depends on it
       if (k === 'keepAwake') { syncWake(); render(); }
     } else if (el.getAttribute('data-season')) {
       var sid = el.value, sn = find(meta.seasons, sid);

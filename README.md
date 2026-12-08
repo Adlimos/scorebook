@@ -529,6 +529,27 @@ npx wrangler deploy
 Then in the app's Settings enter the worker address (e.g. `https://scorebook-reports.<you>.workers.dev`)
 and the same publish key.
 
+## Notifications (optional)
+
+Players (and anyone else) can get a notification when a game's stats are released: Settings / Account →
+**Notifications** → **Turn on notifications**. It works in Chrome, Edge, Firefox and Safari on computers and Android,
+and on iPhone and iPad (iOS 16.4 or later) only in the Home Screen app; the section says what to do on each. Releasing
+a game sends one to every browser that turned them on ("Game stats are out · Dalton 52, Riverdale 50 (W) · Dec 2"),
+and tapping it opens that game. Each browser is subscribed on its own; **Turn off notifications** stops it.
+
+They go through the publishing worker (above), which needs a key pair once:
+
+```
+node tools/vapid-keys.js                     # prints VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY
+cd worker
+npx wrangler secret put VAPID_PUBLIC_KEY     # paste the first
+npx wrangler secret put VAPID_PRIVATE_KEY    # paste the second (keep it private)
+npx wrangler deploy
+```
+
+and the app needs Settings → **Publish address** and **Publish key** (the release is sent with the key). The worker
+keeps the subscriptions in its R2 bucket (`push/…`, at most 500) and drops ones the push service says are gone.
+
 ## Development
 
 ```

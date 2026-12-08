@@ -9,5 +9,9 @@ bucket_name = "scorebook-reports"
 [vars]
 # Set to the address the app is served from (e.g. https://scorebook.pages.dev) to restrict publishing to it.
 ALLOWED_ORIGIN = ""
+# Who the push services can contact about these notifications (a mailto: or the app's address).
+VAPID_SUBJECT = "https://dalton-scorebook.pages.dev"
 
 # The publish key is a secret: wrangler secret put PUBLISH_KEY
+
+# Notifications: node tools/vapid-keys.js, then wrangler secret put VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY
