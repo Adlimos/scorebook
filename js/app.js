@@ -402,7 +402,7 @@
     var standalone = window.navigator.standalone === true || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
     var opens = (parseInt(lsGet('sb-opens'), 10) || 0) + 1;
     lsSet('sb-opens', String(opens));
-    if (standalone || testMode || !phoneNow() || lsGet('sb-a2hs') === 'done' || opens < 2 || opens < (parseInt(lsGet('sb-a2hs-after'), 10) || 0)) return;
+    if (standalone || testMode || !phoneNow() || lsGet('sb-a2hs') === 'done' || opens < 2 || opens < (parseInt(lsGet('sb-a2hs-after'), 10) || 0)) return notifyPrompt(opens);
     var ua = navigator.userAgent || '', ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && 'ontouchend' in document);
     var share = '<svg class="a2hs-ic" viewBox="0 0 24 24" aria-label="Share"><path d="M12 3v12M8 7l4-4 4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>' +
       '<path d="M7 10H5.5A1.5 1.5 0 0 0 4 11.5v8A1.5 1.5 0 0 0 5.5 21h13a1.5 1.5 0 0 0 1.5-1.5v-8A1.5 1.5 0 0 0 18.5 10H17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
@@ -436,6 +436,32 @@
       else lsSet('sb-a2hs-after', String(opens + 3));   // Later, or a tap outside
       el.remove();
     });
+  }
+
+  // "Turn on notifications?" card for player and view-only accounts, when this browser can get them and hasn't
+  // turned them on: Turn on (asks the browser right away), or Not now (asked again three opens later).
+  function notifyPrompt(opens) {
+    if (testMode || !(playerAcct || viewer) || pushState() !== 'ok' || Notification.permission === 'granted' && lsGet('sb-push') === 'on') return;
+    if (lsGet('sb-push') === 'never' || opens < (parseInt(lsGet('sb-push-after'), 10) || 0)) return;
+    navigator.serviceWorker.ready.then(function (reg) { return reg.pushManager.getSubscription(); }).then(function (sub) {
+      if (sub) { lsSet('sb-push', 'on'); return; }
+      var bell = '<svg viewBox="0 0 24 24" class="np-bell" aria-hidden="true"><path d="M12 3a6 6 0 0 0-6 6v3.5L4.5 16h15L18 12.5V9a6 6 0 0 0-6-6z" fill="currentColor"/><path d="M10 19a2 2 0 0 0 4 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+      var el = document.createElement('div');
+      el.className = 'a2hs-wrap';
+      el.innerHTML = '<div class="a2hs np" role="dialog" aria-labelledby="np-t">' + bell + '<h3 id="np-t">Get notified when stats are out?</h3>' +
+        '<p>We’ll send ' + (phoneNow() ? 'this phone' : 'this browser') + ' a notification when a game’s stats are released. Nothing else.</p>' +
+        '<div class="a2hs-ft"><button class="btn" data-k="later">Not now</button><button class="btn pri" data-k="on">Turn on</button></div>' +
+        '<button class="np-never" data-k="never">Don’t ask again</button></div>';
+      document.body.appendChild(el);
+      el.addEventListener('click', function (ev) {
+        var t = ev.target.closest && ev.target.closest('[data-k]'), k = t && t.getAttribute('data-k');
+        if (!k && ev.target !== el) return;
+        el.remove();
+        if (k === 'on') { lsSet('sb-push-after', String(opens + 3)); actions.pushOn(); }   // marked on once it works
+        else if (k === 'never') lsSet('sb-push', 'never');
+        else lsSet('sb-push-after', String(opens + 3));
+      });
+    })['catch'](function () {});
   }
 
   // Shows the app (once): listeners, first screen, end of the launch animation.
@@ -2902,15 +2928,19 @@
           return reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlKey(k.key) });
         });
       }).then(function (sub) { return postJson(pushBase() + '/push/sub', sub.toJSON()); })
-        .then(function () { ui.pushOn = true; toast('Notifications are on.'); render(); });
-    })['catch'](function (e) { toast('Couldn’t turn notifications on: ' + (e.message || e), 5000); render(); });
+        .then(function () { ui.pushOn = true; lsSet('sb-push', 'on'); toast('Notifications are on.'); render(); });
+    })['catch'](function (e) {
+      var m = String((e && e.message) || e);
+      toast('Couldn’t turn notifications on: ' + (/fetch|network|load/i.test(m) ? 'the notification server couldn’t be reached. Try again with an internet connection.' : m), 6000);
+      render();
+    });
   };
   actions.pushOff = function () {
     navigator.serviceWorker.ready.then(function (reg) { return reg.pushManager.getSubscription(); }).then(function (sub) {
       if (!sub) return;
       var ep = sub.endpoint;
       return sub.unsubscribe().then(function () { return postJson(pushBase() + '/push/unsub', { endpoint: ep })['catch'](function () {}); });
-    }).then(function () { ui.pushOn = false; toast('Notifications are off.'); render(); })['catch'](function (e) { toast('Couldn’t turn them off: ' + (e.message || e)); });
+    }).then(function () { ui.pushOn = false; lsSet('sb-push', 'never'); toast('Notifications are off.'); render(); })['catch'](function (e) { toast('Couldn’t turn them off: ' + (e.message || e)); });
   };
   // After a release: tell every subscribed browser (the publish key proves it's the scorebook asking).
   function sendReleasePush(g) {

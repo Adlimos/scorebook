@@ -536,6 +536,9 @@ Players (and anyone else) can get a notification when a game's stats are release
 and on iPhone and iPad (iOS 16.4 or later) only in the Home Screen app; the section says what to do on each. Releasing
 a game sends one to every browser that turned them on ("Game stats are out · Dalton 52, Riverdale 50 (W) · Dec 2"),
 and tapping it opens that game. Each browser is subscribed on its own; **Turn off notifications** stops it.
+Player and view-only accounts are also asked on Home (*Get notified when stats are out?*: **Turn on**, **Not now**
+(asked again three opens later) or **Don't ask again**) once the worker is set up and the browser can get them; on
+iPhone that's in the Home Screen app, after the Add to Home Screen tip.
 
 They go through the publishing worker (above), which needs a key pair once:
 

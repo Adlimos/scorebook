@@ -1575,3 +1575,6 @@ th.has-tip, th.has-tip button { text-decoration: underline dotted; text-underlin
 /* Single-game highs: tied players, one per line. */
 .sx-t td .tie { display: block; white-space: nowrap; }
 .sx-t td .tie + .tie { margin-top: 0.15rem; }
+/* "Turn on notifications?" card (same frame as the Home Screen tip) */
+.a2hs.np .np-bell { width: 2.6rem; height: 2.6rem; color: var(--accent); }
+.np-never { display: block; margin: 0.6rem auto 0; border: 0; background: none; color: var(--ink2); font: inherit; font-size: 0.8rem; text-decoration: underline; cursor: pointer; }
