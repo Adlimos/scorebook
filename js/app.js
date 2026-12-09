@@ -673,7 +673,12 @@
     if (ui.updatePending && safeToReload()) return reloadNow();
     document.documentElement.classList.remove('print-stats');
     if (route.name === 'new' && readOnlyNow()) { viewerToast(); return go('#home'); }
-    if (route.name === 'game' && (playerAcct || phoneNow()) && !testMode) { var lg = gameById(route.id); if (lg) return go('#report/' + lg.id); }
+    // Phones and player accounts watch a live game (the live overview) instead of scoring it, except on the device that
+    // is scoring it or just started it: that one always gets the scoring screen.
+    if (route.name === 'game' && !testMode) {
+      var lg = gameById(route.id), mine = lg && (ui.justStarted === lg.id || (lg.scorer && lg.scorer.device === DEVICE_ID));
+      if (lg && (playerAcct || (phoneDevice() && !mine))) return go('#report/' + lg.id);
+    }
     if (route.name === 'game') {
       var g = gameById(route.id);
       if (!g) return go('#home');
@@ -3529,7 +3534,7 @@
     var sch = draft.schedId && find(meta.schedule, draft.schedId);
     if (sch) { sch.gameId = g.id; saveMeta(); }
     draft = null;
-    ui.side = 'us'; ui.sel = null; ui.oppSel = null;
+    ui.side = 'us'; ui.sel = null; ui.oppSel = null; ui.justStarted = g.id;
     if (autoFullscreen()) enterFullscreen();
     go('#game/' + g.id);
   };
@@ -3985,8 +3990,10 @@
     ui.ask = null;
     if (!q) return render();
     confirmed = true;
+    var before = location.hash;
     try { if (typeof q.a === 'function') q.a(); else actions[q.a](q.x); } finally { confirmed = false; }
-    if (!ui.ask) render();
+    // If the step moved to another screen (starting a game), that screen draws itself; don't redraw this one first.
+    if (!ui.ask && location.hash === before) render();
   };
   actions.askNo = function () { ui.ask = null; render(); };
   document.addEventListener('keydown', function (ev) { if (ui.ask && ev.key === 'Escape') actions.askNo(); });
@@ -4208,6 +4215,8 @@
     dlReport: 1, shareReport: 1, checkUpdate: 1, reload: 1, signIn: 1, signInOther: 1, signOut: 1, askNo: 1, statIds: 1, boxTab: 1, viewAsOff: 1 };
   // A phone (either way up): the scoring screen doesn't fit, so live games open as the live overview.
   function phoneNow() { return Math.min(window.innerWidth, window.innerHeight) < 520; }
+  // A phone by its screen, which doesn't change while the window resizes (going full screen, the keyboard, rotating).
+  function phoneDevice() { var w = window.screen && screen.width, h = window.screen && screen.height; return w && h ? Math.min(w, h) < 520 : phoneNow(); }
   function viewerToast() { toast('View only: this account can edit the roster and schedule, but can’t start or score games or change settings.', 4000); }
   // Fields stay visible but can't be changed (search, stat filters, this device's name and the battery test still work).
   function lockFields() {
