@@ -503,7 +503,14 @@
     Cloud.load(function (err) {
       if (err) { showGate('error', err.message + ' Check the internet connection.'); return; }
       Cloud.onAuth(function (user) {
-        if (!user) { syncing = false; showGate('signin'); return; }
+        if (!user) {
+          syncing = false;
+          // Back from a redirect sign-in: wait for its result rather than flashing the sign-in screen.
+          if (Cloud.redirectPending()) { showGate('loading', 'Finishing sign-in…'); Cloud.afterRedirect(function () { if (!Cloud.currentUser()) showGate('signin'); }); return; }
+          showGate('signin'); return;
+        }
+        // Signed in: say so while access is checked and the scorebook loads (no sign-in button in the meantime).
+        if (gate && gate.kind === 'signin') showGate('loading', 'Signing in as ' + user.email + '…');
         Cloud.checkAccess(user, function (ok, role) {
           setViewer(role);
           if (ok === null) { syncing = false; showGate('error', 'Couldn’t check access for ' + user.email + '. Connect to the internet the first time you sign in.'); return; }
@@ -528,6 +535,8 @@
     if (kind === 'denied') {
       body = '<p><b>' + esc(detail) + '</b> doesn’t have access to this scorebook.</p>' +
         '<button class="btn pri" data-a="signInOther">Use a different account</button>';
+    } else if (kind === 'loading') {
+      body = '<p class="gate-wait"><span class="gate-spin" aria-hidden="true"></span>' + esc(detail || 'Opening the scorebook…') + '</p>';
     } else if (kind === 'error') {
       body = '<p>' + esc(detail || 'Couldn’t start sign-in. Check the internet connection.') + '</p>' +
         '<button class="btn pri" data-a="reload">Try again</button>';

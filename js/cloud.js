@@ -15,7 +15,7 @@
   var CFG = root.SB_FIREBASE || {};
   var SDK = ['vendor/firebase/firebase-app-compat.js', 'vendor/firebase/firebase-auth-compat.js', 'vendor/firebase/firebase-firestore-compat.js'];
   var fb = null, auth = null, db = null, book = null;
-  var pending = 0, statusFns = [], timers = {}, unsub = [], redirectError = null;
+  var pending = 0, statusFns = [], timers = {}, unsub = [], redirectError = null, redirectDone = null;
 
   function configured() { return !!(CFG.config && CFG.config.projectId); }
 
@@ -87,9 +87,9 @@
         book = db.collection('books').doc(CFG.book || 'dalton');
         // A redirect sign-in (used when a popup isn't possible) finishes here. Its errors are only
         // worth showing on the sign-in screen; offline this check can fail and must not block the app.
-        auth.getRedirectResult()['catch'](function (e) {
+        redirectDone = auth.getRedirectResult().then(function () {}, function (e) {
           if (e && e.code !== 'auth/network-request-failed') redirectError = e;
-        });
+        }).then(function () { try { sessionStorage.removeItem('sb-redirecting'); } catch (e) {} });
         cb(null);
       });
   }
@@ -101,7 +101,11 @@
     var p = new fb.auth.GoogleAuthProvider();
     p.setCustomParameters({ prompt: 'select_account' });
     return auth.signInWithPopup(p)['catch'](function (e) {
-      if (e && /popup-blocked|operation-not-supported|web-storage-unsupported/.test(e.code || '')) return auth.signInWithRedirect(p);
+      if (e && /popup-blocked|operation-not-supported|web-storage-unsupported/.test(e.code || '')) {
+        // Coming back from the redirect, the app waits for its result instead of showing the sign-in screen.
+        try { sessionStorage.setItem('sb-redirecting', '1'); } catch (er) {}
+        return auth.signInWithRedirect(p);
+      }
       throw e;
     });
   }
@@ -110,6 +114,9 @@
   // Error from a redirect sign-in that came back to the app, to show on the sign-in screen (once).
   function takeRedirectError() { var e = redirectError; redirectError = null; return e; }
   function currentUser() { return auth && auth.currentUser; }
+  // Just back from a redirect sign-in whose result isn't in yet: wait(cb) calls cb once it is.
+  function redirectPending() { try { return sessionStorage.getItem('sb-redirecting') === '1'; } catch (e) { return false; } }
+  function afterRedirect(cb) { (redirectDone || Promise.resolve()).then(cb, cb); }
 
   // ---------- sync status: 'offline' | 'syncing' | 'synced' ----------
   function status() { return !navigator.onLine ? 'offline' : pending ? 'syncing' : 'synced'; }
@@ -255,7 +262,7 @@
   }
 
   root.SBCloud = {
-    configured: configured, checkAccess: checkAccess, setReadOnly: setReadOnly, load: load, onAuth: onAuth, signIn: signIn, signOut: signOut,
+    configured: configured, checkAccess: checkAccess, redirectPending: redirectPending, afterRedirect: afterRedirect, setReadOnly: setReadOnly, load: load, onAuth: onAuth, signIn: signIn, signOut: signOut,
     takeRedirectError: takeRedirectError,
     currentUser: currentUser, status: status, onStatus: onStatus, pushMeta: pushMeta, pushGame: pushGame,
     removeGame: removeGame, ensureBackup: ensureBackup, backupNow: backupNow, pull: pull, listen: listen, replaceAll: replaceAll, listHistory: listHistory
