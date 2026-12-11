@@ -375,6 +375,21 @@ test('periods played: on court for a play, or subbed in during the period', func
   assert.strictEqual(SB.periodsPlayed({ subLog: false, events: [] }), null);
 });
 
+test('clutch time: every play is a clutch play; good plays add more, mistakes cost more', function () {
+  function ck(e) { e.ck = 1; return e; }
+  var plain = SB.computeGame(game([ev(4, 'us', 'a', 'make', 2), ev(4, 'us', 'a', 'make', 1), ev(4, 'us', 'a', 'miss', 1), ev(4, 'us', 'a', 'miss', 2),
+    ev(4, 'us', 'a', 'reb', 'd'), ev(4, 'us', 'a', 'to'), ev(4, 'us', 'a', 'foul', 'p')], 4)).players.a;
+  var clutch = SB.computeGame(game([ck(ev(4, 'us', 'a', 'make', 2)), ck(ev(4, 'us', 'a', 'make', 1)), ck(ev(4, 'us', 'a', 'miss', 1)), ck(ev(4, 'us', 'a', 'miss', 2)),
+    ck(ev(4, 'us', 'a', 'reb', 'd')), ck(ev(4, 'us', 'a', 'to')), ck(ev(4, 'us', 'a', 'foul', 'p'))], 4)).players.a;
+  assert.deepStrictEqual([clutch.cs, clutch.ckFtm, clutch.ckFtx, clutch.ckMiss, clutch.ckGood, clutch.ckTo, clutch.ckPf], [1, 1, 1, 1, 1, 1, 1]);
+  assert.strictEqual(clutch.pts, plain.pts);   // the box score is the same
+  var K = SB.CLUTCH_GS, diff = Math.round((SB.rawScore(clutch) - SB.rawScore(plain)) * 1e6) / 1e6;
+  assert.strictEqual(diff, Math.round((0.25 + K.ftm + K.ftx + K.miss + K.good + K.to + K.pf) * 1e6) / 1e6);
+  assert.ok(K.ftx < K.miss && K.ftx < 0, 'a missed free throw costs the most');
+  var parts = SB.gsParts(clutch), sum = parts.reduce(function (a, r) { return a + r.v; }, 0);
+  assert.strictEqual(Math.round(sum * 1e6) / 1e6, SB.rawScore(clutch));
+});
+
 var failed = 0;
 tests.forEach(function (t) {
   try { t[1](); console.log('ok   ' + t[0]); }

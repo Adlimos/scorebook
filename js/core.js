@@ -91,7 +91,11 @@
              // ff flagrant fouls (in pf), ep extra passes, dfs defensive fast break stops, ga/gm grenades tried/made
              // (made ones are in fga/fgm; missed ones aren't shots), cs clutch shots made (in fga/fgm),
              // ej ejected (games, set by computeGame).
-             ff: 0, ep: 0, dfs: 0, ga: 0, gm: 0, cs: 0, ej: 0 };
+             // Clutch time (plays recorded while the game's clutch toggle was on, e.ck): ckFtm made free throws, ckGood
+             // rebounds / assists / steals / blocks / charges / stops, ckFtx missed free throws, ckMiss missed shots,
+             // ckTo turnovers, ckPf fouls. Made shots in clutch time are clutch shots (cs).
+             ff: 0, ep: 0, dfs: 0, ga: 0, gm: 0, cs: 0, ej: 0,
+             ckFtm: 0, ckGood: 0, ckFtx: 0, ckMiss: 0, ckTo: 0, ckPf: 0 };
   }
 
   function addShot(line, made, v) {
@@ -104,13 +108,14 @@
   }
 
   function applyToLine(line, e) {
+    if (e.ck) clutchPlay(line, e);
     if ((e.t === 'make' || e.t === 'miss') && e.v !== 1) {
       if (e.gr) {
         line.ga++;
         if (e.t === 'make') line.gm++;
         else return;   // a missed grenade isn't worth anything: not a shot, not a miss
       }
-      if (e.cl && e.t === 'make') line.cs++;
+      if ((e.cl || e.ck) && e.t === 'make') line.cs++;
     }
     switch (e.t) {
       case 'make': addShot(line, true, e.v); break;
@@ -126,6 +131,15 @@
       case 'award': line.pts += e.v; line.awd += e.v; break;
       case 'foul': line.pf++; if (e.v === 't') line.tf++; if (e.v === 'f') line.ff++; break;
     }
+  }
+
+  // A play made in clutch time (the made shots are counted as clutch shots in applyToLine).
+  function clutchPlay(line, e) {
+    if (e.t === 'make' && e.v === 1) line.ckFtm++;
+    else if (e.t === 'miss') { if (e.v === 1) line.ckFtx++; else line.ckMiss++; }
+    else if (e.t === 'reb' || e.t === 'ast' || e.t === 'stl' || e.t === 'blk' || e.t === 'chg' || e.t === 'dstop') line.ckGood++;
+    else if (e.t === 'to') line.ckTo++;
+    else if (e.t === 'foul') line.ckPf++;
   }
 
   function addLines(a, b) {
@@ -401,6 +415,8 @@
    */
   var GS_FULL = 32, GS_DEFAULT_BASE = GS_FULL;   // kept for callers that still pass a "base" (ignored)
   function sumEach(n, fn) { var s = 0; for (var i = 1; i <= n; i++) s += fn(i); return s; }
+  // Clutch time, on top of each play's usual value: good plays worth more, mistakes cost more (a missed free throw most).
+  var CK = { ftm: 0.20, good: 0.15, ftx: -0.40, miss: -0.20, to: -0.50, pf: -0.25 };
   function rawScore(l) {
     var pts = Math.max(0, l.pts || 0), fga = l.fga || 0, fgm = l.fgm || 0, miss = Math.max(0, fga - fgm);
     var allFga = fga + Math.max(0, (l.ga || 0) - (l.gm || 0));   // missed grenades aren't in fga
@@ -416,6 +432,7 @@
       sumEach(l.ast || 0, function (n) { return Math.max(0.25, 1.00 - 0.075 * (n - 1)); }) +
       sumEach(l.chg || 0, function (n) { return Math.max(0.50, 1.25 - 0.05 * (n - 1)); }) +
       1.25 * (l.dfs || 0) + 0.25 * (l.cs || 0) +   // (extra passes no longer count)
+      CK.ftm * (l.ckFtm || 0) + CK.good * (l.ckGood || 0) + CK.ftx * (l.ckFtx || 0) + CK.miss * (l.ckMiss || 0) + CK.to * (l.ckTo || 0) + CK.pf * (l.ckPf || 0) +
       -0.20 * allFga - 0.55 * Math.min(miss, 5) + M * Math.max(miss - 5, 0) +
       sumEach(l.fta || 0, function (n) { return Math.min(-0.10, -0.40 + 0.02 * (n - 1)); }) +
       -0.75 * (l.pf || 0) - 3 * (l.tf || 0) - 2 * (l.ff || 0) - 10 * (l.ej || 0) -
@@ -460,6 +477,12 @@
     dim('chg', 'Charges taken', l.chg || 0, function (n) { return Math.max(0.50, 1.25 - 0.05 * (n - 1)); });
     flat('dfs', 'Defensive fast break stops', l.dfs || 0, 1.25);
     flat('cs', 'Clutch shots (bonus)', l.cs || 0, 0.25);
+    flat('ckFtm', 'Clutch-time made free throws (bonus)', l.ckFtm || 0, CK.ftm);
+    flat('ckGood', 'Clutch-time rebounds, assists, steals, blocks, charges, stops (bonus)', l.ckGood || 0, CK.good);
+    flat('ckFtx', 'Clutch-time missed free throws (extra)', l.ckFtx || 0, CK.ftx);
+    flat('ckMiss', 'Clutch-time missed shots (extra)', l.ckMiss || 0, CK.miss);
+    flat('ckTo', 'Clutch-time turnovers (extra)', l.ckTo || 0, CK.to);
+    flat('ckPf', 'Clutch-time fouls (extra)', l.ckPf || 0, CK.pf);
     flat('fga', 'Shot attempts' + (gMiss ? ' (missed grenades too)' : ''), fga + gMiss, -0.20);
     flat('miss5', 'Misses, first 5', Math.min(miss, 5), -0.55);
     if (miss > 5) rows.push({ k: 'missm', label: 'Misses after the 5th', n: miss - 5, v: M * (miss - 5),
@@ -621,6 +644,8 @@
     fmtGs: fmtGs,
     gsParts: gsParts,
     GS_FULL: GS_FULL,
+    CLUTCH_GS: CK,
+    CLUTCH_MARGIN: 8,
     gsBaseline: gsBaseline,
     GS_SCALE: GS_SCALE,
     GS_DEFAULT_BASE: GS_DEFAULT_BASE,

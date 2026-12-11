@@ -40,9 +40,12 @@ working on that device.
   **STOP** (defensive fast break stop), **CHG**, **GRENADE** and **CLUTCH**, then **FOUL** (double width), **TECH** and
   **FLAG** (flagrant foul). **GRENADE** asks *Made 3-pointer / Made 2-pointer / Missed*: a made grenade is a normal made shot (a field goal
   attempt and make, with its points) plus a grenade; a missed grenade isn't a shot attempt or a miss in the box
-  score (it counts as a grenade try), but it still costs the −0.20 for a shot attempt in Game Score. **CLUTCH** (only in Q4 — the 2nd half when games are played in halves — and overtime; before that the key is greyed
-  out) is a made shot (a normal field goal attempt and make) with 30 seconds or less left and the score within 8: it asks *Made 2 / Made 3*
-  and shows the current margin. After either, the usual *Assist?* / *Rebound?* follows. **FLAG** is a personal foul
+  score (it counts as a grenade try), but it still costs the −0.20 for a shot attempt in Game Score. **CLUTCH** turns **clutch time** on and off. It works only in Q4 (the 2nd half when games are played in halves)
+  and overtime, with the game within 8; otherwise the key is greyed and says why. While it's on, the key glows orange, the
+  pad gets an orange frame and the period button says CLUTCH, and every play recorded is a clutch play (marked *· clutch*
+  in the play log): a made shot is a clutch shot, and Game Score adds a bonus for good plays and an extra cost for
+  mistakes (below). It turns itself off when a basket puts the game more than 8 apart, when going back to an earlier
+  period and when the game ends; tap it again to end it yourself. **FLAG** is a personal foul
   (it counts toward fouling out and team fouls) that goes straight to *2 shots · who shoots?*; under NFHS rules the
   player is ejected (Rules → *Ejected at flagrants*, 0 = never; scrimmages default to 0). The opponent's pad has
   FLAG too.
@@ -164,6 +167,9 @@ are plain HTML/SVG, so they also show in the saved file, the published link and 
   max(0.25, 0.75 − 0.05·⌊(n−1)/3⌋); defensive rebounds max(0.15, 0.50 − 0.05·⌊(n−1)/3⌋); steals and blocks
   max(0.20, 1.00 − 0.10·⌊(n−1)/2⌋); assists max(0.25, 1.00 − 0.075(n−1)); charges max(0.50, 1.25 − 0.05(n−1));
   plus 1.25 per defensive fast break stop, 0.25 per clutch shot (extra passes no longer count);
+  in clutch time, on top of each play's usual value: +0.20 per made free throw, +0.15 per rebound, assist, steal,
+  block, charge or stop; −0.40 per missed free throw, −0.20 per missed shot, −0.50 per turnover, −0.25 per foul
+  (`SBCore.CLUTCH_GS`; a made shot in clutch time is a clutch shot, +0.25);
   − 0.20 per field goal attempt (missed grenades too) − 0.55 for each of the first five misses + M per miss after
   that, M = −0.10 − 0.05·min(19, ⌊(100 − FG%) ÷ 5⌋) (FG% and misses leave out missed grenades, which only pay the
   −0.20; made grenades are normal made shots);

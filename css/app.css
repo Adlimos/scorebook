@@ -1582,3 +1582,13 @@ th.has-tip, th.has-tip button { text-decoration: underline dotted; text-underlin
 .gate-wait { display: flex; align-items: center; justify-content: center; gap: 0.7rem; color: var(--ink2); }
 .gate-spin { width: 1.2rem; height: 1.2rem; border-radius: 50%; border: 3px solid var(--rule); border-top-color: var(--accent); animation: gate-spin 0.8s linear infinite; }
 @keyframes gate-spin { to { transform: rotate(360deg); } }
+
+/* ---------- Clutch time ---------- */
+.k.clutch { border-color: #C2410C; color: #C2410C; }
+.k.clutch small { color: #C2410C; }
+.k.clutch.on { background: #C2410C; border-color: #C2410C; color: #fff; animation: ck-pulse 1.6s ease-in-out infinite; }
+.k.clutch.on small { color: #FFE4D2; }
+@keyframes ck-pulse { 50% { box-shadow: 0 0 0 4px rgba(194, 65, 12, 0.25); } }
+.lv-pad.clutch-on .pad { outline: 3px solid #C2410C; outline-offset: 3px; border-radius: 0.5rem; }
+.lv-q .ck-tag { color: #FB923C; letter-spacing: 0.12em; }
+@media (prefers-reduced-motion: reduce) { .k.clutch.on { animation: none; } }

@@ -736,7 +736,10 @@
     g.seq = (g.seq || 0) + 1;
     var e = { s: g.seq, q: g.quarter, tm: tm, p: p, t: t, v: v };
     if (extra) for (var k in extra) if (extra.hasOwnProperty(k)) e[k] = extra[k];
+    // Clutch time: every play (not subs or timeouts) counts as a clutch play, good or bad, in Game Score.
+    if (g.clutch && clutchOk(g) && t !== 'sub' && t !== 'timeout') e.ck = 1;
     g.events.push(e);
+    if (g.clutch && C.points(e)) clutchCheck(g);
     g.updated = Date.now();
     saveGame(g);
     if (t !== 'sub') noteLast(e);
@@ -764,7 +767,7 @@
     else if (e.t === 'sub') d = e.v === 'in' ? 'subbed in' : 'subbed out';
     else if (e.t === 'award') d = (e.v === 1 ? 'point' : e.v + ' points') + ' for shooting foul';
     else d = { ast: 'assist', stl: 'steal', blk: 'block', to: 'turnover', chg: 'took a charge', xp: 'extra pass', dstop: 'defensive fast break stop' }[e.t] || e.t;
-    return who + ' — ' + d;
+    return who + ' — ' + d + (e.ck ? ' · clutch' : '');
   }
 
   // ---------- screens ----------
@@ -1529,7 +1532,7 @@
     h.push(teamBlock('us', meta.team.name, c));
     // When each period is scored on its own, its score sits under the period; the big scores stay game totals.
     h.push('<button class="lv-q" data-a="drawer" data-x="quarter"><span class="num">' + C.periodLabel(g.quarter, r) + '</span><small>' +
-      (r.scoreResets ? (r.periods === 2 ? 'HALF ' : 'QTR ') + (c.byPeriod.us[g.quarter - 1] || 0) + '–' + (c.byPeriod.them[g.quarter - 1] || 0) : 'PERIOD') + '</small></button>');
+      (g.clutch ? '<b class="ck-tag">CLUTCH</b>' : r.scoreResets ? (r.periods === 2 ? 'HALF ' : 'QTR ') + (c.byPeriod.us[g.quarter - 1] || 0) + '–' + (c.byPeriod.them[g.quarter - 1] || 0) : 'PERIOD') + '</small></button>');
     h.push(teamBlock('them', g.opponent, c));
     h.push('<button class="lv-undo" data-a="undo"' + (g.events.length ? '' : ' disabled') + '><span class="ic">↶</span>Undo</button>');
     h.push('</header>');
@@ -1547,7 +1550,7 @@
         '</button><button data-a="side" data-x="them" class="' + (ui.side === 'them' ? 'on' : '') + '">' + esc(g.opponent) + '</button></div>');
       h.push(ui.side === 'us' ? ourCards(g, c) : oppChips(g, c));
     }
-    h.push('</section><section class="lv-pad" data-pad="1">');
+    h.push('</section><section class="lv-pad' + (g.clutch ? ' clutch-on' : '') + '" data-pad="1">');
     h.push(padHead(g, c));
     h.push(ui.side === 'us' ? ourPad(g) : oppPad());
     h.push('</section></main>');
@@ -1813,6 +1816,13 @@
   // grenade, clutch shot), then fouls (FOUL double width). Grenade and clutch shot ask what the shot was.
   // A clutch shot can only happen in the last regulation period (Q4, or the 2nd half) or overtime.
   function clutchOk(g) { return !!g && g.quarter >= ((g.rules && g.rules.periods) || 4); }
+  // Clutch time can be on only in the last period or overtime, with the game within CLUTCH_MARGIN (8).
+  function clutchGap(g) { var c = C.computeGame(g); return Math.abs(c.score.us - c.score.them); }
+  function clutchCan(g) { return clutchOk(g) && clutchGap(g) <= C.CLUTCH_MARGIN; }
+  // After a basket: more than 8 apart ends clutch time by itself.
+  function clutchCheck(g) {
+    if (g.clutch && !clutchCan(g)) { g.clutch = false; toast('Clutch time is off: the game is more than ' + C.CLUTCH_MARGIN + ' apart.', 4000); }
+  }
   function ourPad(g) {
     var cOk = clutchOk(g), last = g && g.rules && g.rules.periods === 2 ? '2nd half' : 'Q4';
     return '<div class="pad five">' +
@@ -1824,7 +1834,10 @@
       key('act', 'blk:', 'BLK', 'Block', 'stat') + key('act', 'to:', 'TO', 'Turnover', 'stat') +
       key('act', 'dstop:', 'STOP', 'Fast break stop', 'stat') +
       key('act', 'chg:', 'CHG', 'Took a charge', 'stat') + key('shotAsk', 'grenade', 'GRENADE', 'Made 3 · 2 · or missed', 'stat long') +
-      (cOk ? key('shotAsk', 'clutch', 'CLUTCH', 'Clutch shot', 'make long') : key('shotAsk', 'clutch', 'CLUTCH', last + ' and OT only', 'stat long off')) +
+      (g && g.clutch ? key('clutchToggle', '', 'CLUTCH', 'On · tap to end', 'clutch on long')
+        : !cOk ? key('clutchToggle', '', 'CLUTCH', last + ' and OT only', 'stat long off')
+        : clutchGap(g) > C.CLUTCH_MARGIN ? key('clutchToggle', '', 'CLUTCH', 'Within ' + C.CLUTCH_MARGIN + ' only', 'stat long off')
+        : key('clutchToggle', '', 'CLUTCH', 'Turn on clutch time', 'clutch long')) +
       key('act', 'foul:p', 'FOUL', 'Personal foul', 'foul wide') + key('act', 'foul:t', 'TECH', 'Technical', 'foul') +
       key('act', 'foul:f', 'FLAG', 'Flagrant foul', 'foul') +
       '</div>';
@@ -2184,7 +2197,9 @@
       ['Assists', 0, '1.00 for the first, 0.075 less for each one after, down to 0.25'],
       ['Charges taken', 0, '1.25 for the first, 0.05 less for each one after, down to 0.50'],
       ['Defensive fast break stops', 0, '+1.25 each'],
-      ['Clutch shots', 0, '+0.25 each, a bonus on top of the made shot and its points'],
+      ['Clutch shots', 0, '+0.25 each, a bonus on top of the made shot and its points (every made shot in clutch time)'],
+      ['Clutch time: good plays', 0, 'on top of their usual value: +0.20 per made free throw; +0.15 per rebound, assist, steal, block, charge or stop'],
+      ['Clutch time: mistakes', 1, 'on top of their usual cost: −0.40 per missed free throw, −0.20 per missed shot, −0.50 per turnover, −0.25 per foul'],
       ['Shot attempts', 1, '−0.20 for every field goal attempt, made or missed (missed grenades too)'],
       ['Misses', 1, '−0.55 for each of the first 5; each miss after that costs 0.10 + 0.05 × min(19, floor((100 − FG%) ÷ 5)): −0.10 at 100%, −0.35 at 75%, −0.60 at 50%, up to −1.05 at 5% or below'],
       ['Free throw attempts', 1, '−0.40 for the first, each one after costs 0.02 less (−0.38, −0.36 …), down to −0.10 each'],
@@ -2201,8 +2216,9 @@
       'FG% is made shots ÷ shot attempts in that game, and misses are attempts − makes; missed grenades aren’t in either, they only pay the −0.20.</p>');
     h.push('<p class="note"><b>Grenade:</b> a shot the scorer records with the GRENADE key. A made grenade is a normal made 2 or 3 (an attempt, a make and its points); ' +
       'a missed grenade isn’t a shot attempt or a miss in the box score, but it still costs the −0.20 for a shot attempt in Game Score. ' +
-      '<b>Clutch shot:</b> a made shot with 30 seconds or less left and the score within 8, in the 4th quarter (the 2nd half when games are played in halves) or overtime. ' +
-      'It counts as a normal made shot, plus the +0.25 bonus.</p>');
+      '<b>Clutch time:</b> the scorer turns it on with the <b>CLUTCH</b> key, only in the 4th quarter (the 2nd half when games are played in halves) or overtime, ' +
+      'and only with the game within ' + C.CLUTCH_MARGIN + '. While it’s on, every play counts as clutch: a made shot is a clutch shot (+0.25), other good plays add a little more and mistakes cost more, ' +
+      'a missed free throw most. It turns itself off if the game gets more than ' + C.CLUTCH_MARGIN + ' apart, at the end of the period and at the end of the game.</p>');
     h.push('</div>');
     return h.join('');
   };
@@ -2769,6 +2785,20 @@
     return e;
   };
 
+  actions.clutchToggle = function () {
+    var g = gameById(route.id);
+    if (!g) return;
+    if (!g.clutch) {
+      if (!clutchOk(g)) { padMsg('Clutch time is only in ' + (g.rules && g.rules.periods === 2 ? 'the 2nd half' : 'Q4') + ' and overtime'); return render(); }
+      if (clutchGap(g) > C.CLUTCH_MARGIN) { padMsg('Clutch time needs the game within ' + C.CLUTCH_MARGIN + ' (it’s ' + clutchGap(g) + ' apart)'); return render(); }
+    }
+    g.clutch = !g.clutch; ui.msg = null;
+    g.updated = Date.now();
+    saveGame(g);
+    toast(g.clutch ? 'Clutch time on: every play counts as clutch (good plays add more, mistakes cost more).' : 'Clutch time off.', 3500);
+    render();
+  };
+
   // GRENADE and CLUTCH keys: pick the player first, then the popup asks what the shot was.
   actions.shotAsk = function (x) {
     clearFtPrompt();
@@ -3094,6 +3124,7 @@
   actions.setQ = function (x) {
     var g = gameById(route.id), prev = g.quarter;
     g.quarter = parseInt(x, 10);
+    if (g.clutch && !clutchOk(g)) g.clutch = false;   // went back to an earlier period
     ui.drawer = null; ui.prompt = null;
     saveGame(g);
     var c = C.computeGame(g), r = c.rules, msg;
@@ -3196,6 +3227,8 @@
   }
 
   actions.endGame = function () {
+    var eg = gameById(route.id);
+    if (eg && eg.clutch && confirmed) eg.clutch = false;
     var g = gameById(route.id);
     if (!confirmed) {
       var c = C.computeGame(g), r = c.rules, scr = g.type === 'scrimmage', early = !r.openEnded && g.quarter < r.periods;
