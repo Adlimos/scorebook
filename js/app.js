@@ -1263,8 +1263,10 @@
       right = phoneNow() ? '' : '<button class="btn sm pri" data-a="startScheduled" data-x="' + x.id + '">' + (x.type === 'scrimmage' ? 'Start scrimmage' : 'Start game') + '</button>';
     }
     var armed = ui.armed === 'sch' + x.id;
+    // Entered as TBD (a tournament game) and since played: the game knows who it was against.
+    var opp = g && /^tbd$/i.test(String(x.opponent || '').trim()) && g.opponent ? g.opponent : x.opponent;
     return '<li class="sch-row"><span class="sch-when"><b>' + esc(R.fmtDate(x.date).replace(/, \d{4}$/, '')) + '</b><small>' + esc(weekday(x.date)) +
-      (x.time ? ' · ' + esc(x.time) : '') + '</small></span>' + oppBadge(x.opponent, 'sch') + '<span class="op">' + (x.homeAway === 'away' ? '@ ' : 'vs ') + esc(x.opponent) +
+      (x.time ? ' · ' + esc(x.time) : '') + '</small></span>' + oppBadge(opp, 'sch') + '<span class="op">' + (x.homeAway === 'away' ? '@ ' : 'vs ') + esc(opp) +
       (x.type === 'scrimmage' ? ' <span class="tag-scrim">Scrimmage</span>' : '') + (x.location ? '<small>' + esc(x.location) + '</small>' : '') + '</span>' +
       // Scout (upcoming games against a team already played) sits left of Start game, so those line up.
       (!(g && g.status === 'final') && hasPlayed(x.opponent) ? scoutLink(x.opponent) : '') + right +
@@ -2355,7 +2357,21 @@
       ['2026-12-12', 'off', ''],
       ['2026-12-13', 'practice', '7:30 AM · 3rd floor']]]
   ];
+  // One-time corrections to the record, applied once on a full-access device (meta.fixes records which).
+  function applyFixes() {
+    if (testMode || viewer || playerAcct) return;
+    var done = meta.fixes || {}, changed = false;
+    if (!done['packer-2026-12-05']) {
+      (meta.schedule || []).forEach(function (x) {
+        var g = x.gameId && gameById(x.gameId);
+        if (x.date === '2026-12-05' && g && /packer/i.test(g.opponent || '')) { x.opponent = g.opponent; x.time = '5:30 PM'; changed = true; }
+      });
+      if (changed) done['packer-2026-12-05'] = 1;
+    }
+    if (changed) { meta.fixes = done; saveMeta(); }
+  }
   function seedPractice() {
+    applyFixes();
     if (testMode || viewer || playerAcct) return;
     var done = meta.practiceSeeds || {}, changed = false;
     if (meta.practiceSeeded) done['2026-12-02'] = 1;
@@ -3574,7 +3590,7 @@
     if (g.type === 'scrimmage') { meta.settings.scrimRules = C.copyRules(g.rules); saveMeta(); }
     // Started from the schedule: mark that entry as played.
     var sch = draft.schedId && find(meta.schedule, draft.schedId);
-    if (sch) { sch.gameId = g.id; saveMeta(); }
+    if (sch) { sch.gameId = g.id; if (/^tbd$/i.test(String(sch.opponent || '').trim())) sch.opponent = name; saveMeta(); }
     draft = null;
     ui.side = 'us'; ui.sel = null; ui.oppSel = null; ui.justStarted = g.id;
     if (autoFullscreen()) enterFullscreen();
