@@ -1,5 +1,5 @@
 // Offline cache for the app shell. Bump VERSION whenever any cached file changes.
-var VERSION = 'scorebook-v111';
+var VERSION = 'scorebook-v112';
 var FILES = [
   './', './index.html', './css/app.css', './js/core.js', './js/db.js', './js/report.js', './js/stats.js', './js/sample.js', './js/schedule.js',
   './js/firebase-config.js', './js/cloud.js', './js/app.js', './js/teams.js', './js/logos.js',
@@ -11,11 +11,25 @@ var FILES = [
   './icons/opp/berkeleycarroll.png', './icons/opp/collegiate.png', './icons/opp/dwight.png', './icons/opp/fieldston.png', './icons/opp/friendsseminary.png', './icons/opp/gracechurch.png', './icons/opp/hackley.png', './icons/opp/horacemann.png', './icons/opp/hunter.png', './icons/opp/packer.png', './icons/opp/polyprep.png', './icons/opp/riverdale.png', './icons/opp/ryecountryday.png', './icons/opp/trevorday.png', './icons/opp/trinity.png'
 ];
 
+// A response that came through a redirect (Cloudflare Pages sends lax.html to /lax and index.html to /) can't be
+// used for opening a page: Safari refuses it ("Response served by service worker has redirections"). Store and
+// serve a plain copy instead.
+function clean(res) {
+  if (!res || !res.redirected) return Promise.resolve(res);
+  return res.blob().then(function (body) { return new Response(body, { status: res.status, statusText: res.statusText, headers: res.headers }); });
+}
+
 // cache: 'reload' skips the browser's HTTP cache (GitHub Pages lets it keep files for 10 minutes),
 // so a new version never stores the previous version's files.
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(VERSION).then(function (c) {
-    return c.addAll(FILES.map(function (f) { return new Request(f, { cache: 'reload' }); }));
+    return Promise.all(FILES.map(function (f) {
+      var req = new Request(f, { cache: 'reload' });
+      return fetch(req).then(function (res) {
+        if (!res.ok) throw new Error('Could not cache ' + f + ' (' + res.status + ')');
+        return clean(res).then(function (r) { return c.put(f, r); });
+      });
+    }));
   }).then(function () { return self.skipWaiting(); }));
 });
 
@@ -35,7 +49,8 @@ self.addEventListener('fetch', function (e) {
   var req = e.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
   e.respondWith(caches.match(req, { ignoreSearch: true }).then(function (hit) {
-    return hit || fetch(req);
+    if (hit) return clean(hit);
+    return req.mode === 'navigate' ? fetch(req).then(clean) : fetch(req);
   }));
 });
 

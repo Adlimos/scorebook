@@ -14,7 +14,7 @@
   'use strict';
 
   var TEAMS = {
-    bball: { key: 'bball', label: 'Basketball', short: 'Basketball', tag: 'Basketball', sport: 'basketball', book: 'dalton', db: 'scorebook', page: 'index.html' },
+    bball: { key: 'bball', label: 'Basketball', short: 'Basketball', tag: 'Basketball', sport: 'basketball', book: 'dalton', db: 'scorebook', page: './' },
     blax: { key: 'blax', label: 'Boys’ lacrosse', short: 'Lacrosse', tag: 'Blax', sport: 'lacrosse', variant: 'boys', book: 'dalton-blax', db: 'scorebook-blax', page: 'lax.html?t=blax' },
     glax: { key: 'glax', label: 'Girls’ lacrosse', short: 'Girls’ lax', tag: 'Glax', sport: 'lacrosse', variant: 'girls', book: 'dalton-glax', db: 'scorebook-glax', page: 'lax.html?t=glax' }
   };
