@@ -46,7 +46,12 @@
       var rv = d.exists ? (d.data() || {}).role : '', role = rv === 'view' || rv === 'player' ? rv : '';
       if (!cached) try { if (d.exists) localStorage.setItem(memo, role || '1'); else localStorage.removeItem(memo); } catch (e) {}
       if (done && gaveUp) { done = false; gaveUp = false; }   // the check timed out, then the server answered
-      if (done) { if (d.exists && role !== given && onLate) { given = role; onLate(role); } return; }
+      if (done) {
+        // Taken off the access list while the app is open: the server says so, and the app locks.
+        if (!d.exists && !cached && onLate) { onLate('removed'); return; }
+        if (d.exists && role !== given && onLate) { given = role; onLate(role); }
+        return;
+      }
       finish(d.exists, role);
     }, function (e) {
       accessOff = null;

@@ -440,6 +440,11 @@ c28aa1-rgb.github.io and dalton-scorebook.pages.dev are authorized domains, so s
 localhost unless that's added under Authentication → Settings → Authorized domains).
 
 Data lives under `books/dalton` (roster, seasons, schedule, settings) and `books/dalton/games/{id}`.
+**Anyone with a Google account can sign in, but only accounts on the access list get in.** Firebase lists every
+account that ever signed in (Authentication → Users), including strangers; an account that isn't on the list sees
+*This account isn't allowed in* (its email, why, and **Use a different account** / **Sign out**) and nothing else, and
+the database rules refuse it anything. An account taken off the list while the app is open is locked out at once
+(*Access removed*).
 **Who can sign in** is kept in the database, not in this repo (which is public): one document per Google
 account in the `access` collection, named by the email address in lower case (e.g.
 `access/coach@dalton.org`, any fields). To add or remove someone, open the Firebase console → Firestore

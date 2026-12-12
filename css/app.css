@@ -1596,3 +1596,11 @@ th.has-tip, th.has-tip button { text-decoration: underline dotted; text-underlin
 .sx-div.noted .row { grid-template-columns: 11rem 1fr 4.6rem 3.4rem; }
 .sx-div .note { text-align: right; font-family: var(--f-num); font-size: 0.75rem; color: var(--ink2); white-space: nowrap; }
 @media (max-width: 600px) { .sx-div.noted .row { grid-template-columns: 6.5rem 1fr 3.6rem 2.8rem; } }
+/* "This account isn't allowed in" */
+.gate-denied { max-width: 26rem; margin: 0 auto; }
+.gate-denied h2 { margin: 0.2rem 0 0.6rem; font-size: 1.25rem; color: var(--out); }
+.gate-denied p { margin: 0 0 0.7rem; line-height: 1.45; }
+.gate-btns { display: flex; gap: 0.6rem; justify-content: center; flex-wrap: wrap; margin-top: 0.4rem; }
+.gate-btns .btn { width: auto; padding: 0 1.2rem; }
+.gate .gate-btns .btn:not(.pri) { background: transparent; color: #fff; border-color: rgba(255, 255, 255, 0.55); }
+.gate .gate-denied h2 { color: #FF8A80; }

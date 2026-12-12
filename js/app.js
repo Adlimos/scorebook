@@ -517,7 +517,10 @@
           if (!ok) { syncing = false; showGate('denied', user.email); return; }
           gate = null;
           startSync(function () { openApp(); });
-        }, function (role) { setViewer(role); if (!gate) onRoute(); });
+        }, function (role) {
+          if (role === 'removed') { syncing = false; showGate('denied', user.email, 'removed'); return; }
+          setViewer(role); if (!gate) onRoute();
+        });
       });
     });
     Cloud.onStatus(function (s) { syncState = s; if (route.name === 'settings' && !gate) render(); });
@@ -533,8 +536,12 @@
     hideSplash();
     var body;
     if (kind === 'denied') {
-      body = '<p><b>' + esc(detail) + '</b> doesn’t have access to this scorebook.</p>' +
-        '<button class="btn pri" data-a="signInOther">Use a different account</button>';
+      // Signed in with Google, but not on the scorebook's access list: say why, and what to do.
+      body = '<div class="gate-denied"><h2>' + (msg === 'removed' ? 'Access removed' : 'This account isn’t allowed in') + '</h2>' +
+        '<p><b>' + esc(detail) + '</b> ' + (msg === 'removed' ? 'was taken off the scorebook’s access list, so it can’t open the scorebook any more.'
+          : 'isn’t on the scorebook’s access list, so it can’t open the scorebook. Nothing from the scorebook was shown to this account.') + '</p>' +
+        '<p class="note">Only accounts a coach has added can sign in. If you’re on the team, sign in with the Google account your coach added (usually your school one), or ask your coach to add this email.</p>' +
+        '<div class="gate-btns"><button class="btn pri" data-a="signInOther">Use a different account</button><button class="btn" data-a="gateSignOut">Sign out</button></div></div>';
     } else if (kind === 'loading') {
       body = '<p class="gate-wait"><span class="gate-spin" aria-hidden="true"></span>' + esc(detail || 'Opening the scorebook…') + '</p>';
     } else if (kind === 'error') {
@@ -3765,6 +3772,7 @@
     });
   };
   actions.signInOther = function () { Cloud.signOut().then(function () { actions.signIn(); }); };
+  actions.gateSignOut = function () { Cloud.signOut().then(function () { showGate('signin'); }); };
   actions.reload = function () { reloadNow(); };
 
   // Automatic backups (cloud snapshots of the record).
@@ -4259,7 +4267,7 @@
   function viewerNoteHidden() { try { return localStorage.getItem('sb-viewer-note') === 'hidden'; } catch (e) { return false; } }
   actions.hideViewerNote = function () { try { localStorage.setItem('sb-viewer-note', 'hidden'); } catch (e) {} render(); };
   actions.hideVoBar = function (x) { ui.voHidden = x; render(); };
-  var VIEWER_OK = { go: 1, goBack: 1, fullscreen: 1, drawer: 1, closeDrawer: 1, side: 1, pick: 1, oppPick: 1, boxTab: 1, reportSide: 1, reportFull: 1, playerFull: 1, printReportPick: 1,
+  var VIEWER_OK = { gateSignOut: 1, go: 1, goBack: 1, fullscreen: 1, drawer: 1, closeDrawer: 1, side: 1, pick: 1, oppPick: 1, boxTab: 1, reportSide: 1, reportFull: 1, playerFull: 1, printReportPick: 1,
     printReport: 1, repNames: 1, print: 1, statView: 1, statSort: 1, sqGo: 1, sqOpen: 1, sqClose: 1, sqClear: 1, printStats: 1, printToggle: 1, printGo: 1,
     dlReport: 1, shareReport: 1, email: 1, checkUpdate: 1, reload: 1, signIn: 1, signInOther: 1, signOut: 1, exportAll: 1, testStart: 1, testExit: 1,
     loadHistory: 1, backupNow: 1, pushOn: 1, pushOff: 1, practice: 1, tourSkip: 1, tourEnd: 1, askYes: 1, askNo: 1, battStart: 1, hideViewerNote: 1, hideVoBar: 1, logTeam: 1, logType: 1, statIds: 1,
@@ -4268,7 +4276,7 @@
   // on a view-only account shows the app as that account sees it, with a sample game scored live.
   function readOnlyNow() { return viewer && (!testMode || voPreview); }
   var PLAYER_WHAT = 'This is a player account: you can follow live games and see every game, stat and the schedule, but nothing can be changed from it.';
-  var PLAYER_OK = { go: 1, goBack: 1, lockedGame: 1, pushOn: 1, pushOff: 1, fullscreen: 1, closeDrawer: 1, reportSide: 1, reportFull: 1, playerFull: 1, printReportPick: 1, printReport: 1,
+  var PLAYER_OK = { go: 1, goBack: 1, lockedGame: 1, gateSignOut: 1, pushOn: 1, pushOff: 1, fullscreen: 1, closeDrawer: 1, reportSide: 1, reportFull: 1, playerFull: 1, printReportPick: 1, printReport: 1,
     repNames: 1, print: 1, statView: 1, statSort: 1, sqGo: 1, sqOpen: 1, sqClose: 1, sqClear: 1, printStats: 1, printToggle: 1, printGo: 1,
     dlReport: 1, shareReport: 1, checkUpdate: 1, reload: 1, signIn: 1, signInOther: 1, signOut: 1, askNo: 1, statIds: 1, boxTab: 1, viewAsOff: 1 };
   // A phone (either way up): the scoring screen doesn't fit, so live games open as the live overview.
