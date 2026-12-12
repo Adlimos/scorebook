@@ -135,6 +135,7 @@
   });
   // On the page a switch arrives at: the launch animation becomes the switch panel (the page's head marks it early,
   // so the tiger never shows), which the app slides away once it's ready.
+  var arrivedBySwitch = false;
   (function arrive() {
     var doc = root.document, v = null;
     try { v = root.sessionStorage.getItem(SWITCH); root.sessionStorage.removeItem(SWITCH); } catch (e) {}
@@ -143,6 +144,7 @@
     if (!v || !sp) return;
     var parts = v.split('|'), k = parts[0];
     if (!TEAMS[k] || Date.now() - (+parts[1] || 0) > 15000) return;
+    arrivedBySwitch = true;
     sp.className = 'switch sport-' + TEAMS[k].sport;
     sp.innerHTML = switchInner(k);
   })();
@@ -175,7 +177,7 @@
 
   root.SBTeams = {
     TEAMS: TEAMS, ORDER: ORDER, here: hereKey, team: TEAMS[hereKey], normRole: normRole, fromAccess: fromAccess, keys: keys,
-    lastTeam: lastTeam, setLastTeam: setLastTeam, destination: destination, switchCards: switchCards, sportTag: sportTag, go: go, sandbox: sandbox, ICONS: ICONS
+    lastTeam: lastTeam, setLastTeam: setLastTeam, destination: destination, switchCards: switchCards, sportTag: sportTag, go: go, arrivedBySwitch: arrivedBySwitch, sandbox: sandbox, ICONS: ICONS
   };
   // db.js and cloud.js read the team's database name and book from here.
   root.SB_TEAM = TEAMS[hereKey];

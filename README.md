@@ -642,6 +642,7 @@ node tests/schedule.test.js  # schedule import tests
 node tests/stats.test.js   # season stats tests (the sample games all have 13 opponent numbers; checks use more than 10)
 node tests/lax-core.test.js  # lacrosse stat tests
 node tests/lax-stats.test.js # lacrosse season stats tests
+node tests/actions.test.js   # every button (data-a) has a handler, on both pages
 # database rules (per-team access): see the top of tests/rules.test.mjs (needs the Firestore emulator)
 # logo and icons: icons/tiger-source.png is the original tiger. tools/render-logo.html draws the cleaned-up
 # tiger.png (header, launch screen, reports, stat sheets), favicon-64.png and the app icons from it; open

@@ -36,6 +36,7 @@ jobs:
           node tests/stats.test.js
           node tests/lax-core.test.js
           node tests/lax-stats.test.js
+          node tests/actions.test.js
       - name: Upload the sandbox copy
         if: env.HAS_CF == 'true'
         env:

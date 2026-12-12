@@ -378,6 +378,7 @@
   function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
   function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
   function homeScreenTip() {
+    if (Teams.arrivedBySwitch) return;   // switching sport isn't opening the app: no count, no prompts
     var standalone = window.navigator.standalone === true || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
     var opens = (parseInt(lsGet('sb-opens'), 10) || 0) + 1;
     lsSet('sb-opens', String(opens));

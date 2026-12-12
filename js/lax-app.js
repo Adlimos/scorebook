@@ -422,6 +422,12 @@
   }
   actions.switchSport = function () { ui.teamSheet = true; render(); };
   actions.closeTeams = function () { ui.teamSheet = false; render(); };
+  // Every data-a="go" button (header buttons, ‹ Home / ‹ Back, game rows, stat rows): open that screen.
+  actions.go = function (x) {
+    if (!x) return;
+    if (x === '#new') draft = null;
+    go(x);
+  };
   actions.goTeam = function (k) {
     if (k === Teams.here) { ui.teamSheet = false; Teams.setLastTeam(k); if (gate) location.reload(); else render(); return; }
     if (route.name === 'game') releaseGame(route.id);
