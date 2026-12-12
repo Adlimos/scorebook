@@ -772,7 +772,7 @@
   var screens = {};
 
   function pageHead(title, left, right) {
-    return '<header class="pg-hd">' + (left || '') + '<h1>' + esc(title) + '</h1>' + (right || '') + '</header>';
+    return '<header class="pg-hd">' + (left || '') + (multiTeam() ? Teams.sportChip(myTeams, Teams.here) : '') + '<h1>' + esc(title) + '</h1>' + (right || '') + '</header>';
   }
 
   function backBtn(hash, label) {
@@ -800,7 +800,6 @@
     var me = myPlayer();
     h.push(pageHead(meta.team.name + ' · ' + season.name, '<span class="hd-logo"><img src="' + LOGO + '" alt="' + esc(meta.team.name) + '"></span>',
       (me ? '<button class="btn sm mine" data-a="go" data-x="#player/' + me.id + '">My stats</button>' : '') +
-      (multiTeam() ? '<button class="btn sm sport-sw" data-a="switchSport" title="Switch sport">⇄ ' + esc(otherTeams().length === 1 ? Teams.TEAMS[otherTeams()[0]].short : 'Sport') + '</button>' : '') +
       (fsAvailable() ? '<button class="btn sm" data-a="fullscreen">' + (fsActive() ? 'Exit full screen' : 'Full screen') + '</button>' : '') +
       '<button class="btn sm" data-a="go" data-x="#stats/overview">Stats</button>' +
       '<button class="btn sm" data-a="go" data-x="#schedule">Schedule</button>' +

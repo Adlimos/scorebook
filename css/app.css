@@ -1621,4 +1621,21 @@ th.has-tip, th.has-tip button { text-decoration: underline dotted; text-underlin
 .team-card:active { background: var(--accent); }
 .gate .team-cards { max-width: 28rem; }
 .gate .team-card { background-color: #1F2C36; }
-.pg-hd .btn.sport-sw { font-weight: 700; }
+
+/* Sport badge in the top bar (js/teams.js sportChip): which scorebook is open; a button when the account has more than one. */
+.sport-chip { flex: none; display: inline-flex; align-items: center; gap: 0.45rem; height: 2.6rem; padding: 0 0.8rem 0 0.4rem; border-radius: 999px;
+  border: 1.5px solid rgba(255, 255, 255, 0.35); color: #fff; font: inherit; white-space: nowrap; }
+.sport-chip svg { width: 1.9rem; height: 1.9rem; flex: none; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.4)); }
+.sport-chip b { font-size: 0.95rem; font-weight: 800; letter-spacing: 0.01em; }
+.sport-chip i { font-style: normal; font-weight: 700; opacity: 0.75; margin-left: 0.1rem; }
+.sport-chip.sport-basketball { background: linear-gradient(135deg, #8A3E12, #4A2410); border-color: #E8742A; }
+.sport-chip.sport-lacrosse { background: linear-gradient(135deg, #0F6E68, #0B3B40); border-color: #3CC2B4; }
+button.sport-chip { cursor: pointer; }
+button.sport-chip:hover, button.sport-chip:focus-visible { border-color: #fff; }
+@media (max-width: 640px) {
+  .sport-chip { height: 2.3rem; padding: 0 0.55rem 0 0.3rem; gap: 0.3rem; }
+  .sport-chip svg { width: 1.6rem; height: 1.6rem; }
+  .pg-hd:not(.home-hd) .sport-chip b { display: none; }
+  .sport-chip b { font-size: 0.82rem; }
+}
+@media print { .sport-chip { display: none; } }

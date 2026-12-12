@@ -378,7 +378,7 @@
     if (readOnlyNow() && route.name === 'settings') lockFields();
   }
   function pageHead(title, left, right, cls) {
-    return '<header class="pg-hd' + (cls ? ' ' + cls : '') + '">' + (left || '') + '<h1>' + title + '</h1>' + (right || '') + '</header>';
+    return '<header class="pg-hd' + (cls ? ' ' + cls : '') + '">' + (left || '') + sportChip() + '<h1>' + title + '</h1>' + (right || '') + '</header>';
   }
   function backBtn(hash, label) { return '<button class="back" data-a="go" data-x="' + hash + '">‹ ' + esc(label || 'Back') + '</button>'; }
   function myPlayer() {
@@ -424,10 +424,11 @@
     leavingOnPurpose = true;
     Teams.go(k);
   };
-  function switchBtn() {
-    if (!multiTeam()) return '';
-    var o = otherTeams();
-    return '<button class="btn sm sport-sw" data-a="switchSport" title="Switch sport">⇄ ' + esc(o.length === 1 ? Teams.TEAMS[o[0]].short : 'Sport') + '</button>';
+  // Always shown here (lacrosse is the new one); with more than one sport it opens Switch sport.
+  function sportChip() {
+    var t = {};
+    t[Teams.here] = '';
+    return Teams.sportChip(multiTeam() ? myTeams : t, Teams.here);
   }
 
   // ---------- roles ----------
@@ -480,8 +481,8 @@
   screens.home = function () {
     var gs = seasonGames(), live = gs.filter(function (g) { return g.status !== 'final'; }), finals = seasonFinals();
     var S = X.computeSeason(finals, seasonPlayers()), t = S.team, me = myPlayer(), h = [];
-    h.push(pageHead(esc(meta.team.name + ' ' + TEAM.short) + ' · ' + esc(season().name), '<span class="hd-logo"><img src="' + LOGO + '" alt=""></span>',
-      (me ? '<button class="btn sm mine" data-a="go" data-x="#player/' + me.id + '">My stats</button>' : '') + switchBtn() +
+    h.push(pageHead(esc(meta.team.name) + ' · ' + esc(season().name), '<span class="hd-logo"><img src="' + LOGO + '" alt=""></span>',
+      (me ? '<button class="btn sm mine" data-a="go" data-x="#player/' + me.id + '">My stats</button>' : '') +
       '<button class="btn sm" data-a="go" data-x="#stats">Stats</button>' +
       '<button class="btn sm" data-a="go" data-x="#schedule">Schedule</button>' +
       '<button class="btn sm" data-a="go" data-x="#roster">Roster</button>' +

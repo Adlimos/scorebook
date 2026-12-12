@@ -68,7 +68,6 @@ th.sortable.on { color: var(--accent); border-bottom-color: var(--accent); }
 .lx-sch .sd { flex: none; width: 4.4rem; display: flex; flex-direction: column; font-size: 0.85rem; }
 .lx-sch .sd small { color: var(--ink2); }
 .btn.big { min-height: 3.4rem; font-size: 1.05rem; padding: 0 1.4rem; }
-.pg-hd .btn.sport-sw { font-weight: 700; }
 
 /* ---------- Live scoring ---------- */
 html.lx-live, html.lx-live body { height: 100%; overflow: hidden; overscroll-behavior: none; }

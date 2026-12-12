@@ -91,6 +91,16 @@
     }).join('') + '</div>';
   }
 
+  // The sport badge for the top bar: the sport's icon and name, so it's always clear which scorebook is open.
+  // With more than one team it's a button that opens the Switch sport sheet (data-a="switchSport").
+  function sportChip(teams, here) {
+    var t = TEAMS[here] || TEAMS.bball, multi = keys(teams).length > 1;
+    var inner = ICONS[t.sport] + '<b>' + t.label + '</b>' + (multi ? '<i aria-hidden="true">⇄</i>' : '');
+    return multi
+      ? '<button class="sport-chip sport-' + t.sport + '" data-a="switchSport" title="Switch sport" aria-label="' + t.label + ': switch sport">' + inner + '</button>'
+      : '<span class="sport-chip sport-' + t.sport + '" title="' + t.label + '">' + inner + '</span>';
+  }
+
   // Go to another team's page (remembered as the last one used, so the app opens there next time).
   function go(k) {
     if (!TEAMS[k]) return;
@@ -113,9 +123,9 @@
     if (root.document && root.document.body) {
       var b = root.document.createElement('div');
       b.className = 'sandbox-badge';
-      b.textContent = 'SANDBOX · not the real scorebook · saved in this browser only';
+      b.textContent = (root.innerWidth || 1000) < 700 ? 'SANDBOX' : 'SANDBOX · not the real scorebook · saved in this browser only';
       b.setAttribute('style', 'position:fixed;left:50%;top:0;transform:translateX(-50%);z-index:9999;background:#7c3aed;color:#fff;' +
-        'font:700 11px/1 system-ui,sans-serif;letter-spacing:.04em;padding:4px 10px;border-radius:0 0 8px 8px;pointer-events:none;');
+        'font:700 10px/1 system-ui,sans-serif;letter-spacing:.04em;padding:3px 10px;white-space:nowrap;border-radius:0 0 8px 8px;pointer-events:none;');
       root.document.body.appendChild(b);
     }
     return all;
@@ -125,7 +135,7 @@
 
   root.SBTeams = {
     TEAMS: TEAMS, ORDER: ORDER, here: hereKey, team: TEAMS[hereKey], normRole: normRole, fromAccess: fromAccess, keys: keys,
-    lastTeam: lastTeam, setLastTeam: setLastTeam, destination: destination, switchCards: switchCards, go: go, sandbox: sandbox, ICONS: ICONS
+    lastTeam: lastTeam, setLastTeam: setLastTeam, destination: destination, switchCards: switchCards, sportChip: sportChip, go: go, sandbox: sandbox, ICONS: ICONS
   };
   // db.js and cloud.js read the team's database name and book from here.
   root.SB_TEAM = TEAMS[hereKey];
