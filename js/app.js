@@ -771,8 +771,11 @@
   // ---------- screens ----------
   var screens = {};
 
-  function pageHead(title, left, right) {
-    return '<header class="pg-hd">' + (left || '') + (multiTeam() ? Teams.sportChip(myTeams, Teams.here) : '') + '<h1>' + esc(title) + '</h1>' + (right || '') + '</header>';
+  // home: the season name, for Home's header (its title becomes the sport tag, "Basketball · 2026–27").
+  function pageHead(title, left, right, home) {
+    if (!multiTeam()) return '<header class="pg-hd">' + (left || '') + '<h1>' + esc(title) + '</h1>' + (right || '') + '</header>';
+    if (home) return '<header class="pg-hd has-tag">' + (left || '') + '<h1 class="tag-h1">' + Teams.sportTag(myTeams, Teams.here, home) + '</h1>' + (right || '') + '</header>';
+    return '<header class="pg-hd">' + (left || '') + Teams.sportTag(myTeams, Teams.here) + '<h1>' + esc(title) + '</h1>' + (right || '') + '</header>';
   }
 
   function backBtn(hash, label) {
@@ -805,7 +808,7 @@
       '<button class="btn sm" data-a="go" data-x="#schedule">Schedule</button>' +
       '<button class="btn sm" data-a="go" data-x="#roster">Roster</button>' +
       '<button class="btn sm" data-a="go" data-x="#settings">' + (playerAcct ? 'Account' : 'Settings') + '</button>' +
-      (phoneNow() ? '' : '<button class="btn sm pri" data-a="go" data-x="#new">New game</button>')).replace('class="pg-hd"', 'class="pg-hd home-hd"'));
+      (phoneNow() ? '' : '<button class="btn sm pri" data-a="go" data-x="#new">New game</button>'), season.name).replace('class="pg-hd', 'class="pg-hd home-hd'));
     h.push('<div class="pg-bd">');
     if (readOnlyNow() && !playerAcct && !viewerNoteHidden()) h.push('<p class="viewer-note"><b>View only</b><span>' + VIEWER_WHAT + '</span><button class="vn-x" data-a="hideViewerNote" aria-label="Close">×</button></p>');
     if (!syncing || pulledNow) seedPractice();

@@ -377,8 +377,11 @@
     document.documentElement.classList.toggle('lx-live', route.name === 'game');
     if (readOnlyNow() && route.name === 'settings') lockFields();
   }
+  // Every header shows the sport tag ("Blax"); Home's title is the tag with the season ("Blax · Spring 2027").
   function pageHead(title, left, right, cls) {
-    return '<header class="pg-hd' + (cls ? ' ' + cls : '') + '">' + (left || '') + sportChip() + '<h1>' + title + '</h1>' + (right || '') + '</header>';
+    var home = cls === 'home-hd';
+    return '<header class="pg-hd' + (cls ? ' ' + cls : '') + (home ? ' has-tag' : '') + '">' + (left || '') + (home ? '' : sportTag()) +
+      '<h1' + (home ? ' class="tag-h1">' + sportTag(season().name) : '>' + title) + '</h1>' + (right || '') + '</header>';
   }
   function backBtn(hash, label) { return '<button class="back" data-a="go" data-x="' + hash + '">‹ ' + esc(label || 'Back') + '</button>'; }
   function myPlayer() {
@@ -424,11 +427,11 @@
     leavingOnPurpose = true;
     Teams.go(k);
   };
-  // Always shown here (lacrosse is the new one); with more than one sport it opens Switch sport.
-  function sportChip() {
+  // With more than one sport the tag opens Switch sport.
+  function sportTag(seasonName) {
     var t = {};
     t[Teams.here] = '';
-    return Teams.sportChip(multiTeam() ? myTeams : t, Teams.here);
+    return Teams.sportTag(multiTeam() ? myTeams : t, Teams.here, seasonName);
   }
 
   // ---------- roles ----------

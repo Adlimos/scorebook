@@ -1,0 +1,47 @@
+# Updates the SANDBOX copy of the app (https://sandbox.dalton-scorebook.pages.dev) whenever a work branch is pushed.
+# It can only ever upload the sandbox: cloud sync off, its own preview address. The real site (GitHub Pages from
+# main, and dalton-scorebook.pages.dev) is never touched by this workflow.
+#
+# One-time setup, in GitHub: Settings -> Secrets and variables -> Actions -> New repository secret:
+#   CLOUDFLARE_API_TOKEN   a Cloudflare API token with the "Cloudflare Pages: Edit" permission
+#   CLOUDFLARE_ACCOUNT_ID  the Cloudflare account ID (Workers & Pages overview, right-hand side)
+name: Sandbox
+
+on:
+  push:
+    branches: ['claude/**', 'sandbox']
+  workflow_dispatch:
+
+concurrency:
+  group: sandbox
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      HAS_CF: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Tests
+        run: |
+          node tests/core.test.js
+          node tests/schedule.test.js
+          node tests/stats.test.js
+          node tests/lax-core.test.js
+          node tests/lax-stats.test.js
+      - name: Upload the sandbox copy
+        if: env.HAS_CF == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: node tools/deploy-cloudflare.js --sandbox
+      - name: Sandbox not set up
+        if: env.HAS_CF != 'true'
+        run: echo "::notice::Tests passed. Add the CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID secrets to upload the sandbox."

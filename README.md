@@ -614,7 +614,9 @@ change the real database; data stays in that browser), every sport open so Switc
 SANDBOX badge. On a computer: `node tools/serve.js 8080 --sandbox`, then open http://localhost:8080 (or the
 computer's address on the Wi-Fi, from a tablet). Or online at its own address: `node tools/deploy-cloudflare.js
 --sandbox` uploads it to https://sandbox.dalton-scorebook.pages.dev, leaving the real address alone. Settings →
-Test mode → *Sample* fills it with games.
+Test mode → *Sample* fills it with games. The **Sandbox** GitHub Action (`.github/workflows/sandbox.yml`) runs the tests and updates
+the online sandbox on every push to a `claude/…` branch, once the `CLOUDFLARE_API_TOKEN` (Cloudflare Pages: Edit) and
+`CLOUDFLARE_ACCOUNT_ID` repository secrets are added; it can only upload the sandbox, never the real site.
 
 **Order to turn it on** (the basketball site keeps working the same at every step):
 1. Merge and publish the app (this adds the lacrosse page, the Switch button and the new access reading; old

@@ -14,9 +14,9 @@
   'use strict';
 
   var TEAMS = {
-    bball: { key: 'bball', label: 'Basketball', short: 'Basketball', sport: 'basketball', book: 'dalton', db: 'scorebook', page: 'index.html' },
-    blax: { key: 'blax', label: 'Boys’ lacrosse', short: 'Lacrosse', sport: 'lacrosse', variant: 'boys', book: 'dalton-blax', db: 'scorebook-blax', page: 'lax.html?t=blax' },
-    glax: { key: 'glax', label: 'Girls’ lacrosse', short: 'Girls’ lax', sport: 'lacrosse', variant: 'girls', book: 'dalton-glax', db: 'scorebook-glax', page: 'lax.html?t=glax' }
+    bball: { key: 'bball', label: 'Basketball', short: 'Basketball', tag: 'Basketball', sport: 'basketball', book: 'dalton', db: 'scorebook', page: 'index.html' },
+    blax: { key: 'blax', label: 'Boys’ lacrosse', short: 'Lacrosse', tag: 'Blax', sport: 'lacrosse', variant: 'boys', book: 'dalton-blax', db: 'scorebook-blax', page: 'lax.html?t=blax' },
+    glax: { key: 'glax', label: 'Girls’ lacrosse', short: 'Girls’ lax', tag: 'Glax', sport: 'lacrosse', variant: 'girls', book: 'dalton-glax', db: 'scorebook-glax', page: 'lax.html?t=glax' }
   };
   var ORDER = ['bball', 'blax', 'glax'];
   var LAST = 'sb-last-team';
@@ -91,14 +91,16 @@
     }).join('') + '</div>';
   }
 
-  // The sport badge for the top bar: the sport's icon and name, so it's always clear which scorebook is open.
-  // With more than one team it's a button that opens the Switch sport sheet (data-a="switchSport").
-  function sportChip(teams, here) {
+  // The sport tag for the top bar, plain text: "Blax · Spring 2027" as Home's title (with a season), or just
+  // "Blax" in front of other pages' titles. With more than one team it opens Switch sport (data-a="switchSport").
+  function tagEsc(v) { return String(v == null ? '' : v).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function sportTag(teams, here, season) {
     var t = TEAMS[here] || TEAMS.bball, multi = keys(teams).length > 1;
-    var inner = ICONS[t.sport] + '<b>' + t.label + '</b>' + (multi ? '<i aria-hidden="true">⇄</i>' : '');
+    var cls = 'sport-tag sport-' + t.sport + (season ? ' main' : '');
+    var text = tagEsc(t.tag) + (season ? ' · ' + tagEsc(season) : '');
     return multi
-      ? '<button class="sport-chip sport-' + t.sport + '" data-a="switchSport" title="Switch sport" aria-label="' + t.label + ': switch sport">' + inner + '</button>'
-      : '<span class="sport-chip sport-' + t.sport + '" title="' + t.label + '">' + inner + '</span>';
+      ? '<button class="' + cls + '" data-a="switchSport" title="Switch sport">' + text + '<i aria-hidden="true">⇄</i></button>'
+      : '<span class="' + cls + '">' + text + '</span>';
   }
 
   // Go to another team's page (remembered as the last one used, so the app opens there next time).
@@ -135,7 +137,7 @@
 
   root.SBTeams = {
     TEAMS: TEAMS, ORDER: ORDER, here: hereKey, team: TEAMS[hereKey], normRole: normRole, fromAccess: fromAccess, keys: keys,
-    lastTeam: lastTeam, setLastTeam: setLastTeam, destination: destination, switchCards: switchCards, sportChip: sportChip, go: go, sandbox: sandbox, ICONS: ICONS
+    lastTeam: lastTeam, setLastTeam: setLastTeam, destination: destination, switchCards: switchCards, sportTag: sportTag, go: go, sandbox: sandbox, ICONS: ICONS
   };
   // db.js and cloud.js read the team's database name and book from here.
   root.SB_TEAM = TEAMS[hereKey];

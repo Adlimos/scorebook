@@ -8,6 +8,8 @@ var fs = require('fs'), path = require('path'), os = require('os'), cp = require
 var PROJECT = process.env.CF_PAGES_PROJECT || 'dalton-scorebook';
 var root = path.join(__dirname, '..'), out = fs.mkdtempSync(path.join(os.tmpdir(), 'scorebook-pages-'));
 var SANDBOX = process.argv.indexOf('--sandbox') >= 0;
+// Automated runs (GitHub Actions) may only ever upload the sandbox, never the real site.
+if (process.env.GITHUB_ACTIONS && !SANDBOX) { console.error('Refusing: automated runs can only upload the sandbox (--sandbox).'); process.exit(1); }
 var KEEP = ['index.html', 'lax.html', 'sw.js', 'manifest.webmanifest', 'css', 'js', 'icons', 'vendor'];
 
 function copy(src, dst) {
