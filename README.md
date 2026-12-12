@@ -594,7 +594,20 @@ in place of faceoffs and penalties). Scoring:
 - **Opponent**: goals only. **THEIR GOAL** asks for the scorer's number (or skip).
 - **Goalies**: pick who's in goal (*In goal:*). Each SAVE and each opponent goal counts for the goalie in net, so the
   shots on goal they faced are saves + goals against, and **save % = saves ÷ (saves + goals against)**.
-- Tablet first (player cards left, keys right); it also works on a phone held upright.
+- Tablet first: a scoreboard bar on top (score, period, timeouts, Undo), the goalie card and player cards on the
+  left, and the keys on the right in groups (Shots, Ball, Faceoffs/Draws & clears, Defense), each key showing its
+  count so far. Follow-up questions (assist, who took the faceoff, their scorer's number) open in place of the keys.
+  It also works on a phone held upright.
+
+**Lacrosse stats** (`js/lax-stats.js`), with the same games filter as basketball (home, away, wins, losses, last 5,
+last 10, scrimmages): **Overview**, **Team** (record splits, goals by period, game-by-game margins, shooting, man-up
+goals, faceoff/draw and clear %, close games, comebacks, runs), **Players** (per game, totals, shooting, ball &
+faceoffs, defense & goalies, Impact; sortable), **Goalies** (save % by game and by goalie), **Faceoffs** (or
+**Draws**), **Leaders**, **Game log** and **Opponents** (a scouting page per school with their scorers by number).
+Each player has a page with charts, splits, season highs, who they assist and who assists them, and a game log.
+**Impact** sums up a player's game in one number: goals 1, assists 0.8, caused turnovers 0.8, saves 0.6, ground balls
+0.35, faceoff wins 0.25 (losses −0.2), draw controls 0.4; minus 0.15 a missed shot, 0.6 a turnover, 0.3 a goal
+against (goalies), 0.4 a penalty minute, 1 a yellow card and 3 a red.
 
 **Order to turn it on** (the basketball site keeps working the same at every step):
 1. Merge and publish the app (this adds the lacrosse page, the Switch button and the new access reading; old
@@ -619,6 +632,7 @@ node tests/core.test.js    # stat and rules tests
 node tests/schedule.test.js  # schedule import tests
 node tests/stats.test.js   # season stats tests (the sample games all have 13 opponent numbers; checks use more than 10)
 node tests/lax-core.test.js  # lacrosse stat tests
+node tests/lax-stats.test.js # lacrosse season stats tests
 # database rules (per-team access): see the top of tests/rules.test.mjs (needs the Firestore emulator)
 # logo and icons: icons/tiger-source.png is the original tiger. tools/render-logo.html draws the cleaned-up
 # tiger.png (header, launch screen, reports, stat sheets), favicon-64.png and the app icons from it; open

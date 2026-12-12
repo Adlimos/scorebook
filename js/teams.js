@@ -55,20 +55,38 @@
   }
 
   // Small drawn icons for the Switch sport cards.
+  // Crossed lacrosse sticks (strung heads, metal shafts) with a ball between the heads.
+  function laxIcon() {
+    var HEAD = 'M24 19.5c-2.6 0-3.9-2-4.7-4.8-.8-2.8-2-6.6-1.8-9.2C17.7 3 20 1.7 21.8 2.3c.9.3 1.5 1 2.2 1s1.3-.7 2.2-1C28 1.7 30.3 3 30.5 5.5c.2 2.6-1 6.4-1.8 9.2-.8 2.8-2.1 4.8-4.7 4.8z';
+    var mesh = '', i;
+    for (i = -12; i <= 14; i += 2.8) mesh += 'M14 ' + i.toFixed(1) + 'l20 20M34 ' + i.toFixed(1) + 'L14 ' + (i + 20).toFixed(1);
+    function stick(a) {
+      return '<g transform="rotate(' + a + ' 24 31)">' +
+        '<rect x="22.1" y="18.5" width="3.8" height="29" rx="1.9" fill="#1A1A1A"/>' +
+        '<rect x="22.8" y="19" width="2.4" height="28" rx="1.2" fill="url(#sbLxShaft)"/>' +
+        '<rect x="22.1" y="44.4" width="3.8" height="3.4" rx="1.3" fill="#1A1A1A"/>' +
+        '<path d="' + HEAD + '" fill="#26343E"/>' +
+        '<path clip-path="url(#sbLxHead)" d="' + mesh + '" stroke="#C3D2D5" stroke-width=".7" fill="none"/>' +
+        '<path d="' + HEAD + '" fill="none" stroke="#1A1A1A" stroke-width="3.6" stroke-linejoin="round"/>' +
+        '<path d="' + HEAD + '" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linejoin="round"/>' +
+        '<path d="M18.2 7.4c1.9.6 3.8.9 5.8.9s3.9-.3 5.8-.9" stroke="#FFFFFF" stroke-width="1" fill="none"/></g>';
+    }
+    return '<svg viewBox="0 0 48 48" aria-hidden="true"><defs><clipPath id="sbLxHead"><path d="' + HEAD + '"/></clipPath>' +
+      '<linearGradient id="sbLxShaft" x1="0" x2="1"><stop offset="0" stop-color="#6B7A82"/><stop offset=".45" stop-color="#EEF2F3"/><stop offset="1" stop-color="#8996A0"/></linearGradient>' +
+      '<radialGradient id="sbLxBall" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#FFF1C2"/><stop offset=".5" stop-color="#F7BE24"/><stop offset="1" stop-color="#C7870A"/></radialGradient></defs>' +
+      stick(-28) + stick(28) + '<circle cx="24" cy="8.6" r="4.6" fill="url(#sbLxBall)" stroke="#1A1A1A" stroke-width="1.3"/></svg>';
+  }
   var ICONS = {
     basketball: '<svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="21" fill="#E8742A" stroke="#1A1A1A" stroke-width="2"/>' +
       '<path d="M3 24h42M24 3v42M9 9c8 6 8 24 0 30M39 9c-8 6-8 24 0 30" fill="none" stroke="#1A1A1A" stroke-width="2"/></svg>',
-    lacrosse: '<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M8 44L26 22" stroke="#C9D6D4" stroke-width="4" stroke-linecap="round"/>' +
-      '<path d="M26 22c-3-6 0-15 7-18 6-2 11 3 10 9-1 6-8 11-17 9z" fill="none" stroke="#fff" stroke-width="2.5"/>' +
-      '<path d="M29 9l10 9M27 14l10 7M33 6l6 11" stroke="#fff" stroke-width="1" opacity="0.7"/>' +
-      '<circle cx="12" cy="18" r="6" fill="#fff" stroke="#1A1A1A" stroke-width="1.5"/></svg>'
+    lacrosse: laxIcon()
   };
 
   // The cards for a Switch sport sheet: one button per team this account can open (data-a="goTeam").
   function switchCards(teams, here) {
     return '<div class="team-cards">' + keys(teams).map(function (k) {
       var t = TEAMS[k], r = teams[k];
-      return '<button class="team-card' + (k === here ? ' here' : '') + '" data-a="goTeam" data-x="' + k + '">' + ICONS[t.sport] +
+      return '<button class="team-card sport-' + t.sport + (k === here ? ' here' : '') + '" data-a="goTeam" data-x="' + k + '">' + ICONS[t.sport] +
         '<b>' + t.label + '</b><small>' + (k === here ? 'Open now' : r === 'player' ? 'Player' : r === 'view' ? 'View only' : 'Full access') + '</small></button>';
     }).join('') + '</div>';
   }

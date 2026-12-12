@@ -1,9 +1,9 @@
 // Offline cache for the app shell. Bump VERSION whenever any cached file changes.
-var VERSION = 'scorebook-v110';
+var VERSION = 'scorebook-v111';
 var FILES = [
   './', './index.html', './css/app.css', './js/core.js', './js/db.js', './js/report.js', './js/stats.js', './js/sample.js', './js/schedule.js',
   './js/firebase-config.js', './js/cloud.js', './js/app.js', './js/teams.js', './js/logos.js',
-  './lax.html', './css/lax.css', './js/lax-core.js', './js/lax-app.js',
+  './lax.html', './css/lax.css', './js/lax-core.js', './js/lax-stats.js', './js/lax-app.js',
   './vendor/firebase/firebase-app-compat.js', './vendor/firebase/firebase-auth-compat.js', './vendor/firebase/firebase-firestore-compat.js',
   './manifest.webmanifest', './icons/tiger.png', './icons/tiger-head-white.png', './icons/favicon-64.png', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png',
   './icons/apple-touch-icon.png',

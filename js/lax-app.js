@@ -430,7 +430,7 @@
   var PLAYER_WHAT = 'This is a player account: you can follow live games and see released games, stats and the schedule, but nothing can be changed from it.';
   function readOnlyNow() { return viewer && !testMode; }
   var LOOK = { go: 1, signIn: 1, signInOther: 1, gateSignOut: 1, signOut: 1, reload: 1, askNo: 1, switchSport: 1, closeTeams: 1, goTeam: 1, closeSheet: 1,
-    lockedGame: 1, boxTab: 1, sortBy: 1, printPage: 1, saveFile: 1, emailReport: 1, logTeam: 1, statTab: 1, showLog: 1, showBox: 1, checkUpdate: 1, testStart: 1, testExit: 1 };
+    lockedGame: 1, boxTab: 1, sortBy: 1, statSort: 1, statView: 1, printPage: 1, saveFile: 1, emailReport: 1, logTeam: 1, statTab: 1, showLog: 1, showBox: 1, checkUpdate: 1, testStart: 1, testExit: 1 };
   var VIEWER_OK = { rosterAdd: 1, rmPlayer: 1, rosterToggle: 1, schedToggle: 1, schedRead: 1, schedAdd: 1, schedCancel: 1, rmSched: 1, backupNow: 1 };
   function lockFields() {
     var els = app.querySelectorAll('input, select, textarea');
@@ -768,49 +768,122 @@
   function sameEvent(a, b) { return a.tm === b.tm && a.p === b.p && a.t === b.t && a.v === b.v; }
 
   screens.game = function () {
-    var g = gameById(route.id), c = X.computeGame(g), r = c.rules, vo = viewOnly(g), ph = phoneNow();
-    var goalie = X.currentGoalie(g), gk = gp(g, goalie), ps = gameRoster(g), h = [];
-    h.push('<div class="lx-game' + (ph ? ' phone' : '') + (vo ? ' vo' : '') + (ui.emo !== 'even' ? ' emo-' + ui.emo : '') + '">');
-    // Top bar: score and period, timeouts, Log / Box / Undo.
-    var tl = X.timeoutsLeft(g, 'us'), tt = X.timeoutsLeft(g, 'them');
-    h.push('<header class="lx-top"><button class="lx-back" data-a="go" data-x="#home" aria-label="Home">‹</button>' +
-      '<div class="lx-sc"><span class="tm us"><i>' + esc(meta.team.short || meta.team.name) + '</i><b class="num">' + c.score.us + '</b></span>' +
-      '<button class="lx-per" data-a="sheet" data-x="period">' + X.periodLabel(g.quarter, r) + ' ▾</button>' +
-      '<span class="tm them"><b class="num">' + c.score.them + '</b><i>' + esc(L.oppInitials(g.opponent)) + '</i>' + oppBadge(g.opponent, 'lx-ob') + '</span></div>' +
-      '<button class="lx-tos" data-a="sheet" data-x="timeout" title="Timeouts left this half (' + esc(meta.team.short) + ' · ' + esc(L.oppInitials(g.opponent)) + '). Tap to record one."><small>TO</small> ' + (r.openEnded ? '∞' : tl + ' · ' + tt) + '</button>' +
-      '<button class="btn sm" data-a="sheet" data-x="log">Log</button><button class="btn sm" data-a="sheet" data-x="box">Box</button>' +
-      (vo ? '' : '<button class="btn sm" data-a="undo"' + (g.events.length ? '' : ' disabled') + '>Undo</button>') + '</header>');
+    var g = gameById(route.id), c = X.computeGame(g), vo = viewOnly(g), ph = phoneNow(), h = [];
+    var goalie = X.currentGoalie(g), ps = gameRoster(g);
+    var wantsPlayer = !vo && (ui.armed || (ui.prompt && (ui.prompt.k === 'ast' || ui.prompt.k === 'fo' || ui.prompt.k === 'draw')));
+    h.push('<div class="lx-game' + (ph ? ' phone' : '') + (vo ? ' vo' : '') + ' emo-' + ui.emo + (wantsPlayer ? ' picking' : '') + '">');
+    h.push(scoreboard(g, c, vo));
     if (vo) {
       var sc = scorerOf(g);
       h.push('<div class="lx-vo">' + (viewer ? 'View only: this account can’t score games.' : 'View only: <b>' + esc((sc && sc.name) || 'another device') + '</b> is scoring this game.') +
         (viewer ? '' : ' <button class="btn sm" data-a="takeOver">' + (ui.confirmArm === 'take' ? 'Tap again to take over' : 'Take over scoring') + '</button>') + '</div>');
     }
-    h.push('<div class="lx-body">');
-    // Our players: every player on the roster, in jersey order.
-    h.push('<section class="lx-players" aria-label="' + esc(meta.team.name) + ' players"><div class="lx-ph"><b>' + esc(meta.team.name) + '</b><span>' +
-      (gk ? 'In goal: <button class="lx-gk" data-a="sheet" data-x="goalie">' + esc(pTag(gk)) + ' ▾</button>' : '<button class="lx-gk none" data-a="sheet" data-x="goalie">Set goalie ▾</button>') + '</span></div><div class="lx-grid">');
-    var foMan = ui.prompt && ui.prompt.k === 'fo' ? (ui.foMan || '') : '';
-    ps.forEach(function (p) {
-      var l = c.lines[p.id], cls = (ui.sel === p.id ? ' sel' : '') + (p.id === goalie ? ' gk' : '') + (foMan === p.id ? ' fo' : '') +
-        (ui.prompt && ui.prompt.k === 'ast' && ui.prompt.by === p.id ? ' dim' : '');
-      var bits = l ? [l.g ? l.g + 'G' : '', l.a ? l.a + 'A' : '', l.gb ? l.gb + 'GB' : '', l.sv ? l.sv + 'SV' : ''].filter(Boolean).join(' ') : '';
-      h.push('<button class="lx-p' + cls + '" data-a="pick" data-x="' + p.id + '"><b class="num">' + esc(jerseyOf(p)) + '</b><span>' + esc(shortName(p)) + '</span>' +
-        '<small>' + (p.id === goalie ? '<em>G</em> ' : p.pos ? esc(p.pos) + ' ' : '') + esc(bits) + '</small></button>');
-    });
-    if (!ps.length) h.push('<p class="note">No players on this game’s roster.</p>');
-    h.push('</div></section>');
-    // The pad.
-    h.push('<section class="lx-pad" data-pad>' + promptStrip(g, c) + padKeys(g, c) + '</section></div>');
-    // Last play, with Undo for a few seconds.
-    var le = lastEvent(g), fresh = le && Date.now() - (ui.lastAt || 0) < 6000;
-    if (le) {
-      var rep = 1; for (var i = g.events.length - 2; i >= 0 && sameEvent(g.events[i], le); i--) rep++;
-      h.push('<footer class="lx-last' + (fresh ? ' fresh' : '') + '"><span class="q">' + X.periodLabel(le.q, r) + '</span><span class="d">' + esc(describe(le, g)) + (rep > 1 ? ' (' + rep + ')' : '') + '</span>' +
-        (fresh && !vo ? '<button class="btn sm" data-a="undo">Undo</button>' : '') + '</footer>');
-    } else h.push('<footer class="lx-last"><span class="d">Tap a player, then what happened. Their goals: THEIR GOAL.</span></footer>');
+    h.push('<div class="lx-body">' + playersCol(g, c, ps, goalie) +
+      '<section class="lx-pad" data-pad>' + padHead(g, c) + (padPanel(g, c) || padKeys(g, c)) + '</section></div>');
+    h.push(liveFooter(g, c, vo));
     h.push('</div>');
     return h.join('');
   };
+
+  // The scoreboard: Games, our side (logo, name, timeouts left, score), the period, theirs, Undo.
+  function toBoxes(g, tm) {
+    var r = X.copyRules(g.rules), left = X.timeoutsLeft(g, tm);
+    if (r.openEnded) return '<span class="tos"><small>TO</small> ∞</span>';
+    var tot = g.quarter > r.periods ? r.otTimeouts : r.timeouts, s = '';
+    for (var i = 0; i < tot; i++) s += '<i' + (i < left ? ' class="on"' : '') + '></i>';
+    return '<span class="tos"><small>TO</small>' + s + '</span>';
+  }
+  function scoreboard(g, c, vo) {
+    var r = c.rules, emoLab = { up: 'Man-up', down: 'Man-down' }[ui.emo];
+    return '<header class="lx-sb">' +
+      '<button class="lx-sb-btn" data-a="go" data-x="#home"><b>≡</b><small>Games</small></button>' +
+      '<div class="lx-sb-tm us"><span class="lg"><img src="' + LOGO + '" alt=""></span><button class="nm" data-a="sheet" data-x="timeout"><b>' + esc(meta.team.name) + '</b>' + toBoxes(g, 'us') + '</button>' +
+      '<b class="sc num">' + c.score.us + '</b></div>' +
+      '<button class="lx-sb-per" data-a="sheet" data-x="period"><b class="num">' + X.periodLabel(g.quarter, r) + '</b><small>' + (emoLab ? '<em class="' + ui.emo + '">' + emoLab + '</em>' : (r.periods === 2 ? 'Half' : 'Period') + ' ▾') + '</small></button>' +
+      '<div class="lx-sb-tm them"><b class="sc num">' + c.score.them + '</b><button class="nm" data-a="sheet" data-x="timeout"><b>' + esc(g.opponent) + '</b>' + toBoxes(g, 'them') + '</button>' +
+      oppBadge(g.opponent, 'lg') + '</div>' +
+      (vo ? '<span class="lx-sb-btn"></span>' : '<button class="lx-sb-btn" data-a="undo"' + (g.events.length ? '' : ' disabled') + '><b>↶</b><small>Undo</small></button>') +
+      '</header>';
+  }
+
+  // Our side: the goalie in net (with their saves and goals against), then every player.
+  function statBits(l) {
+    if (!l) return '';
+    return [l.g ? l.g + 'G' : '', l.a ? l.a + 'A' : '', l.gb ? l.gb + 'GB' : '', l.ct ? l.ct + 'CT' : '', l.fow + l.fol ? l.fow + '/' + (l.fow + l.fol) + ' FO' : '',
+      l.dc ? l.dc + 'DC' : '', l.to ? l.to + 'TO' : '', l.pen ? l.pen + 'PEN' : ''].filter(Boolean).join(' ');
+  }
+  function playersCol(g, c, ps, goalie) {
+    var gk = gp(g, goalie), gs = goalie && c.goalies[goalie], h = [];
+    h.push('<section class="lx-players" aria-label="' + esc(meta.team.name) + ' players">');
+    if (gk) h.push('<button class="lx-gkc" data-a="sheet" data-x="goalie"><span class="eye">In goal</span><b class="n num">' + esc(jerseyOf(gk)) + '</b><span class="nm">' + esc(shortName(gk)) +
+      '</span><span class="st num">' + (gs ? gs.sv + ' SV · ' + gs.ga + ' GA · ' + X.fmtSv(gs.sv, gs.ga) : '0 SV · 0 GA') + '</span><span class="chg">Change</span></button>');
+    else h.push('<button class="lx-gkc none" data-a="sheet" data-x="goalie"><span class="eye">In goal</span><span class="nm">Who’s in goal? Tap to set</span><span class="chg">Set</span></button>');
+    h.push('<div class="lx-grid">');
+    var foMan = ui.prompt && (ui.prompt.k === 'fo' || ui.prompt.k === 'draw') ? (ui.foMan || '') : '';
+    ps.forEach(function (p) {
+      var l = c.lines[p.id], cls = (ui.sel === p.id ? ' sel' : '') + (p.id === goalie ? ' gk' : '') + (foMan === p.id ? ' fo' : '') +
+        (ui.prompt && ui.prompt.k === 'ast' && ui.prompt.by === p.id ? ' dim' : '');
+      h.push('<button class="lx-p' + cls + '" data-a="pick" data-x="' + p.id + '"><b class="n num">' + esc(jerseyOf(p)) + '</b><span class="nm">' + esc(shortName(p)) + '</span>' +
+        '<small class="st num">' + esc(statBits(l)) + '</small>' + (p.id === goalie ? '<i class="pos g">G</i>' : p.pos ? '<i class="pos">' + esc(p.pos) + '</i>' : '') + '</button>');
+    });
+    if (!ps.length) h.push('<p class="note">No players on this game’s roster.</p>');
+    h.push('</div></section>');
+    return h.join('');
+  }
+
+  // Above the keys: what's going on (who's selected and their game so far, which key is waiting for a player).
+  function padHead(g, c) {
+    var p = ui.prompt;
+    if (p) return '';
+    if (ui.armed) return '<div class="lx-ctx armed"><span class="t"><b>' + esc(KEY_NAME[ui.armed] || ui.armed) + '</b> · tap the player</span>' +
+      '<button class="btn sm" data-a="teamPlay">Team</button><button class="btn sm ghost" data-a="cancelArm">Cancel</button></div>';
+    if (ui.sel) {
+      var sp = gp(g, ui.sel), l = c.lines[ui.sel];
+      return '<div class="lx-ctx sel"><span class="jr num">' + esc(jerseyOf(sp)) + '</span><span class="t"><b>' + esc(shortName(sp)) + '</b><small class="num">' + esc(statBits(l) || 'No plays yet') + '</small></span>' +
+        '<span class="hint">Now tap what happened</span><button class="btn sm ghost" data-a="pick" data-x="' + ui.sel + '">Clear</button></div>';
+    }
+    if (ui.msg) return '<div class="lx-ctx msg"><span class="t">' + esc(ui.msg) + '</span></div>';
+    return '<div class="lx-ctx"><span class="t note">Tap a player, then what happened. Or tap the key first, then the player.</span></div>';
+  }
+
+  // After a goal (ours: Assist?, theirs: their scorer's number) and at every faceoff, the keys give way to one question.
+  function padPanel(g, c) {
+    var p = ui.prompt;
+    if (!p) return '';
+    var skip = '<button class="pn-skip" data-a="skipPrompt">Skip</button>';
+    if (p.k === 'ast') {
+      return '<div class="lx-panel ast"><div class="pn-eye">Goal · ' + X.periodLabel(g.quarter, c.rules) + ' · ' + c.score.us + '–' + c.score.them + '</div>' +
+        '<h3><span class="jr num">' + esc(jerseyOf(gp(g, p.by))) + '</span>' + esc(shortName(gp(g, p.by))) + ' scored</h3>' +
+        '<p class="pn-q">Assist? <b>Tap the passer</b> on the left.</p>' +
+        '<div class="pn-btns"><button class="pn-big neutral" data-a="noAssist">No assist</button></div></div>';
+    }
+    if (p.k === 'fo' || p.k === 'draw') {
+      var fo = p.k === 'fo', fm = ui.foMan && gp(g, ui.foMan), tally = {};
+      (g.events || []).forEach(function (e) { if (e.t === p.k && e.tm === 'us' && e.p) { var t = tally[e.p] = tally[e.p] || { w: 0, l: 0 }; t[e.v === 'w' ? 'w' : 'l']++; } });
+      var men = gameRoster(g).filter(function (x) { return tally[x.id] || (fo && x.pos === 'FO'); }).slice(0, 6);
+      var rec = fo ? c.fo : c.draws;
+      return '<div class="lx-panel fo"><div class="pn-eye">' + (fo ? 'Faceoff' : 'Draw') + ' · ' + X.periodLabel(g.quarter, c.rules) + ' · ' + rec.w + '–' + rec.l + ' this game</div>' +
+        '<h3>' + (fm ? '<span class="jr num">' + esc(jerseyOf(fm)) + '</span>' + esc(shortName(fm)) : (fo ? 'Who took it?' : 'Who got it?') + ' <small>(optional: tap a player)</small>') + '</h3>' +
+        (men.length ? '<div class="pn-chips">' + men.map(function (x) {
+          var t = tally[x.id] || { w: 0, l: 0 };
+          return '<button class="' + (ui.foMan === x.id ? 'on' : '') + '" data-a="pick" data-x="' + x.id + '"><b class="num">' + esc(jerseyOf(x)) + '</b> ' + esc(shortName(x)) + (t.w + t.l ? ' <small class="num">' + t.w + '–' + t.l + '</small>' : '') + '</button>';
+        }).join('') + '</div>' : '') +
+        '<div class="pn-btns two"><button class="pn-big win" data-a="' + p.k + '" data-x="w"><b>' + (fo ? 'WON' : 'OURS') + '</b><small>' + (fo ? 'we got it' : 'draw control') + '</small></button>' +
+        '<button class="pn-big lose" data-a="' + p.k + '" data-x="l"><b>' + (fo ? 'LOST' : 'THEIRS') + '</b><small>they got it</small></button></div>' + skip + '</div>';
+    }
+    if (p.k === 'num') {
+      var nums = {}; Object.keys(c.opp).forEach(function (n) { if (n) nums[n] = c.opp[n].g; }); (g.oppNums || []).forEach(function (n) { if (!(n in nums)) nums[n] = 0; });
+      var list = Object.keys(nums).sort(function (a, b) { return +a - +b; }).slice(0, 10), kp = '';
+      for (var i = 1; i <= 9; i++) kp += '<button data-a="kp" data-x="' + i + '">' + i + '</button>';
+      kp += '<button data-a="kp" data-x="back" aria-label="Delete">⌫</button><button data-a="kp" data-x="0">0</button><button class="ok" data-a="kp" data-x="ok"' + (ui.kp ? '' : ' disabled') + '>OK</button>';
+      return '<div class="lx-panel them"><div class="pn-eye">' + esc(g.opponent) + ' goal · ' + c.score.us + '–' + c.score.them + '</div>' +
+        '<h3>Who scored? <b class="num pn-num">' + (ui.kp ? '#' + esc(ui.kp) : '#__') + '</b></h3>' +
+        (list.length ? '<div class="pn-chips">' + list.map(function (n) { return '<button data-a="oppNum" data-x="' + esc(n) + '"><b class="num">#' + esc(n) + '</b>' + (nums[n] ? ' <small>' + nums[n] + 'G</small>' : '') + '</button>'; }).join('') + '</div>' : '') +
+        '<div class="pn-kp num">' + kp + '</div><button class="pn-skip" data-a="skipPrompt">Don’t know · skip</button></div>';
+    }
+    return '';
+  }
+
   // Everyone on the game's roster, plus anyone added to the team roster since the game started.
   function gameRoster(g) {
     var seen = {}, out = [];
@@ -818,52 +891,55 @@
     seasonPlayers().forEach(function (p) { if (!seen[p.id]) out.push(p); });
     return out.sort(R.byJersey);
   }
-  function key(a, x, big, small, cls, extra) {
+  // A key: action, argument, label, what it means, the game count so far (n), classes.
+  function key(a, x, big, small, n, cls) {
     var on = ui.armed && ui.armed === x && a === 'act';
-    return '<button class="lk' + (cls ? ' ' + cls : '') + (on ? ' armed' : '') + '" data-a="' + a + '" data-x="' + x + '"' + (extra || '') + '><b>' + big + '</b>' + (small ? '<small>' + small + '</small>' : '') + '</button>';
+    return '<button class="lk' + (cls ? ' ' + cls : '') + (on ? ' armed' : '') + '" data-a="' + a + '" data-x="' + x + '">' +
+      (n !== undefined && n !== null && n !== '' ? '<em class="ct num">' + n + '</em>' : '') + '<b>' + big + '</b>' + (small ? '<small>' + small + '</small>' : '') + '</button>';
   }
   function padKeys(g, c) {
-    var gl = girls(g), k = [];
+    var gl = girls(g), T = c.team, gk = gp(g, X.currentGoalie(g)), gs = gk && c.goalies[gk.id], k = [];
     k.push('<div class="lx-keys">');
-    // Four keys a row: shots, loose balls, possession and penalties, then the goalie and team plays, then their goal and the man-up switch.
-    k.push(key('act', 'goal', 'GOAL', '', 'goal w2') + key('act', 'saved', 'SAVED', 'shot on goal', 'shot') + key('act', 'wide', 'WIDE', 'shot missed', 'shot'));
-    k.push(key('act', 'post', 'POST', 'pipe', 'shot') + key('act', 'blocked', 'BLOCKED', 'shot', 'shot') + key('act', 'gb', 'GB', 'ground ball') + key('act', 'ct', 'CT', 'caused TO'));
-    if (gl) k.push(key('act', 'to', 'TO', 'turnover', 'bad') + key('draw', 'w', 'DRAW ✓', 'we got it', 'fo') + key('draw', 'l', 'DRAW ✗', 'they got it', 'fo bad') + key('act', 'pen', 'CARD', 'green · yellow · red', 'bad'));
-    else k.push(key('act', 'to', 'TO', 'turnover', 'bad') + key('fo', 'w', 'FO WON', 'faceoff', 'fo') + key('fo', 'l', 'FO LOST', 'faceoff', 'fo bad') + key('act', 'pen', 'PEN', 'penalty', 'bad'));
-    k.push(key('save', '', 'SAVE', 'our goalie', 'gk') + key('clear', 'y', 'CLEAR ✓', '', 'tm') + key('clear', 'n', 'CLEAR ✗', 'failed', 'tm bad') +
-      (gl ? key('fpToggle', '', 'FREE POS', ui.fp ? 'next shot: on' : 'next shot', 'tm' + (ui.fp ? ' on' : '')) : key('sheet', 'timeout', 'TIMEOUT', '', 'tm')));
-    k.push(key('theirGoal', '', 'THEIR GOAL', esc(g.opponent), 'them w2') +
-      '<div class="lx-emo w2" role="group" aria-label="Man-up / man-down">' + [['down', 'Man-down'], ['even', 'Even'], ['up', 'Man-up']].map(function (o) {
-        return '<button class="' + (ui.emo === o[0] ? 'on ' + o[0] : '') + '" data-a="emo" data-x="' + o[0] + '">' + o[1] + '</button>';
-      }).join('') + '</div>');
+    // Shots: GOAL, big, then the four ways a shot doesn't score.
+    k.push('<div class="kg shots"><span class="kg-l">Shots · ' + T.sh + ' · ' + T.sog + ' on goal</span><div class="kg-k">' +
+      key('act', 'goal', 'GOAL', T.a + ' assisted', c.score.us, 'goal') +
+      key('act', 'saved', 'SAVED', 'shot on goal', T.sog - T.g, 'miss') + key('act', 'wide', 'WIDE', 'missed the cage', T.wide, 'miss') +
+      key('act', 'post', 'POST', 'hit the pipe', T.post, 'miss') + key('act', 'blocked', 'BLOCKED', 'by a defender', T.blk, 'miss') + '</div></div>');
+    // The ball: ground balls, caused turnovers, turnovers, penalties (girls: cards).
+    k.push('<div class="kg ball"><span class="kg-l">Ball</span><div class="kg-k">' +
+      key('act', 'gb', 'GB', 'ground ball', T.gb, 'pos') + key('act', 'ct', 'CT', 'caused turnover', T.ct, 'pos') +
+      key('act', 'to', 'TO', 'turnover', T.to, 'bad') + key('act', 'pen', gl ? 'CARD' : 'PEN', gl ? 'green · yellow · red' : 'penalty', T.pen, 'bad') + '</div></div>');
+    // Possession: faceoffs (girls: draws) and clears.
+    var rec = gl ? c.draws : c.fo, clr = c.clears;
+    k.push('<div class="kg poss"><span class="kg-l">' + (gl ? 'Draws ' : 'Faceoffs ') + rec.w + '–' + rec.l + (rec.w + rec.l ? ' (' + Math.round(rec.w / (rec.w + rec.l) * 100) + '%)' : '') +
+      ' · Clears ' + clr.y + '/' + (clr.y + clr.n) + '</span><div class="kg-k">' +
+      (gl ? key('draw', 'w', 'DRAW ✓', 'we got it', rec.w, 'fo') + key('draw', 'l', 'DRAW ✗', 'they got it', rec.l, 'fo lost')
+        : key('fo', 'w', 'FO WON', 'faceoff', rec.w, 'fo') + key('fo', 'l', 'FO LOST', 'faceoff', rec.l, 'fo lost')) +
+      key('clear', 'y', 'CLEAR ✓', 'cleared it', clr.y, 'tm') + key('clear', 'n', 'CLEAR ✗', 'failed clear', clr.n, 'tm lost') + '</div></div>');
+    // Defense: the goalie's save, the man-up switch, their goal and (boys) a timeout / (girls) free position.
+    k.push('<div class="kg def"><span class="kg-l">Defense · ' + esc(g.opponent) + '</span><div class="kg-k">' +
+      key('save', '', 'SAVE', gk ? esc(pTag(gk)) + (gs ? ' · ' + X.fmtSv(gs.sv, gs.ga) : '') : 'set the goalie', T.sv, 'gk') +
+      '<div class="lx-emo" role="group" aria-label="Man-up or man-down">' + [['down', 'Man-down'], ['even', 'Even'], ['up', 'Man-up']].map(function (o) {
+        return '<button class="' + o[0] + (ui.emo === o[0] ? ' on' : '') + '" data-a="emo" data-x="' + o[0] + '">' + o[1] + '</button>';
+      }).join('') + '</div>' +
+      key('theirGoal', '', 'THEIR GOAL', esc(g.opponent), c.score.them, 'them') +
+      (gl ? key('fpToggle', '', 'FREE POS', ui.fp ? 'next shot: free position' : 'next shot', '', 'tm' + (ui.fp ? ' on' : ''))
+        : key('sheet', 'timeout', 'TIMEOUT', c.timeouts.us.length + ' used', '', 'tm')) + '</div></div>');
     k.push('</div>');
     return k.join('');
   }
-  function promptStrip(g, c) {
-    var p = ui.prompt, s = [];
-    if (p && p.k === 'ast') {
-      var ge = findEvent(g, p.e);
-      s.push('<span class="lq-t">Assist on <b>' + esc(gTag(g, p.by)) + '</b>’s goal? Tap the passer.</span><button class="btn sm" data-a="noAssist">No assist</button>');
-    } else if (p && (p.k === 'fo' || p.k === 'draw')) {
-      var fm = ui.foMan && gp(g, ui.foMan);
-      if (p.k === 'fo') s.push('<span class="lq-t">Faceoff' + (fm ? ': <b>' + esc(pTag(fm)) + '</b>' : ': tap who took it') + '</span>' +
-        '<button class="btn sm pri" data-a="fo" data-x="w">Won</button><button class="btn sm" data-a="fo" data-x="l">Lost</button><button class="btn sm ghost" data-a="skipPrompt">Skip</button>');
-      else s.push('<span class="lq-t">Draw' + (fm ? ': <b>' + esc(pTag(fm)) + '</b>' : ': tap who got it') + '</span>' +
-        '<button class="btn sm pri" data-a="draw" data-x="w">Ours</button><button class="btn sm" data-a="draw" data-x="l">Theirs</button><button class="btn sm ghost" data-a="skipPrompt">Skip</button>');
-    } else if (p && p.k === 'num') {
-      var nums = {}; Object.keys(c.opp).forEach(function (n) { if (n) nums[n] = true; }); (g.oppNums || []).forEach(function (n) { nums[n] = true; });
-      var list = Object.keys(nums).sort(function (a, b) { return +a - +b; }).slice(0, 8);
-      s.push('<span class="lq-t">Their goal: number? <b class="num lq-kp">' + (ui.kp ? '#' + esc(ui.kp) : '') + '</b></span>' +
-        list.map(function (n) { return '<button class="btn sm" data-a="oppNum" data-x="' + n + '">#' + esc(n) + '</button>'; }).join('') +
-        '<button class="btn sm" data-a="sheet" data-x="kp">Type #</button><button class="btn sm ghost" data-a="skipPrompt">Skip</button>');
-    } else if (ui.armed) {
-      s.push('<span class="lq-t">Select a player for <b>' + esc(KEY_NAME[ui.armed] || ui.armed) + '</b></span><button class="btn sm" data-a="teamPlay">Team</button><button class="btn sm ghost" data-a="cancelArm">Cancel</button>');
-    } else if (ui.msg) {
-      s.push('<span class="lq-t">' + esc(ui.msg) + '</span>');
-    } else if (ui.sel) {
-      s.push('<span class="lq-t"><b>' + esc(gTag(g, ui.sel)) + '</b> selected</span><button class="btn sm ghost" data-a="pick" data-x="' + ui.sel + '">Clear</button>');
-    } else s.push('<span class="lq-t note">Tap a player, then a key — or a key, then a player.</span>');
-    return '<div class="lx-q' + (p ? ' ask' : ui.armed ? ' armed' : '') + '">' + s.join('') + '</div>';
+  // Under everything: Play log, Box score, and the last two plays.
+  function liveFooter(g, c, vo) {
+    var ev = g.events || [], le = ev[ev.length - 1], fresh = le && Date.now() - (ui.lastAt || 0) < 6000, feed = '';
+    if (le) {
+      var rep = 1; for (var i = ev.length - 2; i >= 0 && sameEvent(ev[i], le); i--) rep++;
+      var prev = ev[ev.length - 1 - rep];
+      feed = '<span class="now"><i class="q num">' + X.periodLabel(le.q, c.rules) + '</i>' + esc(describe(le, g)) + (rep > 1 ? ' (' + rep + ')' : '') + '</span>' +
+        (prev ? '<span class="prev">' + esc(describe(prev, g)) + '</span>' : '');
+    } else feed = '<span class="prev">No plays yet.</span>';
+    return '<footer class="lx-ft"><button class="btn" data-a="sheet" data-x="log">Play log</button><button class="btn" data-a="sheet" data-x="box">Box score</button>' +
+      '<div class="lx-feed' + (fresh ? ' fresh' : '') + '">' + feed + '</div>' +
+      (fresh && !vo ? '<button class="btn" data-a="undo">Undo</button>' : '') + '</footer>';
   }
 
   actions.pick = function (id) {
@@ -1288,92 +1364,84 @@
       }).join('') + '</ol>' : '<p class="note">—</p>') + '</div>';
     }).join('') + '</div>';
   }
-  var STAT_TABS = [['team', 'Team'], ['players', 'Players'], ['goalies', 'Goalies'], ['leaders', 'Leaders'], ['games', 'Game log']];
+  // Which finished games the stats cover. Scrimmages only count under their own filter.
+  var ST = window.SBLaxStats;
+  var STAT_FILTERS = [['all', 'All games'], ['home', 'Home'], ['away', 'Away'], ['wins', 'Wins'], ['losses', 'Losses'],
+    ['last5', 'Last 5 games'], ['last10', 'Last 10 games'], ['scrim', 'Scrimmages']];
+  function statFilter() { return ui.statFilter || 'all'; }
+  function statFilterLabel() { var f = statFilter(), l = 'All games'; STAT_FILTERS.forEach(function (x) { if (x[0] === f) l = x[1]; }); return l; }
+  function statGames() {
+    var f = statFilter(), done = releasedOnly(seasonGames()).filter(function (g) { return g.status === 'final'; });
+    if (f === 'scrim') return done.filter(function (g) { return g.type === 'scrimmage'; });
+    var list = done.filter(function (g) { return g.type !== 'scrimmage'; });
+    function margin(g) { var s = scoreOf(g); return s.us - s.them; }
+    if (f === 'home') return list.filter(function (g) { return g.homeAway !== 'away'; });
+    if (f === 'away') return list.filter(function (g) { return g.homeAway === 'away'; });
+    if (f === 'wins') return list.filter(function (g) { return margin(g) > 0; });
+    if (f === 'losses') return list.filter(function (g) { return margin(g) < 0; });
+    if (f === 'last5' || f === 'last10') return list.slice(0, f === 'last5' ? 5 : 10);   // seasonGames is newest first
+    return list;
+  }
+  // A player no longer on the roster, from a game's roster snapshot.
+  function findInGames(id) {
+    for (var i = 0; i < games.length; i++) { var p = find(games[i].roster || [], id); if (p) return p; }
+    return null;
+  }
+  function statsCtx() {
+    return {
+      teamName: meta.team.name, season: season().name || '', filter: statFilterLabel(), players: seasonPlayers(),
+      find: function (id) { return player(id) || findInGames(id); }, name: shortName, jersey: jerseyOf, full: fullName,
+      pos: function (p) { return posName(p.pos) || 'Player'; }, link: true, girls: girls(), rules: meta.settings.rules,
+      logo: LOGO, oppLogo: L.oppLogo, sort: ui.statSort
+    };
+  }
+  function statTabs() {
+    return [['overview', 'Overview'], ['team', 'Team'], ['players', 'Players'], ['goalies', 'Goalies'], ['possession', girls() ? 'Draws' : 'Faceoffs'],
+      ['leaders', 'Leaders'], ['games', 'Game log'], ['opponents', 'Opponents']];
+  }
+  function filterSelect() {
+    return '<label class="stat-filter"><span>Games</span><select data-statfilter="1">' + STAT_FILTERS.map(function (f) {
+      return '<option value="' + f[0] + '"' + (statFilter() === f[0] ? ' selected' : '') + '>' + f[1] + '</option>';
+    }).join('') + '</select></label>';
+  }
   screens.stats = function () {
-    var tab = route.id || ui.statTab || 'team', finals = releasedOnly(seasonFinals()), all = seasonFinals(), S = X.computeSeason(finals, seasonPlayers());
+    var hp = (location.hash || '').slice(1).split('/'), tab = hp[1] || ui.statTab || 'overview', arg = hp[2] ? decodeURIComponent(hp.slice(2).join('/')) : '';
+    if (!statTabs().some(function (t) { return t[0] === tab; })) tab = 'overview';
     ui.statTab = tab;
     var h = [pageHead('Stats · ' + esc(season().name), backBtn('#home', 'Home'), '<button class="btn sm" data-a="printPage">Print</button>')];
-    h.push('<div class="stat-bar no-print"><div class="tabs stat-tabs">' + STAT_TABS.map(function (t) { return '<button class="' + (t[0] === tab ? 'on' : '') + '" data-a="go" data-x="#stats/' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div></div>');
-    h.push('<div class="pg-bd">');
-    if (!all.length) { h.push('<p class="note">Stats appear here once a game is finished (scrimmages aren’t counted).</p></div>'); return h.join(''); }
-    var gl = girls();
-    if (tab === 'team') {
-      var T = X.computeSeason(all, seasonPlayers()).team, t = T.line, gpn = T.gp;
-      function pg(n) { return gpn ? (n / gpn).toFixed(1) : '—'; }
-      h.push('<div class="record"><div><b class="num">' + T.w + '–' + T.l + (T.t ? '–' + T.t : '') + '</b><span>Record</span></div><div><b class="num">' + pg(T.gf) + '</b><span>Goals / game</span></div>' +
-        '<div><b class="num">' + pg(T.ga) + '</b><span>Allowed / game</span></div><div><b class="num">' + (T.gf - T.ga > 0 ? '+' : '') + (T.gf - T.ga) + '</b><span>Goal difference</span></div></div>');
-      h.push('<h2>Goals by period (average)</h2><table class="st"><thead><tr><th class="l"></th>' + T.byQ.us.map(function (x, i) { return th(X.periodLabel(i + 1, meta.settings.rules)); }).join('') + '</tr></thead><tbody>' +
-        '<tr><td class="l nm">' + esc(meta.team.name) + '</td>' + T.byQ.us.map(function (n) { return td(pg(n)); }).join('') + '</tr><tr><td class="l nm">Opponents</td>' + T.byQ.them.map(function (n) { return td(pg(n)); }).join('') + '</tr></tbody></table>');
-      var kv = [['Shots a game', pg(t.sh)], ['Shooting', X.fmtPct(t.g, t.sh)], ['Shots on goal', X.fmtPct(t.sog, t.sh)], ['Assisted goals', X.fmtPct(t.a, t.g)],
-        gl ? ['Draw controls', X.fmtPct(T.draws.w, T.draws.w + T.draws.l) + ' <small>' + T.draws.w + '–' + T.draws.l + '</small>'] : ['Faceoffs', X.fmtPct(T.fo.w, T.fo.w + T.fo.l) + ' <small>' + T.fo.w + '–' + T.fo.l + '</small>'],
-        ['Ground balls a game', pg(t.gb)], ['Caused turnovers a game', pg(t.ct)], ['Turnovers a game', pg(t.to)],
-        ['Clears', X.fmtPct(T.clears.y, T.clears.y + T.clears.n) + ' <small>' + T.clears.y + '/' + (T.clears.y + T.clears.n) + '</small>'],
-        ['Save percentage', X.fmtSv(t.sv, T.ga) + ' <small>' + t.sv + ' saves</small>'], ['Man-up goals', T.emoUp + ' <small>allowed man-down: ' + T.emoDown + '</small>'],
-        gl ? ['Cards', (t.gc + t.yc + t.rc) + ' <small>' + cardsOf(t) + '</small>'] : ['Penalty minutes a game', gpn ? X.fmtMin(t.pim / gpn) : '—']];
-      h.push('<h2>Team numbers</h2><div class="lr-kv">' + kv.map(function (x) { return '<div><span>' + x[0] + '</span><b>' + x[1] + '</b></div>'; }).join('') + '</div>');
-    } else if (tab === 'players') {
-      var cols = [['gp', 'GP', 'Games played'], ['g', 'G', 'Goals'], ['a', 'A', 'Assists'], ['pts', 'PTS', 'Points'], ['sh', 'SH', 'Shots'], ['shp', 'SH%', 'Shooting: goals ÷ shots'],
-        ['gb', 'GB', 'Ground balls'], ['ct', 'CT', 'Caused turnovers'], ['to', 'TO', 'Turnovers']].concat(gl ? [['dc', 'DC', 'Draw controls'], ['cards', 'CARDS', 'Cards']] : [['fo', 'FO%', 'Faceoffs won'], ['pim', 'PIM', 'Penalty minutes']]).concat([['imp', 'IMP', 'Impact a game']]);
-      var rows = seasonPlayers().map(function (p) {
-        var s = S.players[p.id] || { gp: 0, line: X.emptyLine(), games: [] }, l = s.line;
-        return { p: p, gp: s.gp, l: l, v: { gp: s.gp, g: l.g, a: l.a, pts: X.pts(l), sh: l.sh, shp: l.sh ? l.g / l.sh : -1, gb: l.gb, ct: l.ct, to: l.to, dc: l.dc, cards: l.gc + l.yc + l.rc,
-          fo: l.fow + l.fol ? l.fow / (l.fow + l.fol) : -1, pim: l.pim, imp: s.gp ? s.games.reduce(function (a, x) { return a + X.impact(x.line); }, 0) / s.gp : -99 } };
-      });
-      var sk = ui.sort || 'pts';
-      rows.sort(function (a, b) { return b.v[sk] - a.v[sk] || b.v.pts - a.v.pts || R.byJersey(a.p, b.p); });
-      h.push('<div class="tw"><table class="st lr-box"><thead><tr>' + th('Player', '', 'l') + cols.map(function (c) { return '<th title="' + esc(c[2]) + '" class="sortable' + (c[0] === sk ? ' on' : '') + '" data-a="sortBy" data-x="' + c[0] + '">' + c[1] + '</th>'; }).join('') + '</tr></thead><tbody>' +
-        rows.map(function (x) {
-          var l = x.l, fo = l.fow + l.fol;
-          return '<tr class="tap" data-a="go" data-x="#player/' + x.p.id + '"><td class="l nm">' + esc(pTag(x.p)) + '</td>' + td(x.gp) + td(z(l.g)) + td(z(l.a)) + td(z(X.pts(l)), 'b') + td(z(l.sh)) + td(l.sh ? X.fmtPct(l.g, l.sh) : '–') +
-            td(z(l.gb)) + td(z(l.ct)) + td(z(l.to)) + (gl ? td(z(l.dc)) + td(cardsOf(l) || '–') : td(fo ? X.fmtPct(l.fow, fo) + ' <small>' + l.fow + '–' + l.fol + '</small>' : '–') + td(l.pim ? X.fmtMin(l.pim) : '–')) +
-            td(x.gp ? x.v.imp.toFixed(1) : '–') + '</tr>';
-        }).join('') + '</tbody></table></div><p class="note">Tap a column to sort. IMP (Impact) sums up a game: goals 1, assists 0.8, caused turnovers 0.8, saves 0.6, ground balls 0.35, faceoff wins 0.25 (losses −0.2), draw controls 0.4; minus 0.15 a missed shot, 0.6 a turnover, 0.3 a goal against, 0.4 a penalty minute, 1 a yellow card, 3 a red.</p>');
-    } else if (tab === 'goalies') {
-      var gs = seasonPlayers().map(function (p) {
-        var s = S.players[p.id]; if (!s) return null;
-        var gg = s.games.filter(function (x) { return x.goalie; }); if (!gg.length) return null;
-        var sv = 0, ga = 0; gg.forEach(function (x) { sv += x.line.sv; ga += x.line.ga; });
-        return { p: p, gp: gg.length, sv: sv, ga: ga };
-      }).filter(Boolean);
-      h.push(gs.length ? '<table class="st"><thead><tr>' + th('Goalie', '', 'l') + th('GP', 'Games in goal') + th('SV', 'Saves') + th('GA', 'Goals against') + th('SOG', 'Shots on goal faced') + th('SV%', 'Saves ÷ shots on goal') + th('GAA', 'Goals against a game') + '</tr></thead><tbody>' +
-        gs.map(function (x) { return '<tr class="tap" data-a="go" data-x="#player/' + x.p.id + '"><td class="l nm">' + esc(pTag(x.p)) + '</td>' + td(x.gp) + td(x.sv) + td(x.ga) + td(x.sv + x.ga) + td(X.fmtSv(x.sv, x.ga), 'b') + td((x.ga / x.gp).toFixed(1)) + '</tr>'; }).join('') +
-        '</tbody></table><p class="note">Save percentage is saves ÷ (saves + goals against): every shot of theirs that our goalie stopped (SAVE) or that went in.</p>' : '<p class="note">No goalie stats yet.</p>');
-    } else if (tab === 'leaders') {
-      h.push(leaderCards(S, ['pts', 'g', 'a', 'gb', 'ct', 'sv', gl ? 'dc' : 'fow', 'sh', 'imp'], 5));
-    } else {
-      h.push('<table class="st"><thead><tr>' + th('Date', '', 'l') + th('Opponent', '', 'l') + th('Result') + th('SH') + th('GB') + (gl ? th('DC') : th('FO')) + th('Top scorer', '', 'l') + '</tr></thead><tbody>' +
-        all.map(function (g) {
-          var c = X.computeGame(g), r = resultOf(g), best = Object.keys(c.lines).sort(function (a, b) { return X.pts(c.lines[b]) - X.pts(c.lines[a]); })[0], bl = best && c.lines[best];
-          return '<tr class="tap" data-a="' + (locked(g) ? 'lockedGame' : 'go') + '" data-x="#report/' + g.id + '"><td class="l">' + esc(fmtDate(g.date).replace(/, \d{4}$/, '')) + '</td><td class="l nm">' + (g.homeAway === 'away' ? '@ ' : 'vs ') + esc(g.opponent) + '</td>' +
-            td(r.wl + ' ' + c.score.us + '–' + c.score.them, 'b') + td(c.team.sh) + td(c.team.gb) + td(gl ? c.draws.w + '–' + c.draws.l : c.fo.w + '–' + c.fo.l) +
-            '<td class="l nm">' + (bl && X.pts(bl) && !locked(g) ? esc(nameFor(gp(g, best))) + ' ' + bl.g + 'G ' + bl.a + 'A' : '') + '</td></tr>';
-        }).join('') + '</tbody></table>');
-    }
-    h.push('</div>');
+    h.push('<div class="stat-bar no-print"><div class="seg stat-tabs lx-stat-tabs">' + statTabs().map(function (t) {
+      return '<button class="' + (t[0] === tab ? 'on' : '') + '" data-a="go" data-x="#stats/' + t[0] + '">' + t[1] + '</button>';
+    }).join('') + '</div>' + filterSelect() + '</div>');
+    var view = ui.statView || 'pergame';
+    if (tab === 'players') h.push('<div class="stat-bar sub no-print"><div class="seg stat-views lx-stat-tabs">' + Object.keys(ST.VIEWS).map(function (k) {
+      return '<button data-a="statView" data-x="' + k + '" class="' + (view === k ? 'on' : '') + '">' + ST.viewLabel(k, girls()) + '</button>';
+    }).join('') + '</div><span class="stat-hint">Tap a column to sort · tap a player for their page</span></div>');
+    var S = ST.compute(statGames(), seasonPlayers()), ctx = statsCtx(), body;
+    if (tab === 'players') body = ST.players(S, ctx, view);
+    else if (tab === 'opponents') body = ST.opponents(S, ctx, arg);
+    else body = ST[tab](S, ctx);
+    h.push('<div class="sx-wrap">' + body + '</div>');
     return h.join('');
   };
+  actions.statSort = function (k) { var s = ui.statSort || {}; ui.statSort = { k: k, dir: s.k === k ? -(s.dir || -1) : -1 }; render(); };
+  actions.statView = function (v) { ui.statView = v; ui.statSort = null; render(); };
   actions.sortBy = function (k) { ui.sort = k; render(); };
 
   // ---------- Player page ----------
   screens.player = function () {
-    var p = player(route.id);
+    var p = player(route.id) || findInGames(route.id);
     if (!p) { setTimeout(function () { go('#roster'); }, 0); return ''; }
-    var S = X.computeSeason(releasedOnly(seasonFinals()), seasonPlayers()), s = S.players[p.id] || { gp: 0, line: X.emptyLine(), games: [] }, l = s.line, n = s.gp, gl = girls();
-    function pg(x) { return n ? (x / n).toFixed(1) : '—'; }
-    var h = [pageHead(esc(fullName(p)), backBtn('#stats/players', 'Stats'), '')];
-    h.push('<div class="pg-bd"><div class="lx-hero"><span class="jr num">' + esc(jerseyOf(p)) + '</span><div><h1>' + esc(fullName(p)) + '</h1><p>' + esc(posName(p.pos) || 'Player') + ' · ' + esc(meta.team.name + ' ' + TEAM.label) + ' · ' + plural(n, 'game') + '</p></div></div>');
-    h.push('<div class="lx-kpis">' + [['Goals', l.g, pg(l.g) + ' a game'], ['Assists', l.a, pg(l.a) + ' a game'], ['Points', X.pts(l), pg(X.pts(l)) + ' a game'],
-      ['Ground balls', l.gb, pg(l.gb) + ' a game'], ['Caused TOs', l.ct, ''], ['Shooting', l.sh ? X.fmtPct(l.g, l.sh) : '—', l.g + ' of ' + l.sh]]
-      .concat(gl ? [['Draw controls', l.dc, '']] : l.fow + l.fol ? [['Faceoffs', X.fmtPct(l.fow, l.fow + l.fol), l.fow + '–' + l.fol]] : [])
-      .concat(l.sv || l.ga ? [['Save %', X.fmtSv(l.sv, l.ga), l.sv + ' saves · ' + l.ga + ' GA']] : [])
-      .map(function (k) { return '<div><b class="num">' + k[1] + '</b><span>' + k[0] + '</span>' + (k[2] ? '<small>' + k[2] + '</small>' : '') + '</div>'; }).join('') + '</div>');
-    h.push('<h2>Game log</h2>' + (s.games.length ? '<div class="tw"><table class="st"><thead><tr>' + th('Game', '', 'l') + th('G') + th('A') + th('SH') + th('GB') + th('CT') + th('TO') + (gl ? th('DC') : th('FO')) + (l.sv || l.ga ? th('SV') + th('GA') : '') + th('IMP') + '</tr></thead><tbody>' +
-      s.games.slice().reverse().map(function (x) {
-        var y = x.line, wl = x.us > x.them ? 'W' : x.us < x.them ? 'L' : 'T';
-        return '<tr class="tap" data-a="go" data-x="#report/' + x.id + '"><td class="l nm">' + esc(fmtDate(x.date).replace(/, \d{4}$/, '')) + ' ' + (x.homeAway === 'away' ? '@ ' : 'vs ') + esc(x.opponent) + ' <small>' + wl + ' ' + x.us + '–' + x.them + '</small></td>' +
-          td(z(y.g), y.g ? 'b' : '') + td(z(y.a)) + td(z(y.sh)) + td(z(y.gb)) + td(z(y.ct)) + td(z(y.to)) + td(gl ? z(y.dc) : y.fow + y.fol ? y.fow + '–' + y.fol : '–') + (l.sv || l.ga ? td(x.goalie ? y.sv : '–') + td(x.goalie ? y.ga : '–') : '') + td(X.impact(y).toFixed(1)) + '</tr>';
-      }).join('') + '</tbody></table></div>' : '<p class="note">No games yet.</p>'));
-    h.push('</div>');
+    var ps = seasonPlayers(), i = -1;
+    ps.forEach(function (x, k) { if (x.id === p.id) i = k; });
+    var prev = i > 0 ? ps[i - 1] : null, next = i >= 0 && i < ps.length - 1 ? ps[i + 1] : null;
+    var nav = (prev ? '<button class="btn sm" data-a="go" data-x="#player/' + prev.id + '">‹ ' + esc(jerseyOf(prev)) + '</button>' : '') +
+      (next ? '<button class="btn sm" data-a="go" data-x="#player/' + next.id + '">' + esc(jerseyOf(next)) + ' ›</button>' : '') + '<button class="btn sm" data-a="printPage">Print</button>';
+    var h = [pageHead(esc(pTag(p)), backBtn('#stats/' + (ui.statTab || 'players'), 'Stats'), nav)];
+    if (ps.length > 1) h.push('<nav class="pl-rail no-print" aria-label="Players"><div class="pl-strip">' + ps.map(function (x) {
+      return '<button data-a="go" data-x="#player/' + x.id + '" class="' + (x.id === p.id ? 'on' : '') + '"><b>' + esc(jerseyOf(x)) + '</b><small>' + esc(shortName(x)) + '</small></button>';
+    }).join('') + '</div></nav>');
+    h.push('<div class="stat-bar no-print"><span class="stat-hint">Tap a game to open its report</span>' + filterSelect() + '</div>');
+    h.push('<div class="sx-wrap">' + ST.player(ST.compute(statGames(), seasonPlayers()), statsCtx(), p.id) + '</div>');
     return h.join('');
   };
 
@@ -1464,38 +1532,74 @@
     var sid = uid(), first = ['Jack', 'Owen', 'Leo', 'Max', 'Eli', 'Sam', 'Ben', 'Noah', 'Theo', 'Luke', 'Finn', 'Nate', 'Cole', 'Gabe', 'Will', 'Henry', 'Jake', 'Alex', 'Ryan', 'Matt', 'Zach', 'Evan'];
     var last = ['Adler', 'Brooks', 'Chen', 'Diaz', 'Evans', 'Fox', 'Grant', 'Hayes', 'Ives', 'Jordan', 'Klein', 'Lowe', 'Mason', 'Nolan', 'Ortiz', 'Park', 'Quinn', 'Reed', 'Stone', 'Tate', 'Usher', 'Vance'];
     var pos = ['G', 'A', 'A', 'A', 'M', 'M', 'M', 'FO', 'M', 'M', 'LSM', 'D', 'D', 'D', 'A', 'M', 'D', 'G', 'M', 'A', 'M', 'D'], nums = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 15, 17, 19, 21, 30, 22, 23, 24, 25];
-    var y = seasonYear();
+    var y = seasonYear(), gl = girls();
     meta.seasons.push({ id: sid, name: 'Spring ' + y + ' (sample)', year: y }); meta.currentSeasonId = sid;
     meta.players = meta.players.concat(first.map(function (f, i) { return { id: 'sp' + i, seasonId: sid, num: String(nums[i]), first: f, last: last[i], pos: pos[i] }; }));
-    var ps = meta.players.filter(function (p) { return p.seasonId === sid; }), att = ps.filter(function (p) { return /A|M/.test(p.pos); });
+    var ps = meta.players.filter(function (p) { return p.seasonId === sid; });
     function rnd(n) { return Math.floor(Math.random() * n); }
     function pick(list) { return list[rnd(list.length)]; }
-    [['Riverdale', 'home', 'final'], ['Trinity', 'away', 'final'], ['Poly Prep', 'home', 'final'], ['Horace Mann', 'away', 'live']].forEach(function (o, gi) {
-      var g = { id: 'sg' + gi, seasonId: sid, opponent: o[0], homeAway: o[1], date: y + '-03-' + (20 + gi * 3), location: '', type: 'game', rules: X.copyRules(meta.settings.rules), quarter: 1, status: 'live', events: [], seq: 0,
-        goalie: 'sp0', created: Date.now() + gi, roster: ps.map(function (p) { return { id: p.id, num: p.num, first: p.first, last: p.last, pos: p.pos }; }) };
-      var periods = o[2] === 'live' ? 3 : 4;
-      for (var q = 1; q <= periods; q++) {
+    function wpick(list) { var t = 0, i; for (i = 0; i < list.length; i++) t += list[i][1]; var r = Math.random() * t; for (i = 0; i < list.length; i++) { r -= list[i][1]; if (r < 0) return list[i][0]; } return list[0][0]; }
+    // Who shoots and scores, who gets ground balls and causes turnovers: some players far more than others.
+    var shooters = [['sp3', 7], ['sp1', 6], ['sp2', 5], ['sp14', 4], ['sp4', 3], ['sp5', 3], ['sp6', 2], ['sp19', 2], ['sp8', 1], ['sp9', 1], ['sp20', 1], ['sp15', 1]];
+    var feeders = [['sp1', 6], ['sp2', 5], ['sp4', 3], ['sp3', 3], ['sp5', 2], ['sp14', 2], ['sp6', 1], ['sp10', 1]];
+    var ballers = [['sp7', 5], ['sp10', 5], ['sp11', 4], ['sp4', 3], ['sp5', 3], ['sp12', 3], ['sp13', 3], ['sp6', 2], ['sp16', 2], ['sp3', 1], ['sp1', 1], ['sp21', 2], ['sp18', 2]];
+    var takers = [['sp10', 5], ['sp11', 4], ['sp12', 4], ['sp13', 3], ['sp16', 2], ['sp21', 2], ['sp5', 1]];
+    var oppNums = [['4', 5], ['11', 4], ['23', 3], ['7', 2], ['15', 2], ['2', 1], ['27', 1], ['', 2]];
+    var foMen = [['sp7', 7], ['sp4', 2]];
+    // [opponent, home/away, our strength, theirs]
+    var list = [['Riverdale', 'home', 1.1, 0.8], ['Trinity', 'away', 0.9, 1.1], ['Poly Prep', 'home', 1.2, 0.7], ['Fieldston', 'away', 1, 1], ['Collegiate', 'home', 1.3, 0.8],
+      ['Hackley', 'away', 0.8, 1.2], ['Riverdale', 'away', 1, 0.95], ['Berkeley Carroll', 'home', 1.4, 0.6], ['Packer', 'away', 1, 1.05], ['Dwight', 'home', 1.2, 0.7], ['Horace Mann', 'away', 1, 1]];
+    list.forEach(function (o, gi) {
+      var live = gi === list.length - 1, id = live ? 'sg3' : 'sf' + gi, d = new Date(y, 2, 18 + gi * 3);
+      var g = { id: id, seasonId: sid, opponent: o[0], homeAway: o[1], date: d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2), location: '', type: 'game',
+        rules: X.copyRules(meta.settings.rules), quarter: 1, status: 'live', events: [], seq: 0, goalie: gi === 5 ? 'sp17' : 'sp0', created: Date.now() + gi,
+        roster: ps.map(function (p) { return { id: p.id, num: p.num, first: p.first, last: p.last, pos: p.pos }; }) };
+      var n = g.rules.periods, periods = live ? Math.min(3, n) : n, emo = 'even', toUs = rnd(2), toThem = rnd(2);
+      function faceoff() { if (gl) addEvent(g, 'us', rnd(3) ? wpick(ballers) : '', 'draw', Math.random() < 0.55 * o[2] ? 'w' : 'l'); else addEvent(g, 'us', wpick(foMen), 'fo', Math.random() < 0.6 * o[2] / (o[2] + o[3]) * 2 ? 'w' : 'l'); }
+      function period(q, ot) {
         g.quarter = q;
-        if (q === 3 && gi === 1) addEvent(g, 'us', 'sp17', 'goalie');
-        for (var k = 0; k < 14; k++) {
-          var r = rnd(20), sh = pick(att);
-          if (r < 3) { var a = pick(att); addEvent(g, 'us', sh.id, 'goal', undefined, a.id !== sh.id && rnd(3) ? { a: a.id } : {}); addEvent(g, 'us', 'sp7', 'fo', rnd(3) ? 'w' : 'l'); }
-          else if (r < 5) { addEvent(g, 'them', String(pick([4, 11, 23, 7, 15])), 'goal'); addEvent(g, 'us', 'sp7', 'fo', rnd(2) ? 'w' : 'l'); }
-          else if (r < 8) addEvent(g, 'us', sh.id, 'shot', pick(['saved', 'wide', 'wide', 'post', 'blocked']));
-          else if (r < 11) addEvent(g, 'us', pick(ps).id, 'gb');
-          else if (r < 12) addEvent(g, 'us', pick(ps).id, 'ct');
-          else if (r < 13) addEvent(g, 'us', pick(ps).id, 'to');
-          else if (r < 15) addEvent(g, 'us', X.currentGoalie(g), 'save');
-          else if (r < 17) addEvent(g, 'us', '', 'clear', rnd(5) ? 'y' : 'n');
-          else if (r < 18) addEvent(g, 'us', pick(ps).id, 'pen', pick([0.5, 1]), { w: pick(['Slashing', 'Push', 'Offsides']) });
+        if (q === 3 && gi === 2) addEvent(g, 'us', 'sp17', 'goalie');
+        if (q === 2 && toUs) addEvent(g, 'us', '', 'timeout');
+        if (q === 3 && toThem) addEvent(g, 'them', '', 'timeout');
+        faceoff();
+        for (var k = 0; k < (ot ? 30 : 15); k++) {
+          var r = Math.random() * 100, sc = scoreOf(g);
+          if (r < 9 * o[2]) {
+            var sh = wpick(shooters), a = wpick(feeders), ex = {};
+            if (a !== sh && Math.random() < 0.55) ex.a = a;
+            if (emo === 'up') { ex.emo = 'up'; emo = 'even'; }
+            if (gl && Math.random() < 0.12) ex.fp = 1;
+            addEvent(g, 'us', sh, 'goal', undefined, ex); faceoff();
+            if (ot) return;
+          } else if (r < 9 * o[2] + 7 * o[3]) {
+            var ex2 = {}; if (emo === 'down') { ex2.emo = 'up'; emo = 'even'; }
+            addEvent(g, 'them', wpick(oppNums), 'goal', undefined, ex2); faceoff();
+            if (ot) return;
+          } else if (r < 30) addEvent(g, 'us', wpick(shooters), 'shot', pick(['saved', 'saved', 'wide', 'wide', 'wide', 'post', 'blocked']));
+          else if (r < 44) addEvent(g, 'us', wpick(ballers), 'gb');
+          else if (r < 50) addEvent(g, 'us', wpick(takers), 'ct');
+          else if (r < 56) addEvent(g, 'us', rnd(4) ? wpick(ballers) : wpick(shooters), 'to');
+          else if (r < 56 + 10 * o[3]) addEvent(g, 'us', X.currentGoalie(g), 'save');
+          else if (r < 74) addEvent(g, 'us', '', 'clear', Math.random() < 0.82 ? 'y' : 'n');
+          else if (r < 77) {
+            if (gl) addEvent(g, 'us', pick(ps).id, 'pen', pick(['g', 'g', 'y']), { w: pick(['Obstruction', 'Dangerous check', 'Charge']) });
+            else addEvent(g, 'us', wpick(takers), 'pen', pick([0.5, 0.5, 1, 1, 2]), { w: pick(['Slashing', 'Push', 'Offsides', 'Holding', 'Cross-check']) });
+            emo = 'down';
+          } else if (r < 79) emo = 'up';   // their penalty: we're a player up
         }
       }
-      if (o[2] === 'final') { g.status = 'final'; g.ended = Date.now() - 864e5; }
+      for (var q = 1; q <= periods; q++) period(q);
+      if (!live) {
+        var ot = n;
+        while (scoreOf(g).us === scoreOf(g).them && ot < n + 3) period(++ot, true);
+        g.status = 'final'; g.ended = Date.now() - 864e5;
+      }
       games.push(g);
     });
-    meta.schedule = (meta.schedule || []).concat([{ id: 'ss1', seasonId: sid, date: y + '-04-02', time: '4:15 PM', opponent: 'Hackley', homeAway: 'away', location: 'Hackley School', type: 'game' },
-      { id: 'ss2', seasonId: sid, date: y + '-04-06', time: '11:00 AM', opponent: 'Collegiate', homeAway: 'home', location: 'Randall’s Island', type: 'game' }]);
-    meta.released = { sg0: { at: Date.now() } };
+    meta.schedule = (meta.schedule || []).concat([{ id: 'ss1', seasonId: sid, date: y + '-05-02', time: '4:15 PM', opponent: 'Trinity', homeAway: 'home', location: '', type: 'game' },
+      { id: 'ss2', seasonId: sid, date: y + '-05-06', time: '11:00 AM', opponent: 'Collegiate', homeAway: 'away', location: 'Randall’s Island', type: 'game' }]);
+    meta.released = {};
+    games.forEach(function (g) { if (g.status === 'final' && g.id !== 'sf9') meta.released[g.id] = { at: Date.now() }; });
   }
 
   // Saved report files carry their own styles: a few base rules plus css/lax.css (read once at start-up).
@@ -1537,6 +1641,7 @@
     if (el.getAttribute('data-devname')) { if (el.value.trim()) lsSet('sb-device-name', el.value.trim().slice(0, 30)); toast('Saved: this device is “' + deviceName() + '”.'); return; }
     if ((k = el.getAttribute('data-draft'))) { if (draft) { draft[k] = el.value; if (k === 'type') { draft.rules = el.value === 'scrimmage' ? X.scrimmageRules(meta.settings.rules) : X.copyRules(meta.settings.rules); render(); } } return; }
     if ((k = el.getAttribute('data-drule'))) { readDraft(); draft.rules[k] = ruleValue(k, el.value); render(); return; }
+    if (el.getAttribute('data-statfilter')) { ui.statFilter = el.value; render(); return; }
     if (playerAcct) { render(); return; }
     if (readOnlyNow() && !el.getAttribute('data-edit')) { toast(VIEWER_TOAST, 4000); render(); return; }
     if ((k = el.getAttribute('data-edit'))) {

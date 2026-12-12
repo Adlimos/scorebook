@@ -1612,11 +1612,13 @@ th.has-tip, th.has-tip button { text-decoration: underline dotted; text-underlin
   padding: 1rem 0.75rem; border-radius: 0.9rem; background: var(--ink); color: #fff; text-align: center;
   border: 3px solid transparent;
 }
-.team-card svg { width: 3.4rem; height: 3.4rem; }
+.team-card svg { width: 4.2rem; height: 4.2rem; filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.35)); }
+.team-card.sport-basketball { background: radial-gradient(circle at 50% 28%, #5A3018 0%, #2A1D17 45%, var(--ink) 80%); }
+.team-card.sport-lacrosse { background: radial-gradient(circle at 50% 28%, #1F4A52 0%, #18303A 45%, var(--ink) 80%); }
 .team-card b { font-size: 1.05rem; }
 .team-card small { color: #C9D6D4; font-size: 0.8rem; }
 .team-card.here { border-color: var(--accent); }
 .team-card:active { background: var(--accent); }
 .gate .team-cards { max-width: 28rem; }
-.gate .team-card { background: #1F2C36; }
+.gate .team-card { background-color: #1F2C36; }
 .pg-hd .btn.sport-sw { font-weight: 700; }
