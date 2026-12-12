@@ -4,7 +4,7 @@
  * network; every save is also sent here. Firestore keeps unsent writes on the tablet and
  * delivers them when it's back online.
  *
- * Layout: books/{book}            { meta, updated }   roster, seasons, schedule, settings
+ * Layout: books/{book}            { meta, updated }   roster, seasons, schedule, settings (one book per team, js/teams.js)
  *         books/{book}/games/{id} { game, updated }   one game with its plays
  *         access/{email}                              who may use it (managed by the project owner)
  *
@@ -19,44 +19,58 @@
 
   function configured() { return !!(CFG.config && CFG.config.projectId); }
 
-  // Is this account on the access list (access/{email} in the database)? cb(true | false | null, role);
-  // role is 'view' for a view-only account (role: 'view' in its access document; coaches on a laptop),
-  // 'player' for a player account (looks only), otherwise ''. onLate(role) is called if the server's answer arrives after the remembered one was
-  // used and the role has changed.
+  // Is this account on the access list (access/{email} in the database) for this page's team?
+  // cb(true | false | null, role, teams): teams is every team the account may open, each with its role
+  // ({ bball: '', blax: 'player' }; see js/teams.js), role is the one for this page's team: 'view' for a
+  // view-only account (coaches on a laptop), 'player' for a player account (looks only), otherwise ''.
+  // false with some teams = allowed on another team's page, not this one. onLate(role, teams) is called if the
+  // server's answer arrives after the remembered one was used and it has changed ('removed' when the account
+  // is off the list, or no longer has this team).
   // null = couldn't check (offline before this account was ever checked). A yes is remembered on
   // the tablet so the app still opens offline; the server rules enforce access either way.
   // Offline, the remembered answer is used straight away rather than waiting on the network; online,
   // a remembered yes also opens the app after 2.5 s if the server is slow (the check still updates
   // the memo for next time, and the server rules apply regardless).
+  function remembered(v) {
+    // Before teams, the memo was '1' (full), 'view' or 'player', all meaning basketball.
+    if (!v) return null;
+    if (v.charAt(0) === '{') { try { return T().fromAccess(JSON.parse(v)); } catch (e) { return null; } }
+    return { bball: T().normRole(v) };
+  }
+  function T() { return root.SBTeams; }
   function checkAccess(user, cb, onLate) {
     var email = ((user && user.email) || '').toLowerCase(), memo = 'sb-access:' + email, known = null, done = false, given = '', gaveUp = false;
-    if (!email) return cb(false);
-    try { known = localStorage.getItem(memo); } catch (x) {}
-    var knownRole = known === 'view' || known === 'player' ? known : '';
-    function finish(v, role) { if (!done) { done = true; given = role || ''; cb(v, given); } }
-    if (!navigator.onLine) return finish(known ? true : null, knownRole);
-    if (known) setTimeout(function () { finish(true, knownRole); }, 2500);
-    else setTimeout(function () { if (!done) gaveUp = true; finish(null, ''); }, 12000);
+    var here = T().here;
+    if (!email) return cb(false, '', {});
+    try { known = remembered(localStorage.getItem(memo)); } catch (x) {}
+    var knownOk = !!(known && known.hasOwnProperty(here)), knownRole = knownOk ? known[here] : '';
+    function sig(teams) { return JSON.stringify(teams || {}); }
+    function finish(v, role, teams) { if (!done) { done = true; given = sig(teams); cb(v, role || '', teams || {}); } }
+    if (!navigator.onLine) return finish(known ? knownOk : null, knownRole, known);
+    if (known) setTimeout(function () { finish(knownOk, knownRole, known); }, 2500);
+    else setTimeout(function () { if (!done) gaveUp = true; finish(null, '', {}); }, 12000);
     // Listens rather than reading once, so a role changed while the app is open (or a stale copy
     // kept on the tablet) is corrected as soon as the server answers.
     if (accessOff) accessOff();
     accessOff = db.collection('access').doc(email).onSnapshot(function (d) {
       var cached = d.metadata && d.metadata.fromCache;
       if (cached && !d.exists) return;   // nothing kept on this tablet yet: wait for the server
-      var rv = d.exists ? (d.data() || {}).role : '', role = rv === 'view' || rv === 'player' ? rv : '';
-      if (!cached) try { if (d.exists) localStorage.setItem(memo, role || '1'); else localStorage.removeItem(memo); } catch (e) {}
+      var teams = d.exists ? T().fromAccess(d.data() || {}) : {}, ok = teams.hasOwnProperty(here), role = ok ? teams[here] : '';
+      if (!cached) try { if (d.exists) localStorage.setItem(memo, JSON.stringify({ teams: teams })); else localStorage.removeItem(memo); } catch (e) {}
       if (done && gaveUp) { done = false; gaveUp = false; }   // the check timed out, then the server answered
       if (done) {
-        // Taken off the access list while the app is open: the server says so, and the app locks.
-        if (!d.exists && !cached && onLate) { onLate('removed'); return; }
-        if (d.exists && role !== given && onLate) { given = role; onLate(role); }
+        if (sig(teams) === given || !onLate) return;
+        given = sig(teams);
+        // Taken off the access list (or off this team) while the app is open: the server says so, and the app locks.
+        if (!ok && !cached) { onLate('removed', teams); return; }
+        if (ok) onLate(role, teams);
         return;
       }
-      finish(d.exists, role);
+      finish(ok, role, teams);
     }, function (e) {
       accessOff = null;
-      if (e && e.code === 'permission-denied') return finish(false);
-      finish(known ? true : null, knownRole);
+      if (e && e.code === 'permission-denied') return finish(false, '', {});
+      finish(known ? knownOk : null, knownRole, known);
     });
   }
   var accessOff = null;
@@ -89,7 +103,7 @@
     // Keep a copy on the tablet and queue writes made offline.
     db.enablePersistence({ synchronizeTabs: true })['catch'](function () {})
       .then(function () {
-        book = db.collection('books').doc(CFG.book || 'dalton');
+        book = db.collection('books').doc((root.SB_TEAM && root.SB_TEAM.book) || CFG.book || 'dalton');
         // A redirect sign-in (used when a popup isn't possible) finishes here. Its errors are only
         // worth showing on the sign-in screen; offline this check can fail and must not block the app.
         redirectDone = auth.getRedirectResult().then(function () {}, function (e) {

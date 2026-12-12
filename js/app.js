@@ -94,36 +94,8 @@
 
   // Every save goes to the tablet first, then to the cloud when sync is on. The updated time
   // decides which copy wins when two tablets have changed the same thing.
-  // ---------- Opponent logos (icons/opp/, from each school's own website) ----------
-  // Matched by name; teams without one get a badge with their initials.
-  var OPP_LOGOS = [[/riverdale/, 'riverdale'], [/trinity/, 'trinity'], [/horace\s*mann/, 'horacemann'], [/hackley/, 'hackley'],
-    [/friends/, 'friendsseminary'], [/berkeley/, 'berkeleycarroll'], [/hunter/, 'hunter'], [/grace\s*church/, 'gracechurch'],
-    [/trevor/, 'trevorday'], [/\brye\b/, 'ryecountryday'], [/fieldston|ethical\s*culture|\becfs\b/, 'fieldston'], [/collegiate/, 'collegiate'],
-    [/poly\s*prep|^poly$/, 'polyprep'], [/dwight/, 'dwight'], [/packer/, 'packer']];
-  function oppLogo(name) {
-    var n = String(name || '').toLowerCase();
-    for (var i = 0; i < OPP_LOGOS.length; i++) if (OPP_LOGOS[i][0].test(n)) return 'icons/opp/' + OPP_LOGOS[i][1] + '.png';
-    return '';
-  }
-  function oppInitials(name) {
-    var words = String(name || 'Opponent').replace(/[^A-Za-z0-9 ]/g, ' ').split(/\s+/).filter(Boolean);
-    return (words.length > 1 ? words.map(function (w) { return w.charAt(0); }).join('').slice(0, 3) : (words[0] || 'OPP').slice(0, 3)).toUpperCase();
-  }
-  // A small round badge: the logo, or the initials.
-  function oppBadge(name, cls) {
-    var src = oppLogo(name);
-    return src ? '<img class="ob' + (cls ? ' ' + cls : '') + '" src="' + src + '" alt="">' : '<span class="ob ob-init' + (cls ? ' ' + cls : '') + '">' + esc(oppInitials(name)) + '</span>';
-  }
-  // Logos as data URLs (loaded once), so saved and published reports carry them inside the file.
-  var logoCache = {};
-  function logoData(src) {
-    if (!src) return '';
-    if (logoCache[src] === undefined) {
-      logoCache[src] = '';
-      try { fetch(src).then(function (r) { return r.blob(); }).then(function (b) { var fr = new FileReader(); fr.onload = function () { logoCache[src] = String(fr.result); }; fr.readAsDataURL(b); })['catch'](function () {}); } catch (e) {}
-    }
-    return logoCache[src];
-  }
+  // ---------- Opponent logos (js/logos.js, shared with lacrosse) ----------
+  var L = window.SBLogos, oppLogo = L.oppLogo, oppInitials = L.oppInitials, oppBadge = L.oppBadge, logoData = L.logoData;
 
   // ---------- One scorer per live game ----------
   // The tablet that opens a live game becomes its scorer (game.scorer). Other signed-in devices see it
@@ -484,6 +456,11 @@
 
   // ---------- cloud sign-in and sync ----------
   var Cloud = window.SBCloud, syncing = false, gate = null, syncState = 'synced', viewer = false, playerAcct = false;
+  // Teams this account may open (js/teams.js): basketball here, lacrosse on lax.html. With more than one,
+  // Home has a Switch sport button, and opening the app goes to the one used last.
+  var Teams = window.SBTeams, myTeams = {};
+  function multiTeam() { return Teams.keys(myTeams).length > 1; }
+  function otherTeams() { return Teams.keys(myTeams).filter(function (k) { return k !== Teams.here; }); }
   // role from the access list: '' (full), 'view' (coaches: roster and schedule only) or 'player' (looks, changes nothing).
   // A full account can look at the app as a coach or a player sees it (View as, in Settings). This tab
   // only; the limits are real while it's on (a player view changes nothing).
@@ -511,13 +488,19 @@
         }
         // Signed in: say so while access is checked and the scorebook loads (no sign-in button in the meantime).
         if (gate && gate.kind === 'signin') showGate('loading', 'Signing in as ' + user.email + '…');
-        Cloud.checkAccess(user, function (ok, role) {
+        Cloud.checkAccess(user, function (ok, role, teams) {
+          myTeams = teams || {};
+          // Lacrosse only, or lacrosse was the sport used last: go there (same sign-in).
+          var dest = ok === null ? '' : Teams.destination(myTeams, Teams.here, Teams.lastTeam());
+          if (dest) { showGate('loading', 'Opening ' + Teams.TEAMS[dest].label.toLowerCase() + '…'); Teams.go(dest); return; }
           setViewer(role);
           if (ok === null) { syncing = false; showGate('error', 'Couldn’t check access for ' + user.email + '. Connect to the internet the first time you sign in.'); return; }
           if (!ok) { syncing = false; showGate('denied', user.email); return; }
+          Teams.setLastTeam(Teams.here);
           gate = null;
           startSync(function () { openApp(); });
-        }, function (role) {
+        }, function (role, teams) {
+          myTeams = teams || {};
           if (role === 'removed') { syncing = false; showGate('denied', user.email, 'removed'); return; }
           setViewer(role); if (!gate) onRoute();
         });
@@ -541,6 +524,7 @@
         '<p><b>' + esc(detail) + '</b> ' + (msg === 'removed' ? 'was taken off the scorebook’s access list, so it can’t open the scorebook any more.'
           : 'isn’t on the scorebook’s access list, so it can’t open the scorebook. Nothing from the scorebook was shown to this account.') + '</p>' +
         '<p class="note">Only accounts a coach has added can sign in. If you’re on the team, sign in with the Google account your coach added (usually your school one), or ask your coach to add this email.</p>' +
+        (otherTeams().length ? '<p>It can still open:</p>' + Teams.switchCards(myTeams, '') : '') +
         '<div class="gate-btns"><button class="btn pri" data-a="signInOther">Use a different account</button><button class="btn" data-a="gateSignOut">Sign out</button></div></div>';
     } else if (kind === 'loading') {
       body = '<p class="gate-wait"><span class="gate-spin" aria-hidden="true"></span>' + esc(detail || 'Opening the scorebook…') + '</p>';
@@ -682,7 +666,7 @@
     var parts = (location.hash || '#home').slice(1).split('/'), prevGame = route.name === 'game' ? route.id : null;
     route = { name: parts[0] || 'home', id: parts[1] || null };
     if (prevGame && !(route.name === 'game' && route.id === prevGame)) releaseGame(prevGame);
-    ui.drawer = null; ui.prompt = null; ui.armed = null; ui.ask = null; ui.pend = null;
+    ui.drawer = null; ui.prompt = null; ui.armed = null; ui.ask = null; ui.pend = null; ui.teamSheet = false;
     hideTip();
     if (route.name !== 'report') ui.reportFor = null;   // a game report always opens on its overview
     if (route.name !== 'player') ui.playerFull = false; // and so does a player page (from anywhere but another player)
@@ -713,6 +697,7 @@
     var fn = screens[route.name] || screens.home;
     app.innerHTML = route.name === 'game' ? fn() : '<div class="pg">' + fn() + '</div>';
     if (ui.ask) app.insertAdjacentHTML('beforeend', askSheet());
+    if (ui.teamSheet) app.insertAdjacentHTML('beforeend', teamSheet());
     var va = viewingAs();
     if (va) app.insertAdjacentHTML('beforeend', '<div class="viewas-bar no-print"><span>Viewing as <b>' + (va.role === 'player' ? 'a player' : 'a coach') + '</b>' +
       (va.role === 'player' && player(va.id) ? ' · ' + esc(pTag(player(va.id))) : '') + '</span><button data-a="viewAsOff">Back to my view</button></div>');
@@ -809,6 +794,7 @@
     var me = myPlayer();
     h.push(pageHead(meta.team.name + ' · ' + season.name, '<span class="hd-logo"><img src="' + LOGO + '" alt="' + esc(meta.team.name) + '"></span>',
       (me ? '<button class="btn sm mine" data-a="go" data-x="#player/' + me.id + '">My stats</button>' : '') +
+      (multiTeam() ? '<button class="btn sm sport-sw" data-a="switchSport" title="Switch sport">⇄ ' + esc(otherTeams().length === 1 ? Teams.TEAMS[otherTeams()[0]].short : 'Sport') + '</button>' : '') +
       (fsAvailable() ? '<button class="btn sm" data-a="fullscreen">' + (fsActive() ? 'Exit full screen' : 'Full screen') + '</button>' : '') +
       '<button class="btn sm" data-a="go" data-x="#stats/overview">Stats</button>' +
       '<button class="btn sm" data-a="go" data-x="#schedule">Schedule</button>' +
@@ -2505,7 +2491,7 @@
   function playerSettings() {
     var u = Cloud.currentUser(), h = [pageHead('Account', backBtn('#home', 'Home'), '')];
     h.push('<div class="pg-bd"><h2>Account</h2><p class="note">Signed in as <b>' + esc(u && u.email) + '</b>. ' + PLAYER_WHAT + '</p>' +
-      '<div class="form"><button class="btn danger' + (ui.armed === 'signout' ? ' armed' : '') + '" data-a="signOut">' + (ui.armed === 'signout' ? 'Confirm sign out' : 'Sign out') + '</button></div>');
+      '<div class="form"><button class="btn danger' + (ui.armed === 'signout' ? ' armed' : '') + '" data-a="signOut">' + (ui.armed === 'signout' ? 'Confirm sign out' : 'Sign out') + '</button></div>' + sportsSection());
     var me = myPlayer();
     h.push('<h2>My stats</h2><p class="note">' + (me ? 'This account is linked to <b>' + esc(pTag(me)) + '</b> on the roster: <b>My stats</b> on Home opens your page.'
       : 'Not linked yet. Ask your coach to add <b>' + esc(u && u.email) + '</b> to your name on the roster; then <b>My stats</b> appears on Home.') + '</p>' +
@@ -2647,7 +2633,7 @@
         '<div class="form"><div class="fld"><label for="s-dev">This device’s name</label><input id="s-dev" data-devname="1" value="' + esc(deviceName()) +
         '" placeholder="e.g. Fire tablet" autocomplete="off"></div></div><p class="note">Shown on other devices while this one is scoring a game (only one device can score a game at a time).</p>' +
         '<div class="form"><button class="btn danger' + (ui.armed === 'signout' ? ' armed' : '') + '" data-a="signOut">' +
-        (ui.armed === 'signout' ? 'Confirm sign out' : 'Sign out') + '</button></div>');
+        (ui.armed === 'signout' ? 'Confirm sign out' : 'Sign out') + '</button></div>' + sportsSection());
     }
     if (syncing) {
       h.push('<h2>Automatic backups</h2><p class="note">The cloud keeps a copy of the roster, schedule, seasons and settings every hour there are changes, plus one from the start of each day. A new copy is only saved when something has changed since the last one. ' +
@@ -4062,7 +4048,7 @@
     if (!ui.ask && location.hash === before) render();
   };
   actions.askNo = function () { ui.ask = null; render(); };
-  document.addEventListener('keydown', function (ev) { if (ui.ask && ev.key === 'Escape') actions.askNo(); });
+  document.addEventListener('keydown', function (ev) { if (ui.ask && ev.key === 'Escape') actions.askNo(); else if (ui.teamSheet && ev.key === 'Escape') actions.closeTeams(); });
 
   // ---------- Battery test ----------
   // Plays a pretend game in test mode (nothing is saved) for as long as a real one with one overtime takes:
@@ -4259,6 +4245,26 @@
     else show();
   }
 
+  // ---------- Switch sport (accounts with more than one team: js/teams.js) ----------
+  function teamSheet() {
+    return '<div class="scrim" data-a="closeTeams" data-self="1"><div class="sheet sm" role="dialog" aria-labelledby="ts-t"><div class="sheet-hd"><h3 id="ts-t">Switch sport</h3>' +
+      '<button class="btn sm" data-a="closeTeams">Close</button></div><div class="sheet-bd">' + Teams.switchCards(myTeams, Teams.here) +
+      '<p class="note">The app opens on the sport you used last.</p></div></div></div>';
+  }
+  function sportsSection() {
+    if (!multiTeam()) return '';
+    return '<h2>Sports</h2><p class="note">This account can open ' + Teams.keys(myTeams).map(function (k) { return '<b>' + esc(Teams.TEAMS[k].label) + '</b>'; }).join(' and ') +
+      '. The app opens on the one used last.</p><div class="form"><button class="btn" data-a="switchSport">Switch sport</button></div>';
+  }
+  actions.switchSport = function () { ui.teamSheet = true; render(); };
+  actions.closeTeams = function () { ui.teamSheet = false; render(); };
+  actions.goTeam = function (k) {
+    if (k === Teams.here) { ui.teamSheet = false; Teams.setLastTeam(k); if (gate) location.reload(); else render(); return; }
+    if (route.name === 'game') { var g = gameById(route.id); if (g) releaseGame(g.id); }
+    leavingOnPurpose = true;
+    Teams.go(k);
+  };
+
   // ---------- View-only accounts (role: 'view' in access/{email}) ----------
   // They can look at everything and print, and edit the roster and schedule, but not start or score games or
   // change seasons or settings. The database rules refuse those writes too; this keeps the buttons out of
@@ -4271,14 +4277,14 @@
     printReport: 1, repNames: 1, print: 1, statView: 1, statSort: 1, sqGo: 1, sqOpen: 1, sqClose: 1, sqClear: 1, printStats: 1, printToggle: 1, printGo: 1,
     dlReport: 1, shareReport: 1, email: 1, checkUpdate: 1, reload: 1, signIn: 1, signInOther: 1, signOut: 1, exportAll: 1, testStart: 1, testExit: 1,
     loadHistory: 1, backupNow: 1, pushOn: 1, pushOff: 1, practice: 1, tourSkip: 1, tourEnd: 1, askYes: 1, askNo: 1, battStart: 1, hideViewerNote: 1, hideVoBar: 1, logTeam: 1, logType: 1, statIds: 1,
-    rosterToggle: 1, rmPlayer: 1, copyRoster: 1, schedToggle: 1, schedRead: 1, schedCancel: 1, schedAdd: 1, rmSched: 1, schedEdit: 1, viewAsOff: 1 };
+    rosterToggle: 1, rmPlayer: 1, copyRoster: 1, schedToggle: 1, schedRead: 1, schedCancel: 1, schedAdd: 1, rmSched: 1, schedEdit: 1, viewAsOff: 1, switchSport: 1, closeTeams: 1, goTeam: 1 };
   // Test mode lifts the limits (nothing is saved), except the view-only preview: “Start with sample games”
   // on a view-only account shows the app as that account sees it, with a sample game scored live.
   function readOnlyNow() { return viewer && (!testMode || voPreview); }
   var PLAYER_WHAT = 'This is a player account: you can follow live games and see every game, stat and the schedule, but nothing can be changed from it.';
   var PLAYER_OK = { go: 1, goBack: 1, lockedGame: 1, gateSignOut: 1, pushOn: 1, pushOff: 1, fullscreen: 1, closeDrawer: 1, reportSide: 1, reportFull: 1, playerFull: 1, printReportPick: 1, printReport: 1,
     repNames: 1, print: 1, statView: 1, statSort: 1, sqGo: 1, sqOpen: 1, sqClose: 1, sqClear: 1, printStats: 1, printToggle: 1, printGo: 1,
-    dlReport: 1, shareReport: 1, checkUpdate: 1, reload: 1, signIn: 1, signInOther: 1, signOut: 1, askNo: 1, statIds: 1, boxTab: 1, viewAsOff: 1 };
+    dlReport: 1, shareReport: 1, checkUpdate: 1, reload: 1, signIn: 1, signInOther: 1, signOut: 1, askNo: 1, statIds: 1, boxTab: 1, viewAsOff: 1, switchSport: 1, closeTeams: 1, goTeam: 1 };
   // A phone (either way up): the scoring screen doesn't fit, so live games open as the live overview.
   function phoneNow() { return Math.min(window.innerWidth, window.innerHeight) < 520; }
   // A phone by its screen, which doesn't change while the window resizes (going full screen, the keyboard, rotating).

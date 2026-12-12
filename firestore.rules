@@ -3,21 +3,39 @@ rules_version = '2';
 // Who may use the scorebook is kept in the database, not here (this file is public on GitHub):
 // one document per allowed Google account in access/, named by the email address in lower case,
 // e.g. access/coach@dalton.org. Only the project owner can add or remove them (from the Firebase
-// console or the admin API); the app itself can only check its own entry. An entry with role: 'view'
-// is view only (coaches on a laptop): it can read everything and edit the roster and schedule, nothing else.
-// An entry with role: 'player' can read everything and change nothing.
+// console or the admin API); the app itself can only check its own entry.
+//
+// Each team has its own book (js/teams.js): books/dalton = basketball, books/dalton-blax = boys' lacrosse,
+// books/dalton-glax = girls' lacrosse. An access entry says which teams it opens and its role in each:
+//   { role: 'player' }                         old format, basketball only (no role = full access)
+//   { teams: { blax: 'player' } }              boys' lacrosse only
+//   { teams: { bball: 'full', blax: 'view' } } both
+// Roles: 'full' (or none), 'view' (view only: coaches on a laptop; can read everything and edit the
+// roster and schedule, nothing else) and 'player' (can read everything and change nothing).
 service cloud.firestore {
   match /databases/{database}/documents {
     function email() { return request.auth.token.email.lower(); }
-    function allowed() {
+    function onList() {
       return request.auth != null
         && request.auth.token.email_verified == true
         && exists(/databases/$(database)/documents/access/$(email()));
     }
-    function role() { return get(/databases/$(database)/documents/access/$(email())).data.get('role', ''); }
-    function canWrite() { return allowed() && !(role() in ['view', 'player']); }
+    function entry() { return get(/databases/$(database)/documents/access/$(email())).data; }
+    function teamOf(book) {
+      return book == 'dalton' ? 'bball' : book == 'dalton-blax' ? 'blax' : book == 'dalton-glax' ? 'glax' : '';
+    }
+    // This account's role on the book's team, or null if it can't open that team.
+    function roleIn(book) {
+      let e = entry();
+      let t = teamOf(book);
+      return t == '' ? null
+        : ('teams' in e) ? e.teams.get(t, null)
+        : (t == 'bball' ? e.get('role', '') : null);
+    }
+    function allowed(book) { return onList() && roleIn(book) != null; }
+    function canWrite(book) { return allowed(book) && !(roleIn(book) in ['view', 'player']); }
     // Everyone but a player account (coaches may edit the roster and schedule, and keep backups).
-    function canEditRecord() { return allowed() && role() != 'player'; }
+    function canEditRecord(book) { return allowed(book) && roleIn(book) != 'player'; }
     match /access/{address} {
       allow read: if request.auth != null && request.auth.token.email_verified == true && email() == address;
     }
@@ -41,9 +59,9 @@ service cloud.firestore {
         && request.resource.data.meta.diff(resource.data.meta).affectedKeys().hasOnly(['players', 'schedule', 'gone', 'updated']);
     }
     match /books/{book} {
-      allow read: if allowed();
-      allow create: if canWrite();
-      allow update: if canEditRecord() && ('meta' in request.resource.data) && keepsRecord() && (canWrite() || onlyRosterSchedule());
+      allow read: if allowed(book);
+      allow create: if canWrite(book);
+      allow update: if canEditRecord(book) && ('meta' in request.resource.data) && keepsRecord() && (canWrite(book) || onlyRosterSchedule());
     }
     // Games. A finished game locks an hour after it ends (game.ended, in ms): after that no tablet can
     // change or delete it, except to record its published report link. Only the project owner can
@@ -57,15 +75,15 @@ service cloud.firestore {
       return request.resource.data.game.diff(resource.data.game).affectedKeys().hasOnly(['publishedUrl', 'publishId', 'updated', 'synced']);
     }
     match /books/{book}/games/{id} {
-      allow read: if allowed();
-      allow create: if canWrite();
-      allow update: if canWrite() && (!lockedGame() || onlyPublishing());
-      allow delete: if canWrite() && !lockedGame();
+      allow read: if allowed(book);
+      allow create: if canWrite(book);
+      allow update: if canWrite(book) && (!lockedGame() || onlyPublishing());
+      allow delete: if canWrite(book) && !lockedGame();
     }
     // Automatic backups of the record: tablets can add and refresh them, never delete them.
     match /books/{book}/history/{id} {
-      allow read: if allowed();
-      allow create, update: if canEditRecord();
+      allow read: if allowed(book);
+      allow create, update: if canEditRecord(book);
     }
   }
 }

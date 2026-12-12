@@ -1,0 +1,264 @@
+/*
+ * Lacrosse scorebook core: rules, event model and derived stats. Pure functions (no DOM, no storage),
+ * so it runs in the browser and in Node tests. ES5, like the rest of the app.
+ *
+ * A game: { id, seasonId, date, opponent, homeAway, type ('game'|'scrimmage'), rules, quarter, status
+ *           ('live'|'final'), events, seq, goalie (our goalie at the start, a player id), roster, ... }
+ *
+ * Event shape: { s: seq, q: period (1-based; past rules.periods = overtime), tm: 'us'|'them',
+ *                p: player id (us), or jersey string (them; '' = unknown), t: type, v: value }
+ * Our types:
+ *   'goal'    a goal. a: the assisting player's id (or absent); fp: 1 = from a free position (girls);
+ *             emo: 'up' (we were a player up) | 'down' (we were a player down)
+ *   'shot'    a shot that didn't score. v: 'saved' (on goal) | 'wide' | 'post' | 'blocked'; fp: 1 = free position
+ *   'gb'      ground ball            'ct'  caused turnover         'to'  turnover
+ *   'fo'      faceoff (boys). v: 'w' | 'l'. p: who took it ('' = not recorded)
+ *   'draw'    draw (girls). v: 'w' (p = who got it, or '') | 'l'
+ *   'save'    a save by our goalie (p = the goalie; one of their shots on goal)
+ *   'pen'     penalty (boys): v = minutes (0.5, 1, 2, 3), w = what it was for, k: 'p' personal | 't' technical,
+ *             nr: 1 = non-releasable. Cards (girls): v = 'g' green | 'y' yellow | 'r' red, w = what for
+ *   'clear'   a clear: v 'y' (made) | 'n' (failed). Team play, p ''
+ *   'timeout' a timeout (us or them)
+ *   'goalie'  our goalie changes to p (from here on, their goals count against p)
+ * Their types: 'goal' (p = jersey or '', emo: 'up' | 'down' from their side) and 'timeout'. That's all we keep
+ * for the opponent: their shots on goal are our goalie's saves plus their goals.
+ */
+(function (root) {
+  'use strict';
+
+  var DEFAULT_RULES = {
+    name: 'NFHS',
+    variant: 'boys',       // 'boys' (faceoffs, timed penalties) | 'girls' (draws, free positions, cards)
+    periods: 4,
+    periodMinutes: 12,
+    otMinutes: 4,
+    timeouts: 2,           // per team, per half
+    otTimeouts: 1,         // per team, each overtime
+    openEnded: false       // scrimmages: add periods any time, no overtime
+  };
+  var GIRLS = { name: 'NFHS girls', variant: 'girls', periods: 2, periodMinutes: 25, otMinutes: 3, timeouts: 2, otTimeouts: 1 };
+
+  function copyRules(r) {
+    var out = {}, k;
+    for (k in DEFAULT_RULES) out[k] = DEFAULT_RULES[k];
+    for (k in r || {}) if (r[k] !== undefined) out[k] = r[k];
+    return out;
+  }
+  function defaultRules(variant) {
+    if (variant !== 'girls') return copyRules();
+    var r = copyRules(), k;
+    for (k in GIRLS) r[k] = GIRLS[k];
+    return r;
+  }
+  function scrimmageRules(base) {
+    var r = copyRules(base);
+    r.name = 'Scrimmage'; r.openEnded = true;
+    return r;
+  }
+  function isGirls(rules) { return !!rules && rules.variant === 'girls'; }
+
+  // Q1–Q4 (or H1–H2 when the game is played in halves), then OT, 2OT, …
+  function periodLabel(q, rules) {
+    var n = (rules && rules.periods) || 4;
+    if (q <= n || (rules && rules.openEnded)) return (n === 2 && !(rules && rules.openEnded) ? 'H' : 'Q') + q;
+    var ot = q - n;
+    return ot === 1 ? 'OT' : ot + 'OT';
+  }
+  function periodName(q, rules) {
+    var n = (rules && rules.periods) || 4;
+    if (q <= n || (rules && rules.openEnded)) return (n === 2 && !(rules && rules.openEnded) ? 'half ' : 'quarter ') + q;
+    var ot = q - n;
+    return ot === 1 ? 'overtime' : 'overtime ' + ot;
+  }
+
+  function emptyLine() {
+    return {
+      g: 0, a: 0, sh: 0, sog: 0, wide: 0, post: 0, blk: 0, fpg: 0, fpa: 0, emog: 0,
+      gb: 0, ct: 0, to: 0, fow: 0, fol: 0, dc: 0,
+      sv: 0, ga: 0, gq: 0,          // goalie: saves, goals against, periods in goal
+      pen: 0, pim: 0, gc: 0, yc: 0, rc: 0
+    };
+  }
+  function pts(l) { return l.g + l.a; }
+  function addLines(a, b) { var o = emptyLine(), k; for (k in o) o[k] = (a[k] || 0) + (b[k] || 0); return o; }
+
+  function pct(m, a) { return a ? Math.round((m / a) * 1000) / 10 : null; }
+  function fmtPct(m, a) { var p = pct(m, a); return p === null ? '—' : (p === 100 ? '100' : p.toFixed(1)) + '%'; }
+  // Save percentage as a goalie stat is usually shown as .750.
+  function fmtSv(sv, ga) { var t = sv + ga; if (!t) return '—'; var x = sv / t; return x >= 1 ? '1.000' : x.toFixed(3).replace(/^0/, ''); }
+  function fmtMin(m) {
+    if (!m) return '0:00';
+    var s = Math.round(m * 60);
+    return Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2);
+  }
+
+  // Everything about one game, from its events.
+  function computeGame(game) {
+    var rules = copyRules(game.rules), periods = Math.max(game.quarter || 1, rules.periods || 4);
+    var lines = {}, team = emptyLine(), score = { us: 0, them: 0 };
+    var byQ = { us: [], them: [] }, i;
+    for (i = 0; i < periods; i++) { byQ.us.push(0); byQ.them.push(0); }
+    var opp = {}, oppTeam = { g: 0, emog: 0 }, goalies = {}, clears = { y: 0, n: 0 }, fo = { w: 0, l: 0 }, draws = { w: 0, l: 0 };
+    var timeouts = { us: [], them: [] }, flow = [], goalie = game.goalie || '', goalieQs = {}, lead = { changes: 0, ties: 0, us: 0, them: 0 };
+    var emo = { up: 0, upG: 0, down: 0, downG: 0 };   // our man-up goals / their man-up goals
+    function L(id) { if (!lines[id]) lines[id] = emptyLine(); return lines[id]; }
+    function G(id) { if (!goalies[id]) goalies[id] = { sv: 0, ga: 0, qs: {} }; return goalies[id]; }
+    function inGoal(q) { if (goalie) { G(goalie).qs[q] = true; goalieQs[goalie + '|' + q] = true; } }
+    inGoal(1);
+    var leader = '';
+    (game.events || []).forEach(function (e) {
+      var q = e.q || 1;
+      while (byQ.us.length < q) { byQ.us.push(0); byQ.them.push(0); }
+      if (e.t === 'goalie') { if (e.tm === 'us' && e.p) { goalie = e.p; inGoal(q); } return; }
+      inGoal(q);
+      if (e.t === 'timeout') { timeouts[e.tm === 'them' ? 'them' : 'us'].push(q); return; }
+      if (e.tm === 'them') {
+        if (e.t !== 'goal') return;
+        score.them++; byQ.them[q - 1]++; oppTeam.g++;
+        if (e.emo === 'up') oppTeam.emog++;
+        var k = String(e.p || '');
+        if (!opp[k]) opp[k] = { g: 0, q: [] };
+        opp[k].g++; opp[k].q.push(q);
+        if (goalie) { G(goalie).ga++; L(goalie).ga++; team.ga++; }
+        flow.push({ s: e.s, q: q, tm: 'them', p: k, us: score.us, them: score.them, goalie: goalie, emo: e.emo || '' });
+      } else {
+        var l = e.p ? L(e.p) : null;
+        switch (e.t) {
+          case 'goal':
+            score.us++; byQ.us[q - 1]++;
+            team.g++; team.sh++; team.sog++;
+            if (l) { l.g++; l.sh++; l.sog++; }
+            if (e.fp) { team.fpg++; team.fpa++; if (l) { l.fpg++; l.fpa++; } }
+            if (e.emo === 'up') { team.emog++; if (l) l.emog++; }
+            if (e.a) { L(e.a).a++; team.a++; }
+            flow.push({ s: e.s, q: q, tm: 'us', p: e.p || '', a: e.a || '', us: score.us, them: score.them, emo: e.emo || '' });
+            break;
+          case 'shot':
+            team.sh++; if (l) l.sh++;
+            if (e.fp) { team.fpa++; if (l) l.fpa++; }
+            if (e.v === 'saved') { team.sog++; if (l) l.sog++; }
+            else if (e.v === 'post') { team.post++; if (l) l.post++; }
+            else if (e.v === 'blocked') { team.blk++; if (l) l.blk++; }
+            else { team.wide++; if (l) l.wide++; }
+            break;
+          case 'gb': team.gb++; if (l) l.gb++; break;
+          case 'ct': team.ct++; if (l) l.ct++; break;
+          case 'to': team.to++; if (l) l.to++; break;
+          case 'fo':
+            if (e.v === 'w') { fo.w++; team.fow++; if (l) l.fow++; } else { fo.l++; team.fol++; if (l) l.fol++; }
+            break;
+          case 'draw':
+            if (e.v === 'w') { draws.w++; team.dc++; if (l) l.dc++; } else draws.l++;
+            break;
+          case 'save': {
+            var gid = e.p || goalie;
+            team.sv++;
+            if (gid) { G(gid).sv++; L(gid).sv++; G(gid).qs[q] = true; }
+            break;
+          }
+          case 'pen':
+            team.pen++; if (l) l.pen++;
+            if (e.v === 'g' || e.v === 'y' || e.v === 'r') {
+              var ck = e.v === 'g' ? 'gc' : e.v === 'y' ? 'yc' : 'rc';
+              team[ck]++; if (l) l[ck]++;
+            } else {
+              var m = +e.v || 0;
+              team.pim += m; if (l) l.pim += m;
+            }
+            break;
+          case 'clear': if (e.v === 'n') clears.n++; else clears.y++; break;
+        }
+      }
+      if (e.t === 'goal') {
+        var now = score.us > score.them ? 'us' : score.them > score.us ? 'them' : '';
+        if (now && leader && now !== leader) lead.changes++;
+        if (!now) lead.ties++;
+        if (now) leader = now;
+        lead.us = Math.max(lead.us, score.us - score.them);
+        lead.them = Math.max(lead.them, score.them - score.us);
+      }
+    });
+    // EMO: our goals scored a player up, and their goals scored while we were a player down.
+    emo.upG = team.emog; emo.downG = oppTeam.emog;
+    // Goalie periods: every period a goalie was in net for any part of.
+    Object.keys(goalies).forEach(function (id) { var n = Object.keys(goalies[id].qs).length; goalies[id].gq = n; L(id).gq = n; });
+    return {
+      rules: rules, score: score, byQ: byQ, lines: lines, team: team, opp: opp, oppTeam: oppTeam, goalies: goalies, goalie: goalie,
+      clears: clears, fo: fo, draws: draws, timeouts: timeouts, flow: flow, lead: lead, emo: emo,
+      // Their shots on goal: our saves plus their goals.
+      oppSog: team.sv + score.them
+    };
+  }
+
+  // Our goalie in net right now (after the last 'goalie' event).
+  function currentGoalie(game) {
+    var g = game.goalie || '';
+    (game.events || []).forEach(function (e) { if (e.t === 'goalie' && e.tm === 'us' && e.p) g = e.p; });
+    return g;
+  }
+
+  // Timeouts left for a team in the current period: per half in regulation, otTimeouts each overtime.
+  function timeoutsLeft(game, tm) {
+    var r = copyRules(game.rules), q = game.quarter || 1, n = r.periods || 4;
+    if (r.openEnded) return Infinity;
+    var used = (game.events || []).filter(function (e) { return e.t === 'timeout' && (e.tm || 'us') === tm; }).map(function (e) { return e.q || 1; });
+    if (q > n) return Math.max(0, (r.otTimeouts || 0) - used.filter(function (x) { return x === q; }).length);
+    var half = n === 2 ? q : (q <= n / 2 ? 1 : 2), inHalf = used.filter(function (x) { return x <= n && (n === 2 ? x : (x <= n / 2 ? 1 : 2)) === half; }).length;
+    return Math.max(0, (r.timeouts || 0) - inHalf);
+  }
+
+  /*
+   * Season numbers across finished games. games: [{ events, rules, goalie, opponent, date, homeAway, id }],
+   * players: [{ id }]. Per player: gp (games with any play, or in the roster of the game), line (totals),
+   * games: [{ id, date, opponent, homeAway, us, them, line }]. team: record, goals for/against, and totals.
+   */
+  function computeSeason(games, players) {
+    var out = {}, team = { gp: 0, w: 0, l: 0, t: 0, gf: 0, ga: 0, line: emptyLine(), clears: { y: 0, n: 0 }, fo: { w: 0, l: 0 }, draws: { w: 0, l: 0 }, oppSog: 0, emoUp: 0, emoDown: 0, byQ: { us: [], them: [] } };
+    players.forEach(function (p) { out[p.id] = { gp: 0, line: emptyLine(), games: [] }; });
+    games.forEach(function (g) {
+      var c = computeGame(g);
+      team.gp++;
+      team.gf += c.score.us; team.ga += c.score.them;
+      if (c.score.us > c.score.them) team.w++; else if (c.score.us < c.score.them) team.l++; else team.t++;
+      team.line = addLines(team.line, c.team);
+      team.clears.y += c.clears.y; team.clears.n += c.clears.n;
+      team.fo.w += c.fo.w; team.fo.l += c.fo.l; team.draws.w += c.draws.w; team.draws.l += c.draws.l;
+      team.oppSog += c.oppSog; team.emoUp += c.emo.upG; team.emoDown += c.emo.downG;
+      c.byQ.us.forEach(function (n, i) { team.byQ.us[i] = (team.byQ.us[i] || 0) + n; team.byQ.them[i] = (team.byQ.them[i] || 0) + c.byQ.them[i]; });
+      var played = {};
+      (g.roster || []).forEach(function (p) { played[p.id] = true; });
+      Object.keys(c.lines).forEach(function (id) { played[id] = true; });
+      Object.keys(played).forEach(function (id) {
+        if (!out[id]) return;
+        var l = c.lines[id] || emptyLine();
+        out[id].gp++;
+        out[id].line = addLines(out[id].line, l);
+        out[id].games.push({ id: g.id, date: g.date, opponent: g.opponent, homeAway: g.homeAway, us: c.score.us, them: c.score.them, line: l, goalie: !!c.goalies[id] });
+      });
+    });
+    return { players: out, team: team };
+  }
+
+  /*
+   * Impact (a one-number summary of a player's game, like basketball's Game Score but simpler):
+   * goals 1.0, assists 0.8, ground balls 0.35, caused turnovers 0.8, faceoff wins 0.25 and losses −0.2,
+   * draw controls 0.4, saves 0.6, goals against −0.3, shots that missed −0.15, turnovers −0.6,
+   * penalty minutes −0.4 a minute, cards: yellow −1, red −3. Shown as is, to one decimal.
+   */
+  var IMPACT = { g: 1, a: 0.8, gb: 0.35, ct: 0.8, fow: 0.25, fol: -0.2, dc: 0.4, sv: 0.6, ga: -0.3, miss: -0.15, to: -0.6, pim: -0.4, yc: -1, rc: -3 };
+  function impact(l) {
+    var miss = (l.sh || 0) - (l.g || 0), s = 0, k;
+    for (k in IMPACT) s += IMPACT[k] * (k === 'miss' ? miss : (l[k] || 0));
+    return Math.round(s * 10) / 10;
+  }
+
+  var SB = {
+    DEFAULT_RULES: DEFAULT_RULES, copyRules: copyRules, defaultRules: defaultRules, scrimmageRules: scrimmageRules, isGirls: isGirls,
+    periodLabel: periodLabel, periodName: periodName, emptyLine: emptyLine, addLines: addLines, pts: pts,
+    pct: pct, fmtPct: fmtPct, fmtSv: fmtSv, fmtMin: fmtMin,
+    computeGame: computeGame, currentGoalie: currentGoalie, timeoutsLeft: timeoutsLeft, computeSeason: computeSeason,
+    IMPACT: IMPACT, impact: impact
+  };
+  if (typeof module !== 'undefined' && module.exports) module.exports = SB;
+  else root.SBLax = SB;
+})(this);

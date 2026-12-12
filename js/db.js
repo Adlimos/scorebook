@@ -8,9 +8,10 @@
 (function (root) {
   'use strict';
 
-  var DB_NAME = 'scorebook';
+  // Each team has its own database on the device (js/teams.js): basketball keeps 'scorebook'.
+  var DB_NAME = (root.SB_TEAM && root.SB_TEAM.db) || 'scorebook';
   var DB_VERSION = 1;
-  var LS_PREFIX = 'scorebook:';
+  var LS_PREFIX = DB_NAME + ':';
   var idb = null;
   var useLS = false;
 
