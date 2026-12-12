@@ -556,6 +556,61 @@ Player and view-only accounts are also asked on Home (*Get notified when stats a
 (asked again three opens later) or **Don't ask again**) once the worker is set up and the browser can get them; on
 iPhone that's in the Home Screen app, after the Add to Home Screen tip.
 
+## Lacrosse and teams
+
+The same link serves more than one team. Each team has its own data, kept separately on the device and in the database:
+
+| Team | Key | Page | Firestore book |
+|---|---|---|---|
+| Basketball | `bball` | `index.html` (unchanged) | `books/dalton` (unchanged) |
+| Boys' lacrosse | `blax` | `lax.html?t=blax` | `books/dalton-blax` |
+| Girls' lacrosse | `glax` | `lax.html?t=glax` | `books/dalton-glax` |
+
+**Which teams an account opens** comes from its `access` document:
+
+```
+{}                                       // old format: basketball, full access (no change needed)
+{ role: "player" }                       // old format: basketball, as a player
+{ teams: { blax: "player" } }            // boys' lacrosse only
+{ teams: { bball: "full", blax: "view" } }  // both, with a role in each ("full", "view" or "player")
+```
+
+If `teams` is there, it decides everything (and `role` is ignored); otherwise the document means basketball only, with
+`role`, exactly as before. Signing in:
+- An account with one team goes straight to it.
+- An account with more than one opens the team it used last on that device. A **⇄** button on Home (and **Sports** in
+  Settings / Account) lists its teams, and opens another with one tap. There's no second sign-in.
+- An account with no team sees *This account isn't allowed in*; one that opens a page for a team it doesn't have is
+  sent to one it does.
+
+**Lacrosse scoring** (`lax.html`) works like basketball: roster, schedule (same import), new game, one scorer per game,
+Undo, play log, test mode, backups, reports, season stats and player pages, releasing games to players. Rules are a
+setting: boys (4 × 12 min quarters, 4 min overtime, 2 timeouts a half) or girls (2 × 25 min halves, draws and cards
+in place of faceoffs and penalties). Scoring:
+- **Dalton**, pick a player then a key (or a key then a player): GOAL (asks *Assist?*), shot SAVED / WIDE / POST /
+  BLOCKED, GB, CT, TO, FO WON / FO LOST (asked for after every goal and at the start of each period), PEN (minutes or
+  technical; just recorded, no timer), SAVE, CLEAR ✓ / ✗ and TIMEOUT. The **Man-up / Even / Man-down** switch marks
+  extra-man goals; a penalty sets it to man-down and a man-up goal back to even.
+- **Opponent**: goals only. **THEIR GOAL** asks for the scorer's number (or skip).
+- **Goalies**: pick who's in goal (*In goal:*). Each SAVE and each opponent goal counts for the goalie in net, so the
+  shots on goal they faced are saves + goals against, and **save % = saves ÷ (saves + goals against)**.
+- Tablet first (player cards left, keys right); it also works on a phone held upright.
+
+**Order to turn it on** (the basketball site keeps working the same at every step):
+1. Merge and publish the app (this adds the lacrosse page, the Switch button and the new access reading; old
+   `access` documents mean exactly what they did).
+2. Deploy `firestore.rules` (`firebase deploy --only firestore:rules`). Don't deploy them before step 1: they're
+   fine for old documents, but the older app doesn't know about `teams`.
+3. Add `teams` to the `access` documents of lacrosse coaches and players (by hand, or with
+   `tools/grant-player-access.js --team blax` below). Keep `role` where it's there, for basketball.
+
+`tools/grant-player-access.js path/to/key.json --team blax [--apply]` gives the boys' lacrosse roster player
+accounts: a new email gets `{ teams: { blax: "player" } }`; an existing entry without lacrosse gets `blax: "player"`
+added to its `teams` (an old-format entry becomes `{ bball: <its role>, blax: "player" }`, keeping its `role` field);
+an entry that already has lacrosse is left as it is. Without `--team` it works on basketball as before.
+
+Not done yet: publishing and notifications for lacrosse games, penalty timers, a full girls' test pass.
+
 ## Development
 
 ```
@@ -563,6 +618,8 @@ node tools/serve.js        # http://localhost:8080
 node tests/core.test.js    # stat and rules tests
 node tests/schedule.test.js  # schedule import tests
 node tests/stats.test.js   # season stats tests (the sample games all have 13 opponent numbers; checks use more than 10)
+node tests/lax-core.test.js  # lacrosse stat tests
+# database rules (per-team access): see the top of tests/rules.test.mjs (needs the Firestore emulator)
 # logo and icons: icons/tiger-source.png is the original tiger. tools/render-logo.html draws the cleaned-up
 # tiger.png (header, launch screen, reports, stat sheets), favicon-64.png and the app icons from it; open
 # http://localhost:8080/tools/render-logo.html, run a receiver on port 8099 for those names, then press Save.

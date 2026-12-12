@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#101820">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Scorebook">
+<title>Lacrosse · Scorebook</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/favicon-64.png" type="image/png" sizes="64x64">
+<link rel="icon" href="icons/icon-192.png" type="image/png" sizes="192x192">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/lax.css">
+<script>
+  // Which lacrosse team this page is (js/teams.js): ?t=blax (boys, the default) or ?t=glax (girls).
+  window.SB_TEAM_KEY = (function () { var m = /[?&]t=(glax|blax)\b/.exec(location.search); return m ? m[1] : 'blax'; })();
+</script>
+</head>
+<body>
+<div id="splash" aria-hidden="true">
+  <div class="sp-mark"><div class="sp-badge"><img src="icons/tiger.png" alt=""></div></div>
+  <div class="sp-word">DALTON<small>LACROSSE</small></div>
+</div>
+<div id="app"><p class="boot">Opening scorebook…</p></div>
+<script src="js/teams.js"></script>
+<script src="js/core.js"></script>
+<script src="js/db.js"></script>
+<script src="js/logos.js"></script>
+<script src="js/report.js"></script>
+<script src="js/schedule.js"></script>
+<script src="js/lax-core.js"></script>
+<script src="js/firebase-config.js"></script>
+<script src="js/cloud.js"></script>
+<script src="js/lax-app.js"></script>
+</body>
+</html>
