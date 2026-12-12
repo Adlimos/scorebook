@@ -379,10 +379,10 @@
   function divBars(rows, fmt) {
     var max = 1;
     rows.forEach(function (r) { max = Math.max(max, Math.abs(r.v)); });
-    return '<div class="sx-div">' + rows.map(function (r) {
+    return '<div class="sx-div' + (rows.some(function (r) { return r.note; }) ? ' noted' : '') + '">' + rows.map(function (r) {
       var w = (Math.abs(r.v) / max * 50).toFixed(1), up = r.v >= 0;
       return '<div class="row"><span class="who">' + r.label + '</span><span class="trk"><i class="' + (up ? 'w' : 'l') + '" style="width:' + w + '%;' +
-        (up ? 'left:50%' : 'right:50%') + '"></i></span><b class="' + (up ? 'pos' : 'neg') + '">' + fmt(r.v) + '</b></div>';
+        (up ? 'left:50%' : 'right:50%') + '"></i></span>' + (r.note ? '<small class="note">' + esc(r.note) + '</small>' : '') + '<b class="' + (up ? 'pos' : 'neg') + '">' + fmt(r.v) + '</b></div>';
     }).join('') + '</div>';
   }
 
@@ -589,10 +589,12 @@
   var VIEWS = {
     pergame: 'Per game', totals: 'Totals', shooting: 'Shooting', advanced: 'Advanced', ratings: 'Impact'
   };
+  // On/off needs a fair amount of play to mean anything: ONOFF_MIN possessions on the court (and off it).
+  var ONOFF_MIN = 40;
   function onOff(s) {
-    if (s.onPoss < 10) return { on: null, off: null };
+    if (s.onPoss < ONOFF_MIN) return { on: null, off: null };
     var on = (s.onFor - s.onAgainst) / s.onPoss * 100, op = s.tPoss - s.onPoss;
-    var off = op >= 10 ? ((s.tFor - s.onFor) - (s.tAgainst - s.onAgainst)) / op * 100 : null;
+    var off = op >= ONOFF_MIN ? ((s.tFor - s.onFor) - (s.tAgainst - s.onAgainst)) / op * 100 : null;
     return { on: on, off: off };
   }
   function usage(s) { var t = s.team; return ratio(s.line.fga + 0.44 * s.line.fta + s.line.to, t.fga + 0.44 * t.fta + t.to); }
@@ -757,9 +759,20 @@
         var chart = scatter(S, ctx);
         if (chart) h.push(h2('Volume and efficiency') + chart);
       } else {
-        var oo = played.map(function (r) { var o = onOff(r.s); return { label: r.label, v: o.on !== null && o.off !== null ? o.on - o.off : null }; })
-          .filter(function (r) { return r.v !== null; }).sort(function (a, b) { return b.v - a.v; });
-        if (oo.length) h.push(h2('On/off court', 'team net per 100 possessions with them on, minus with them off') + divBars(oo, sgn1));
+        // Each bar says how many possessions it rests on; players under ONOFF_MIN are listed below instead.
+        // Left out: too little play on the court, or (for players who hardly sit) too little off it to compare with.
+        var oo = [], few = [], always = [];
+        played.forEach(function (r) {
+          var o = onOff(r.s), n = Math.round(r.s.onPoss || 0), off = Math.round((r.s.tPoss || 0) - (r.s.onPoss || 0));
+          if (o.on !== null && o.off !== null) oo.push({ label: r.label, v: o.on - o.off, note: n + ' poss' });
+          else if (o.on !== null) always.push({ label: r.label, n: off });
+          else if (r.s.onPoss > 0 || r.s.gp) few.push({ label: r.label, n: n });
+        });
+        function names(list) { return list.sort(function (a, b) { return b.n - a.n; }).map(function (x) { return x.label.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim() + ' (' + x.n + ')'; }).join(', '); }
+        oo.sort(function (a, b) { return b.v - a.v; });
+        if (oo.length || few.length) h.push(h2('On/off court', 'team net per 100 possessions with them on, minus with them off') + (oo.length ? divBars(oo, sgn1) : '') +
+          (few.length ? '<p class="sx-foot">Not shown yet, under ' + ONOFF_MIN + ' possessions on the court: ' + names(few) + '.</p>' : '') +
+          (always.length ? '<p class="sx-foot">Hardly ever off the court, so nothing to compare with yet (under ' + ONOFF_MIN + ' possessions off it): ' + names(always) + '.</p>' : ''));
       }
     }
     if (h.length) h.push(h2('Every player', 'tap a column to sort'));
@@ -792,7 +805,7 @@
       totals: 'Season totals. TF = technical fouls and FF = flagrant fouls (both included in PF). CHG = charges taken. DSTP = defensive fast break stops. GRN = grenades made-attempted (also in FG). CLT = clutch shots made.',
       shooting: 'eFG% counts 3s as 1.5 makes. TS% adds free throws (0.44 × FTA). PTS/FGA = points per field goal attempt (free throws left out). 3PA% = share of shots that are 3s. FTr = free throw attempts per field goal attempt.',
       ratings: 'Ratings run 40–99 against teammates (the team’s best in each area sets the top of the scale) and are pulled down a little after only a game or two; OVR leans on each player’s best areas. EFF = points + rebounds + assists + steals + blocks − missed shots − missed free throws − turnovers, per game. PER = efficiency per period played, scaled so the team average is 15 (there’s no clock, so periods stand in for minutes). PTS+2A = points created. PTS/FULL = points per full game played. AST% = share of teammates’ baskets assisted. TOV% = turnovers per 100 plays used. HUSTLE = offensive rebounds + steals + blocks + charges per game. CLUTCH = points in the last period or overtime with the game within 5.',
-      advanced: 'GAME SCORE = average Game Score (0–100). RAW = raw score per game. GS HIGH = best single game. %PTS = share of team points in games played. USG% = share of team possessions they used. QTRS = periods played per game. ON / OFF = team net points per 100 possessions with them on / off the court (shown from 10 possessions; possessions are estimated). DD = double-doubles.'
+      advanced: 'GAME SCORE = average Game Score (0–100). RAW = raw score per game. GS HIGH = best single game. %PTS = share of team points in games played. USG% = share of team possessions they used. QTRS = periods played per game. ON / OFF = team net points per 100 possessions with them on / off the court (shown from ' + ONOFF_MIN + ' possessions; possessions are estimated). DD = double-doubles.'
     };
     h.push('<p class="sx-foot">' + notes[view] + '</p>');
     return sheet(ctx, 'Players · ' + VIEWS[view], '<b>' + T.n + '</b> game' + (T.n === 1 ? '' : 's'), h.join(''), 'wide');

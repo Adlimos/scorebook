@@ -1592,3 +1592,7 @@ th.has-tip, th.has-tip button { text-decoration: underline dotted; text-underlin
 .lv-pad.clutch-on .pad { outline: 3px solid #C2410C; outline-offset: 3px; border-radius: 0.5rem; }
 .lv-q .ck-tag { color: #FB923C; letter-spacing: 0.12em; }
 @media (prefers-reduced-motion: reduce) { .k.clutch.on { animation: none; } }
+/* On/off bars with how many possessions each rests on. */
+.sx-div.noted .row { grid-template-columns: 11rem 1fr 4.6rem 3.4rem; }
+.sx-div .note { text-align: right; font-family: var(--f-num); font-size: 0.75rem; color: var(--ink2); white-space: nowrap; }
+@media (max-width: 600px) { .sx-div.noted .row { grid-template-columns: 6.5rem 1fr 3.6rem 2.8rem; } }
