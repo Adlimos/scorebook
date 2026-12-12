@@ -73,6 +73,34 @@ button:disabled { cursor: default; opacity: 0.35; }
   .sp-badge:after { display: none; }
 }
 
+/* ---------- Sport switch (js/teams.js go): its own short transition instead of the launch animation ----------
+   Leaving: #sport-switch slides up over the page in the new sport's colours. Arriving: #splash.switch shows the
+   same panel and slides away upwards once the app is ready (hideSplash). */
+#sport-switch, #splash.switch {
+  position: fixed; left: 0; top: 0; right: 0; bottom: 0; z-index: 60; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 1.1rem; color: #fff; opacity: 1;
+}
+.sport-basketball#sport-switch, #splash.switch.sport-basketball, .sb-switching-basketball #splash {
+  background: radial-gradient(circle at 50% 42%, #7A3510 0%, #3A1C0D 55%, #160D08 100%); }
+.sport-lacrosse#sport-switch, #splash.switch.sport-lacrosse, .sb-switching-lacrosse #splash {
+  background: radial-gradient(circle at 50% 42%, #0F6E68 0%, #0B3B40 55%, #071C20 100%); }
+.sb-switching #splash > .sp-mark, .sb-switching #splash > .sp-word { display: none; }
+#sport-switch { animation: sw-up 0.42s cubic-bezier(0.7, 0, 0.3, 1) both; }
+#sport-switch .sw-mark { animation: sw-pop 0.5s cubic-bezier(0.2, 1.4, 0.4, 1) 0.12s both; }
+#sport-switch .sw-word { animation: sw-word 0.4s ease-out 0.18s both; }
+.sw-mark { width: 26vmin; height: 26vmin; max-width: 9rem; max-height: 9rem; }
+.sw-mark svg { width: 100%; height: 100%; display: block; filter: drop-shadow(0 6px 18px rgba(0, 0, 0, 0.45)); }
+.sw-word { font-family: var(--f-num); font-weight: 800; font-size: 2.6rem; letter-spacing: 0.28em; padding-left: 0.28em; line-height: 1; text-align: center; text-transform: uppercase; }
+.sw-word small { display: block; margin-top: 0.6rem; font-size: 0.85rem; font-weight: 700; letter-spacing: 0.3em; padding-left: 0.3em; opacity: 0.7; }
+#splash.switch .sw-mark { animation: sw-settle 0.6s ease-out both; }
+#splash.switch { transition: transform 0.5s cubic-bezier(0.7, 0, 0.3, 1); }
+#splash.switch.done { opacity: 1; transform: translateY(-100%); }
+@keyframes sw-up { from { transform: translateY(100%); } to { transform: none; } }
+@keyframes sw-pop { 0% { transform: scale(0.3) rotate(-25deg); opacity: 0; } 70% { transform: scale(1.08) rotate(4deg); opacity: 1; } 100% { transform: none; opacity: 1; } }
+@keyframes sw-word { from { opacity: 0; transform: translateY(0.8rem); } to { opacity: 1; transform: none; } }
+@keyframes sw-settle { 0% { transform: scale(1); } 40% { transform: scale(1.06); } 100% { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { #sport-switch, #sport-switch .sw-mark, #sport-switch .sw-word, #splash.switch .sw-mark { animation: none; } #splash.switch { transition: opacity 0.3s; } #splash.switch.done { transform: none; opacity: 0; } }
+
 /* ---------- Test mode: amber frame round the screen and a small bar at the bottom ---------- */
 body.test-mode::after {
   content: ""; position: fixed; left: 0; top: 0; right: 0; bottom: 0; z-index: 40; pointer-events: none;

@@ -19,6 +19,10 @@
   // Which lacrosse team this page is (js/teams.js): ?t=blax (boys, the default) or ?t=glax (girls).
   window.SB_TEAM_KEY = (function () { var m = /[?&]t=(glax|blax)\b/.exec(location.search); return m ? m[1] : 'blax'; })();
 </script>
+<script>
+  // Arriving from a sport switch (js/teams.js go): hide the launch animation from the first frame; teams.js shows the switch panel.
+  try { (function () { var v = sessionStorage.getItem('sb-switching'); if (v && Date.now() - (+v.split('|')[1] || 0) < 15000) document.documentElement.className += ' sb-switching sb-switching-' + (v.split('|')[0] === 'bball' ? 'basketball' : 'lacrosse'); })(); } catch (e) {}
+</script>
 </head>
 <body>
 <div id="splash" aria-hidden="true">

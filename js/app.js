@@ -322,10 +322,11 @@
     if (!s) return;
     var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     var since = window.performance && performance.now ? performance.now() : 0;
+    var sw = / switch|^switch/.test(s.className);   // arriving from a sport switch: a short panel, not the launch animation
     setTimeout(function () {
-      s.className = 'done';
+      s.className += ' done';
       setTimeout(function () { if (s.parentNode) s.parentNode.removeChild(s); }, 550);
-    }, reduce ? 0 : Math.max(0, 4000 - since));
+    }, reduce ? 0 : Math.max(0, (sw ? 650 : 4000) - since));
   }
 
   // Reloading or closing mid-game asks first (an accidental pull-to-refresh or reload button tap).
@@ -4270,7 +4271,7 @@
     if (k === Teams.here) { ui.teamSheet = false; Teams.setLastTeam(k); if (gate) location.reload(); else render(); return; }
     if (route.name === 'game') { var g = gameById(route.id); if (g) releaseGame(g.id); }
     leavingOnPurpose = true;
-    Teams.go(k);
+    Teams.go(k, true);
   };
 
   // ---------- View-only accounts (role: 'view' in access/{email}) ----------

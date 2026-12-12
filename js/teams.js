@@ -104,11 +104,48 @@
   }
 
   // Go to another team's page (remembered as the last one used, so the app opens there next time).
-  function go(k) {
+  // animate: a sport switch the person picked (not the automatic one at launch) gets its own short transition
+  // instead of the launch animation: a panel in the new sport's colours slides up, the page changes underneath,
+  // and the next page slides it away once it's ready (see #splash.switch in css/app.css).
+  var SWITCH = 'sb-switching';
+  function reducedMotion() { return !!(root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)').matches); }
+  function switchInner(k) {
+    var t = TEAMS[k];
+    var sub = t.label.toLowerCase() === t.tag.toLowerCase() ? '' : '<small>' + tagEsc(t.label) + '</small>';
+    return '<div class="sw-mark">' + ICONS[t.sport] + '</div><div class="sw-word">' + tagEsc(t.tag) + sub + '</div>';
+  }
+  function go(k, animate) {
     if (!TEAMS[k]) return;
     setLastTeam(k);
-    root.location.href = TEAMS[k].page;
+    var url = TEAMS[k].page, doc = root.document;
+    if (!animate || reducedMotion() || !doc || !doc.body) { root.location.href = url; return; }
+    try { root.sessionStorage.setItem(SWITCH, k + '|' + Date.now()); } catch (e) {}
+    var el = doc.createElement('div');
+    el.id = 'sport-switch';
+    el.className = 'sport-' + TEAMS[k].sport;
+    el.setAttribute('aria-hidden', 'true');
+    el.innerHTML = switchInner(k);
+    doc.body.appendChild(el);
+    setTimeout(function () { root.location.href = url; }, 420);
   }
+  // Coming back to a page with Back (restored as it was): take the panel away again.
+  if (root.addEventListener) root.addEventListener('pageshow', function () {
+    var el = root.document && root.document.getElementById('sport-switch');
+    if (el && el.parentNode) el.parentNode.removeChild(el);
+  });
+  // On the page a switch arrives at: the launch animation becomes the switch panel (the page's head marks it early,
+  // so the tiger never shows), which the app slides away once it's ready.
+  (function arrive() {
+    var doc = root.document, v = null;
+    try { v = root.sessionStorage.getItem(SWITCH); root.sessionStorage.removeItem(SWITCH); } catch (e) {}
+    var sp = doc && doc.getElementById('splash');
+    if (doc) doc.documentElement.className = doc.documentElement.className.replace(/\s*sb-switching(-\w+)?/g, '');
+    if (!v || !sp) return;
+    var parts = v.split('|'), k = parts[0];
+    if (!TEAMS[k] || Date.now() - (+parts[1] || 0) > 15000) return;
+    sp.className = 'switch sport-' + TEAMS[k].sport;
+    sp.innerHTML = switchInner(k);
+  })();
 
   // Sandbox copy (tools/serve.js --sandbox, tools/deploy-cloudflare.js --sandbox): no cloud, no sign-in,
   // data stays in this browser. Every team is open, so the sport routing and Switch sport can be tried.
@@ -126,8 +163,9 @@
       var b = root.document.createElement('div');
       b.className = 'sandbox-badge';
       b.textContent = (root.innerWidth || 1000) < 700 ? 'SANDBOX' : 'SANDBOX · not the real scorebook · saved in this browser only';
-      b.setAttribute('style', 'position:fixed;left:50%;top:0;transform:translateX(-50%);z-index:9999;background:#7c3aed;color:#fff;' +
-        'font:700 10px/1 system-ui,sans-serif;letter-spacing:.04em;padding:3px 10px;white-space:nowrap;border-radius:0 0 8px 8px;pointer-events:none;');
+      // Bottom-left corner, where it covers the least (at the top it hid the live scoreboard's period on phones).
+      b.setAttribute('style', 'position:fixed;left:0;bottom:0;z-index:9999;background:#7c3aed;color:#fff;opacity:.9;' +
+        'font:700 10px/1 system-ui,sans-serif;letter-spacing:.04em;padding:4px 9px;white-space:nowrap;border-radius:0 8px 0 0;pointer-events:none;');
       root.document.body.appendChild(b);
     }
     return all;

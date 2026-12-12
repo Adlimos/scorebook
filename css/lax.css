@@ -319,8 +319,22 @@ html.testing .lx-game { height: calc(100vh - 2.4rem); height: calc(100dvh - 2.4r
   .lx-roster li { flex-wrap: wrap; }
   .lx-roster .re { flex-basis: 100%; }
 }
-/* Phones: page headers scroll sideways rather than cut buttons off. */
-@media (max-width: 600px) { .lx .pg-hd { overflow-x: auto; scrollbar-width: none; } .lx .pg-hd h1 { flex: 0 1 auto; min-width: 5rem; } }
+/* Phones. Home's header: the "Blax · season" title keeps its full width and the buttons scroll sideways after it.
+   Other headers: back, sport, title on one line; buttons that don't fit move to a second line instead of being cut off.
+   The roster: number, first and last name on one line; position and Remove under them; then the email. */
+@media (max-width: 600px) {
+  .pg-hd.home-hd { overflow-x: auto; scrollbar-width: none; }
+  .pg-hd.home-hd h1.tag-h1 { flex: none; min-width: 0; }
+  .pg-hd:not(.home-hd) { flex-wrap: wrap; row-gap: 0.4rem; }
+  .pg-hd:not(.home-hd) h1 { flex: 1 1 8rem; min-width: 0; }
+  .lx-roster li { display: grid; grid-template-columns: 3.2rem 1fr 1fr; grid-template-areas: "n f l" "p p x" "e e e"; gap: 0.4rem; padding: 0.6rem 0; }
+  .lx-roster .rn { grid-area: n; width: auto; }
+  .lx-roster .rf { grid-area: f; }
+  .lx-roster .rl { grid-area: l; }
+  .lx-roster .rp { grid-area: p; width: auto; }
+  .lx-roster .btn { grid-area: x; }
+  .lx-roster .re { grid-area: e; }
+}
 
 /* ---------- Stat sheets (js/lax-stats.js), on top of basketball's .sx styles in css/app.css ---------- */
 .lxs-mix { height: 1.3rem; margin-bottom: 0.15rem; }

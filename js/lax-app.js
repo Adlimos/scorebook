@@ -154,7 +154,8 @@
     if (!s) return;
     var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     var since = window.performance && performance.now ? performance.now() : 0;
-    setTimeout(function () { s.className = 'done'; setTimeout(function () { if (s.parentNode) s.parentNode.removeChild(s); }, 550); }, reduce ? 0 : Math.max(0, 2500 - since));
+    var sw = / switch|^switch/.test(s.className);   // arriving from a sport switch: a short panel, not the launch animation
+    setTimeout(function () { s.className += ' done'; setTimeout(function () { if (s.parentNode) s.parentNode.removeChild(s); }, 550); }, reduce ? 0 : Math.max(0, (sw ? 650 : 2500) - since));
   }
   var leavingOnPurpose = false;
   function reloadNow() { leavingOnPurpose = true; location.reload(); }
@@ -425,7 +426,7 @@
     if (k === Teams.here) { ui.teamSheet = false; Teams.setLastTeam(k); if (gate) location.reload(); else render(); return; }
     if (route.name === 'game') releaseGame(route.id);
     leavingOnPurpose = true;
-    Teams.go(k);
+    Teams.go(k, true);
   };
   // With more than one sport the tag opens Switch sport.
   function sportTag(seasonName) {
