@@ -358,7 +358,13 @@
         meta.schedule = meta.schedule || [];   // added after the first version
         DB.loadGames(function (err2, gs) {
           games = gs || [];
-          if (Cloud.configured()) startCloud(); else openApp();
+          if (Cloud.configured()) startCloud();
+          else {
+            var sb = Teams.sandbox();
+            if (sb === 'go') return;
+            if (sb) myTeams = sb;
+            openApp();
+          }
         });
       });
     });

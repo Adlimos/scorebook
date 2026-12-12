@@ -98,11 +98,34 @@
     root.location.href = TEAMS[k].page;
   }
 
+  // Sandbox copy (tools/serve.js --sandbox, tools/deploy-cloudflare.js --sandbox): no cloud, no sign-in,
+  // data stays in this browser. Every team is open, so the sport routing and Switch sport can be tried.
+  // Returns null when this isn't a sandbox, 'go' when it's sending the page to the sport used last,
+  // otherwise the teams to offer.
+  function sandbox() {
+    var F = root.SB_FIREBASE;
+    if (!F || !F.sandbox || F.config) return null;
+    var all = {};
+    ORDER.forEach(function (k) { all[k] = 'full'; });
+    var dest = destination(all, hereKey, lastTeam());
+    if (dest) { go(dest); return 'go'; }
+    setLastTeam(hereKey);
+    if (root.document && root.document.body) {
+      var b = root.document.createElement('div');
+      b.className = 'sandbox-badge';
+      b.textContent = 'SANDBOX · not the real scorebook · saved in this browser only';
+      b.setAttribute('style', 'position:fixed;left:50%;top:0;transform:translateX(-50%);z-index:9999;background:#7c3aed;color:#fff;' +
+        'font:700 11px/1 system-ui,sans-serif;letter-spacing:.04em;padding:4px 10px;border-radius:0 0 8px 8px;pointer-events:none;');
+      root.document.body.appendChild(b);
+    }
+    return all;
+  }
+
   var hereKey = TEAMS[root.SB_TEAM_KEY] ? root.SB_TEAM_KEY : 'bball';
 
   root.SBTeams = {
     TEAMS: TEAMS, ORDER: ORDER, here: hereKey, team: TEAMS[hereKey], normRole: normRole, fromAccess: fromAccess, keys: keys,
-    lastTeam: lastTeam, setLastTeam: setLastTeam, destination: destination, switchCards: switchCards, go: go, ICONS: ICONS
+    lastTeam: lastTeam, setLastTeam: setLastTeam, destination: destination, switchCards: switchCards, go: go, sandbox: sandbox, ICONS: ICONS
   };
   // db.js and cloud.js read the team's database name and book from here.
   root.SB_TEAM = TEAMS[hereKey];

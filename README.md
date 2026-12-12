@@ -609,6 +609,13 @@ Each player has a page with charts, splits, season highs, who they assist and wh
 0.35, faceoff wins 0.25 (losses −0.2), draw controls 0.4; minus 0.15 a missed shot, 0.6 a turnover, 0.3 a goal
 against (goalies), 0.4 a penalty minute, 1 a yellow card and 3 a red.
 
+**Trying it without touching the real site**: a *sandbox* copy has cloud sync off (no sign-in; it can't read or
+change the real database; data stays in that browser), every sport open so Switch sport can be tried, and a purple
+SANDBOX badge. On a computer: `node tools/serve.js 8080 --sandbox`, then open http://localhost:8080 (or the
+computer's address on the Wi-Fi, from a tablet). Or online at its own address: `node tools/deploy-cloudflare.js
+--sandbox` uploads it to https://sandbox.dalton-scorebook.pages.dev, leaving the real address alone. Settings →
+Test mode → *Sample* fills it with games.
+
 **Order to turn it on** (the basketball site keeps working the same at every step):
 1. Merge and publish the app (this adds the lacrosse page, the Switch button and the new access reading; old
    `access` documents mean exactly what they did).
