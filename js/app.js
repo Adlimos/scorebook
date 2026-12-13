@@ -2362,7 +2362,13 @@
       ['2026-12-10', 'practice', '5 PM · 3rd floor · meeting at 4:30 in the old weight room'],
       ['2026-12-11', 'game', 'Clinic at 3:30 PM', { game: 'vs. Dwight, 6 PM', ha: 'home' }],
       ['2026-12-12', 'off', ''],
-      ['2026-12-13', 'practice', '7:30 AM · 3rd floor']]]
+      ['2026-12-13', 'practice', '7:30 AM · 3rd floor']]],
+    ['2026-12-14', [
+      ['2026-12-14', 'practice', '4:30 PM · 5th floor'],
+      ['2026-12-15', 'practice', '4:30 PM · 3rd floor · meeting at 4 PM'],
+      ['2026-12-16', 'game', 'Bus from 89th at 2:45 PM', { game: '@ Hackley, 4:30 PM', ha: 'away' }],
+      ['2026-12-17', 'practice', '4:30 PM · 3rd floor'],
+      ['2026-12-18', 'game', 'Yankee trader, time TBA', { game: 'vs. Berkeley Carroll, 4 PM', ha: 'home' }]]]
   ];
   // One-time corrections to the record, applied once on a full-access device (meta.fixes records which).
   function applyFixes() {
