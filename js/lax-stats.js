@@ -937,7 +937,7 @@
   function winLoss(gs) { var r = emptyRec(); gs.forEach(function (x) { addRec(r, x.d.margin); }); return r; }
 
   var SB = {
-    compute: compute, VIEWS: VIEWS, viewLabel: viewLabel, impChip: impChip, IMP_NOTE: IMP_NOTE,
+    compute: compute, VIEWS: VIEWS, viewLabel: viewLabel, playerCols: playerCols, impChip: impChip, IMP_NOTE: IMP_NOTE,
     overview: overviewSheet, team: teamSheet, players: playersSheet, goalies: goaliesSheet, possession: possessionSheet,
     leaders: leadersSheet, games: gamesSheet, opponents: opponentsSheet, player: playerSheet
   };

@@ -378,8 +378,9 @@
       ui.sel = null; ui.emo = g.emo || 'even';
       claimGame(g);
     }
+    if (route.name !== 'stats' && route.name !== 'player') { ui.sqOpen = false; ui.statQ = ''; }
     render();
-    window.scrollTo(0, 0);
+    if (!applyStatFocus()) window.scrollTo(0, 0);
   }
   function render() {
     if (gate) { showGate(gate.kind, gate.detail, gate.msg); return; }
@@ -463,7 +464,7 @@
   var PLAYER_WHAT = 'This is a player account: you can follow live games and see released games, stats and the schedule, but nothing can be changed from it.';
   function readOnlyNow() { return viewer && !testMode; }
   var LOOK = { go: 1, signIn: 1, signInOther: 1, gateSignOut: 1, signOut: 1, reload: 1, askNo: 1, switchSport: 1, closeTeams: 1, goTeam: 1, closeSheet: 1,
-    lockedGame: 1, boxTab: 1, sortBy: 1, statSort: 1, statView: 1, printPage: 1, saveFile: 1, emailReport: 1, logTeam: 1, statTab: 1, showLog: 1, showBox: 1, checkUpdate: 1, testStart: 1, testExit: 1 };
+    lockedGame: 1, sqGo: 1, sqOpen: 1, sqClose: 1, sqClear: 1, boxTab: 1, sortBy: 1, statSort: 1, statView: 1, printPage: 1, saveFile: 1, emailReport: 1, logTeam: 1, statTab: 1, showLog: 1, showBox: 1, checkUpdate: 1, testStart: 1, testExit: 1 };
   var VIEWER_OK = { rosterAdd: 1, rmPlayer: 1, rosterToggle: 1, schedToggle: 1, schedRead: 1, schedAdd: 1, schedCancel: 1, rmSched: 1, backupNow: 1 };
   function lockFields() {
     var els = app.querySelectorAll('input, select, textarea');
@@ -1516,6 +1517,196 @@
       logo: LOGO, oppLogo: L.oppLogo, sort: ui.statSort
     };
   }
+  // ---------- Stats search ----------
+  // A magnifier in the Stats and player-page headers grows into a search field. It finds players (name or number),
+  // games (opponent or date), opponents' scouting pages, and stats: the index is read from the sheets themselves
+  // (every column of every Players view, and every heading, list label and number label on the other tabs), so a
+  // stat added to a sheet can be found without listing it here. On a sheet, typing a name also narrows its lists.
+  var SQ_ICON = '<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="6" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M13 13l5 5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>';
+  var sqResults = [], sqIndex = null;
+  function searchBox() {
+    if (!ui.sqOpen) return '<button class="btn sm sq-btn" data-a="sqOpen" aria-label="Search players, stats and games" title="Search">' + SQ_ICON + '</button>';
+    return '<div class="hd-search' + (ui.sqAnim ? ' grow' : '') + '"><span class="sq-ico">' + SQ_ICON + '</span>' +
+      '<input id="stat-q" type="search" data-statq="1" placeholder="Players, stats, games…" autocomplete="off" value="' + esc(ui.statQ || '') + '" aria-label="Search stats">' +
+      '<button class="sq-x" data-a="sqClose" aria-label="Close search">×</button><div class="sq-res" id="sq-res" hidden></div></div>';
+  }
+  function sqWords(q) { return String(q || '').toLowerCase().replace(/[’']/g, '').split(/\s+/).filter(Boolean); }
+  // Other words people use for the same thing (each also finds the labels on the right).
+  var SQ_SYN = { close: ['one-goal'], quarter: ['period'], quarters: ['period'], period: ['quarter'], half: ['period'], halves: ['period'],
+    emo: ['man-up', 'man-down'], extra: ['man-up'], powerplay: ['man-up'], 'man': ['man-up', 'man-down'], gb: ['ground'], groundballs: ['ground'],
+    ct: ['caused'], takeaways: ['caused'], to: ['turnover'], fo: ['faceoff', 'draw'], fos: ['faceoff', 'draw'], faceoff: ['draw'], faceoffs: ['draw'], draw: ['faceoff'], sv: ['save'], ga: ['goals against'], gaa: ['goals against'],
+    pim: ['penalty minutes'], pen: ['penalt'], fouls: ['penalt'], dc: ['draw'], draws: ['draw', 'faceoff'], fp: ['free-position', 'free position'], pts: ['points'],
+    g: ['goals'], a: ['assist'], sog: ['on goal'], wins: ['won', 'record'], losses: ['lost', 'record'], streak: ['run'], scoring: ['goals'], points: ['pts'] };
+  function sqHas(text, words) {
+    text = String(text).toLowerCase().replace(/[’']/g, '');
+    return words.every(function (w) { return text.indexOf(w) >= 0 || (SQ_SYN[w] || []).some(function (x) { return text.indexOf(x) >= 0; }); });
+  }
+  function labelText(el) {
+    var c = el.cloneNode(true), sm = c.querySelectorAll('small, em, svg');
+    for (var i = 0; i < sm.length; i++) sm[i].parentNode.removeChild(sm[i]);
+    return c.textContent.replace(/\s+/g, ' ').trim();
+  }
+  function statIndex() {
+    if (sqIndex) return sqIndex;
+    var S = ST.compute(statGames(), seasonPlayers()), ctx = statsCtx(), out = [], seen = {};
+    ctx.link = false;
+    Object.keys(ST.VIEWS).forEach(function (v) {
+      ST.playerCols(v, ctx).forEach(function (c) {
+        if (c.k === 'gp' || seen[c.title]) return;
+        seen[c.title] = 1;
+        out.push({ kind: 'Stat', label: c.title + ' (' + c.lab + ')', words: c.title + ' ' + c.lab + ' ' + ST.viewLabel(v, ctx.girls), view: v, col: c.k });
+      });
+    });
+    var box = document.createElement('div');
+    statTabs().forEach(function (t) {
+      if (t[0] === 'players') return;
+      box.innerHTML = t[0] === 'opponents' ? ST.opponents(S, ctx, '') : ST[t[0]](S, ctx);
+      var els = box.querySelectorAll('h2, h3, dt, .sx-kpis span, .lxs-pr .lab');
+      for (var i = 0; i < els.length; i++) {
+        var txt = labelText(els[i]);
+        if (!txt || txt.length > 48 || /^\d/.test(txt) || seen[t[0] + '|' + txt.toLowerCase()]) continue;
+        seen[t[0] + '|' + txt.toLowerCase()] = 1;
+        out.push({ kind: t[1], label: txt, words: txt + ' ' + t[1], tab: t[0], focus: txt });
+      }
+    });
+    box.innerHTML = '';
+    sqIndex = out;
+    return out;
+  }
+  function statSearchResults(q) {
+    var words = sqWords(q), out = [], opps = {};
+    if (!words.length) return out;
+    seasonPlayers().forEach(function (p) {
+      if (sqHas((p.num ? '#' + p.num + ' ' + p.num + ' ' : '') + (p.first || '') + ' ' + (p.last || ''), words)) out.push({ kind: 'Player', label: pTag(p) || 'Player', go: '#player/' + p.id });
+    });
+    // A number alone is a jersey number.
+    if (/^#?\d+$/.test(String(q).trim())) return out.filter(function (r) { return r.label.indexOf('#' + String(q).trim().replace('#', '') + ' ') === 0; });
+    // Stats whose name matches come before ones found only by their sheet's name.
+    var named = [], other = [];
+    statIndex().forEach(function (s) { if (sqHas(s.label, words)) named.push(s); else if (sqHas(s.words, words)) other.push(s); });
+    out = out.concat(named, other);
+    releasedOnly(seasonGames()).filter(function (g) { return g.status === 'final'; }).forEach(function (g) {
+      var sc = scoreOf(g), d = fmtDate(g.date);
+      if (!sqHas(g.opponent + ' ' + d + ' ' + (g.homeAway === 'away' ? 'away @' : 'home vs') + (g.type === 'scrimmage' ? ' scrimmage' : ''), words)) return;
+      out.push({ kind: 'Game', label: (g.homeAway === 'away' ? '@ ' : 'vs ') + g.opponent + ' · ' + d.replace(/, \d{4}$/, '') + ' · ' +
+        (sc.us > sc.them ? 'W ' : sc.us < sc.them ? 'L ' : 'T ') + sc.us + '–' + sc.them, go: '#report/' + g.id });
+      if (g.type !== 'scrimmage' && !opps[g.opponent.toLowerCase()]) {
+        opps[g.opponent.toLowerCase()] = 1;
+        out.push({ kind: 'Scout', label: g.opponent + ': scouting', go: '#stats/opponents/' + encodeURIComponent(g.opponent) });
+      }
+    });
+    return out;
+  }
+  // Applies the search to the screen: the jump list, and narrowing the lists on the current sheet.
+  function applyStatSearch(showList) {
+    var input = document.getElementById('stat-q'), box = document.getElementById('sq-res');
+    if (!input) return;
+    var q = ui.statQ || '', words = sqWords(q);
+    sqResults = statSearchResults(q);
+    if (box) {
+      if (!words.length || !showList) box.hidden = true;
+      else {
+        box.hidden = false;
+        box.innerHTML = sqResults.length ? sqResults.slice(0, 9).map(function (r, i) {
+          return '<button data-a="sqGo" data-x="' + i + '"><small>' + esc(r.kind) + '</small><span>' + esc(r.label) + '</span></button>';
+        }).join('') + (sqResults.length > 9 ? '<p>' + (sqResults.length - 9) + ' more: keep typing to narrow it down</p>' : '')
+          : '<p>Nothing matches “' + esc(q) + '”.</p>';
+      }
+    }
+    var sheet = document.querySelector('.sx-wrap');
+    if (!sheet) return;
+    var rows = sheet.querySelectorAll('.sx-t tbody tr:not(.tot), .sx-ldr li'), shown = 0, any = false;
+    var narrowing = words.length && sqResults.some(function (r) { return r.kind === 'Player' || r.kind === 'Game' || r.kind === 'Scout'; });
+    for (var i = 0; i < rows.length; i++) {
+      var hit = !narrowing || sqHas(rows[i].textContent, words);
+      rows[i].style.display = hit ? '' : 'none';
+      any = true; if (hit) shown++;
+    }
+    var cards = sheet.querySelectorAll('.sx-ldr');
+    for (var c = 0; c < cards.length; c++) {
+      var visible = false, lis = cards[c].querySelectorAll('li');
+      for (var k = 0; k < lis.length; k++) if (lis[k].style.display !== 'none') visible = true;
+      cards[c].style.display = narrowing && !visible ? 'none' : '';
+    }
+    var note = document.getElementById('sq-note');
+    if (!note) { note = document.createElement('p'); note.id = 'sq-note'; note.className = 'sq-note'; sheet.insertBefore(note, sheet.firstChild); }
+    note.hidden = !(narrowing && any);
+    note.innerHTML = narrowing && any ? 'Showing ' + shown + ' row' + (shown === 1 ? '' : 's') + ' matching “' + esc(q) + '”. <button data-a="sqClear">Show all</button>' : '';
+    var labels = sheet.querySelectorAll('.sx-t th, .sx-dl dt, .sx h2, .sx-ldr h3, .sx-kpis span');
+    for (var j = 0; j < labels.length; j++) {
+      var on = words.length && !narrowing && sqHas(labels[j].textContent, words);
+      if (on) labels[j].classList.add('sq-hit'); else labels[j].classList.remove('sq-hit');
+    }
+  }
+  // After jumping from the search: the stat's label (or players column) scrolled to and flashed.
+  function focusStatLabel(text) {
+    var all = document.querySelectorAll('.sx-wrap h2, .sx-wrap dt, .sx-wrap h3, .sx-wrap .sx-kpis span, .sx-wrap .lxs-pr .lab');
+    for (var i = 0; i < all.length; i++) {
+      if (labelText(all[i]).toLowerCase() === text.toLowerCase()) {
+        var el = all[i].closest('.sx-dl > div') || all[i].closest('.sx-kpis > div') || all[i].closest('.sx-ldr') || all[i].closest('.lxs-pr') || all[i];
+        el.scrollIntoView({ block: 'center' });
+        el.classList.add('sq-flash');
+        setTimeout(function () { el.classList.remove('sq-flash'); }, 2800);
+        return true;
+      }
+    }
+    return false;
+  }
+  function focusStatCol(k) {
+    var btn = document.querySelector('.sx-players th button[data-x="' + k + '"]');
+    if (!btn) return false;
+    var th = btn.parentNode, idx = th.cellIndex, table = th.closest('table'), box = table && table.closest('.tw');
+    var cells = [th];
+    for (var r = 0; r < table.rows.length; r++) if (table.rows[r].cells[idx]) cells.push(table.rows[r].cells[idx]);
+    cells.forEach(function (c) { c.classList.add('sq-col'); });
+    th.scrollIntoView({ block: 'center' });
+    if (box && box.scrollWidth > box.clientWidth) box.scrollLeft = Math.max(0, th.offsetLeft - box.clientWidth / 2);
+    setTimeout(function () { cells.forEach(function (c) { c.classList.add('sq-col-out'); }); }, 2200);
+    setTimeout(function () { cells.forEach(function (c) { c.classList.remove('sq-col', 'sq-col-out'); }); }, 3000);
+    return true;
+  }
+  function applyStatFocus() {
+    var fo = ui.statFocus;
+    if (!fo) return false;
+    ui.statFocus = null;
+    return fo.col ? focusStatCol(fo.col) : focusStatLabel(fo.label);
+  }
+  actions.sqGo = function (x) {
+    var r = sqResults[+x];
+    if (!r) return;
+    ui.statQ = ''; ui.sqOpen = false;
+    if (r.go) return go(r.go);
+    if (r.col) { ui.statView = r.view; ui.statSort = { k: r.col, dir: -1 }; ui.statFocus = { col: r.col }; return go('#stats/players'); }
+    ui.statFocus = { label: r.focus };
+    go('#stats/' + r.tab);
+  };
+  actions.sqOpen = function () {
+    ui.sqOpen = true; ui.sqAnim = true; sqIndex = null;
+    render();
+    ui.sqAnim = false;
+    var i = document.getElementById('stat-q'); if (i) i.focus();
+    setTimeout(function () { var el = document.querySelector('.hd-search.grow'); if (el) el.classList.remove('grow'); }, 300);
+  };
+  actions.sqClose = function () {
+    var el = document.querySelector('.hd-search');
+    function done() { ui.sqOpen = false; ui.statQ = ''; render(); }
+    if (el && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) { el.classList.add('shrink'); setTimeout(done, 170); } else done();
+  };
+  actions.sqClear = function () { ui.statQ = ''; var i = document.getElementById('stat-q'); if (i) i.value = ''; applyStatSearch(false); };
+  app.addEventListener('input', function (ev) {
+    if (ev.target.getAttribute && ev.target.getAttribute('data-statq')) { ui.statQ = ev.target.value; applyStatSearch(true); }
+  });
+  app.addEventListener('keydown', function (ev) {
+    if (!ev.target.getAttribute || !ev.target.getAttribute('data-statq')) return;
+    if (ev.key === 'Enter') { ev.preventDefault(); if (sqResults.length) actions.sqGo('0'); }
+    else if (ev.key === 'Escape') { ev.stopPropagation(); actions.sqClose(); }
+  });
+  app.addEventListener('focusin', function (ev) { if (ev.target.getAttribute && ev.target.getAttribute('data-statq') && ui.statQ) applyStatSearch(true); });
+  app.addEventListener('focusout', function (ev) {
+    if (!ev.target.getAttribute || !ev.target.getAttribute('data-statq')) return;
+    setTimeout(function () { var b = document.getElementById('sq-res'); if (b && document.activeElement !== ev.target) b.hidden = true; }, 200);
+  });
+
   function statTabs() {
     return [['overview', 'Overview'], ['team', 'Team'], ['players', 'Players'], ['goalies', 'Goalies'], ['possession', girls() ? 'Draws' : 'Faceoffs'],
       ['leaders', 'Leaders'], ['games', 'Game log'], ['opponents', 'Opponents']];
@@ -1529,7 +1720,7 @@
     var hp = (location.hash || '').slice(1).split('/'), tab = hp[1] || ui.statTab || 'overview', arg = hp[2] ? decodeURIComponent(hp.slice(2).join('/')) : '';
     if (!statTabs().some(function (t) { return t[0] === tab; })) tab = 'overview';
     ui.statTab = tab;
-    var h = [pageHead('Stats · ' + esc(season().name), backBtn('#home', 'Home'), '<button class="btn sm" data-a="printPage">Print</button>')];
+    var h = [pageHead(ui.sqOpen ? '' : 'Stats · ' + esc(season().name), backBtn('#home', 'Home'), searchBox() + '<button class="btn sm" data-a="printPage">Print</button>')];
     h.push('<div class="stat-bar no-print"><div class="seg stat-tabs lx-stat-tabs">' + statTabs().map(function (t) {
       return '<button class="' + (t[0] === tab ? 'on' : '') + '" data-a="go" data-x="#stats/' + t[0] + '">' + t[1] + '</button>';
     }).join('') + '</div>' + filterSelect() + '</div>');
@@ -1556,8 +1747,8 @@
     ps.forEach(function (x, k) { if (x.id === p.id) i = k; });
     var prev = i > 0 ? ps[i - 1] : null, next = i >= 0 && i < ps.length - 1 ? ps[i + 1] : null;
     var nav = (prev ? '<button class="btn sm" data-a="go" data-x="#player/' + prev.id + '">‹ ' + esc(jerseyOf(prev)) + '</button>' : '') +
-      (next ? '<button class="btn sm" data-a="go" data-x="#player/' + next.id + '">' + esc(jerseyOf(next)) + ' ›</button>' : '') + '<button class="btn sm" data-a="printPage">Print</button>';
-    var h = [pageHead(esc(pTag(p)), backBtn('#stats/' + (ui.statTab || 'players'), 'Stats'), nav)];
+      (next ? '<button class="btn sm" data-a="go" data-x="#player/' + next.id + '">' + esc(jerseyOf(next)) + ' ›</button>' : '') + searchBox() + '<button class="btn sm" data-a="printPage">Print</button>';
+    var h = [pageHead(ui.sqOpen ? '' : esc(pTag(p)), backBtn('#stats/' + (ui.statTab || 'players'), 'Stats'), nav)];
     if (ps.length > 1) h.push('<nav class="pl-rail no-print" aria-label="Players"><div class="pl-strip">' + ps.map(function (x) {
       return '<button data-a="go" data-x="#player/' + x.id + '" class="' + (x.id === p.id ? 'on' : '') + '"><b>' + esc(jerseyOf(x)) + '</b><small>' + esc(shortName(x)) + '</small></button>';
     }).join('') + '</div></nav>');
