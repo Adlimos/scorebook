@@ -521,3 +521,4 @@ html.testing .lx-game { height: calc(100vh - 2.4rem); height: calc(100dvh - 2.4r
   .lrg-hb > div { grid-template-columns: 5rem 1fr 1.6rem; } .lrg-hb small { display: none; }
 }
 @media print { .lrg-pf, .lrg-kpis div { break-inside: avoid; } }
+.lxs .lxs-hb + .sx-cols, .lxs .lxs-hb + h2 { margin-top: 1.1rem; }

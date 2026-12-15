@@ -1577,6 +1577,21 @@
         seen[t[0] + '|' + txt.toLowerCase()] = 1;
         out.push({ kind: t[1], label: txt, words: txt + ' ' + t[1], tab: t[0], focus: txt });
       }
+      // Each line of the By period table ("Shots by quarter"), and each penalty type ("Slashing").
+      var rows = box.querySelectorAll('.lrg-pt tbody td.l'), pword = (ctx.rules && ctx.rules.periods === 2) ? 'half' : 'quarter';
+      for (var r = 0; r < rows.length; r++) {
+        var lab = labelText(rows[r]) + ' by ' + pword;
+        if (seen[t[0] + '|' + lab.toLowerCase()]) continue;
+        seen[t[0] + '|' + lab.toLowerCase()] = 1;
+        out.push({ kind: t[1], label: lab, words: lab + ' period', tab: t[0], focus: 'By period' });
+      }
+      var hs = box.querySelectorAll('h2');
+      for (var k = 0; k < hs.length; k++) {
+        var ht = labelText(hs[k]);
+        if (!/by type$/.test(ht)) continue;
+        var list = hs[k].nextElementSibling, whos = list ? list.querySelectorAll('.who') : [];
+        for (var w = 0; w < whos.length; w++) out.push({ kind: t[1], label: labelText(whos[w]) + ' (' + ht.toLowerCase().replace(' by type', '') + ')', words: labelText(whos[w]) + ' penalty card', tab: t[0], focus: ht });
+      }
     });
     box.innerHTML = '';
     sqIndex = out;

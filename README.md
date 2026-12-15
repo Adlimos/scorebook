@@ -627,7 +627,24 @@ last 10, scrimmages): **Overview**, **Team** (record splits, goals by period, ga
 goals, faceoff/draw and clear %, close games, comebacks, runs), **Players** (per game, totals, shooting, ball &
 faceoffs, defense & goalies, Impact; sortable), **Goalies** (save % by game and by goalie), **Faceoffs** (or
 **Draws**), **Leaders**, **Game log** and **Opponents** (a scouting page per school with their scorers by number).
-Each player has a page with charts, splits, season highs, who they assist and who assists them, and a game log.
+The Team sheet also has every stat **by period** for the season (goals, shots, saves, ground balls, faceoffs, clears,
+man-up goals, penalty minutes, timeouts; the best period shaded), goals scored while ahead / level / behind, penalty
+kill (penalties with no man-down goal against), penalties by type and the most penalized players.
+Each player has a page with charts, splits, season highs, their share of the team's totals, goals while ahead / level /
+behind, penalties by type, who they assist and who assists them, and a game log.
+
+**Search** (the magnifier on Stats and player pages) finds players by name or number, games and scouting pages by
+opponent or date, and any stat: its index is read from the sheets themselves, so every number on them can be found
+("save %", "close games", "faceoffs by quarter", "slashing"). Enter opens the first result: a Players column is sorted
+and highlighted, anything else is scrolled to and flashed. On a sheet, typing a name narrows its lists.
+
+**Game report** (`#report/<id>`, also the saved file and print; `js/lax-report.js`): top performers (player of the game
+by Impact, top scorer, ground balls, caused turnovers, faceoffs or draws, the goalie), key numbers, the line score, a
+**scoring flow** chart (the margin after every goal, by period, with lead changes, ties and runs), **period by period**
+(goals bars and every stat per period), how the shots ended for both sides, the possession battle (faceoffs, turnovers,
+clears, shots on goal, man-up goals), who did what (points, ground balls, caused turnovers, faceoffs, Impact), the box
+score, assists, goalies with saves by period, their goals by number, penalties or cards with penalty kill, and the
+scoring order. The numbers come from `gameStory` in `js/lax-core.js` (tested). The live Box sheet stays compact.
 **Impact** sums up a player's game in one number: goals 1, assists 0.8, caused turnovers 0.8, saves 0.6, ground balls
 0.35, faceoff wins 0.25 (losses −0.2), draw controls 0.4; minus 0.15 a missed shot, 0.6 a turnover, 0.3 a goal
 against (goalies), 0.4 a penalty minute, 1 a yellow card and 3 a red.

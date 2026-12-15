@@ -45,6 +45,7 @@
       }
     });
     (g.events || []).forEach(function (e) { if (e.t === 'goal' && e.tm !== 'them' && e.fp) d.fpg++; });
+    d.st = X.gameStory(g, c);
     // The goalie of record: in goal for the most periods (the starter on a tie).
     var most = -1;
     Object.keys(c.goalies).forEach(function (id) {
@@ -56,7 +57,7 @@
 
   function blankPlayer() {
     return { gp: 0, line: X.emptyLine(), games: [], impSum: 0, byQ: [], ot: 0, firsts: 0, gwg: 0, hat: 0, multi: 0, unast: 0,
-      astTo: {}, astBy: {}, highs: {}, gk: null };
+      astTo: {}, astBy: {}, highs: {}, gk: null, penTypes: {}, state: { ahead: 0, level: 0, behind: 0 } };
   }
 
   /*
@@ -68,6 +69,7 @@
    *   opponents: [{ name, games, rec, gf, ga, nums: jersey -> goals }]
    *   conn: [{ a (passer), p (scorer), n }], most first
    */
+  function ctx_girls(r) { return X.isGirls(r); }
   function compute(games, players) {
     var D = games.slice().sort(byDate).map(gameDetail), P = {};
     (players || []).forEach(function (p) { P[p.id] = blankPlayer(); });
@@ -75,8 +77,12 @@
       n: D.length, rec: emptyRec(), home: emptyRec(), away: emptyRec(), last5: emptyRec(), streak: '', gf: 0, ga: 0, line: X.emptyLine(),
       per: { us: [], them: [], n: [] }, otG: { us: 0, them: 0, n: 0 }, fo: { w: 0, l: 0 }, draws: { w: 0, l: 0 }, clears: { y: 0, n: 0 }, oppSog: 0,
       emoUp: 0, emoDown: 0, fpg: 0, unast: 0, oneGoal: emptyRec(), bigW: 0, bigL: 0, otRec: emptyRec(), leadHalf: emptyRec(), trailHalf: emptyRec(), tiedHalf: emptyRec(),
-      first: emptyRec(), oppFirst: emptyRec(), comebacks: 0, blown: 0, changes: 0, ties: 0, runUs: null, runThem: null, toUs: 0, toThem: 0, shutPer: 0, pers: 0
+      first: emptyRec(), oppFirst: emptyRec(), comebacks: 0, blown: 0, changes: 0, ties: 0, runUs: null, runThem: null, toUs: 0, toThem: 0, shutPer: 0, pers: 0,
+      // From each game's story (lax-core gameStory): every stat by period (regulation periods, then all overtime as one),
+      // goals while ahead / level / behind, penalty kill, penalties by type, and different scorers.
+      pp: [], ppOT: null, ppN: [], otN: 0, state: { ahead: 0, level: 0, behind: 0 }, pk: { pens: 0, ga: 0, killed: 0 }, penTypes: {}, scorers: 0
     };
+    function addP(a, b) { var o = {}, k; for (k in b) o[k] = (a ? a[k] : 0) + b[k]; return o; }
     var conn = {};
     D.forEach(function (d, k) {
       var c = d.c, r = c.rules, n = r.periods || 4;
@@ -104,6 +110,24 @@
       if (d.run.us && (!T.runUs || d.run.us > T.runUs.n)) T.runUs = { n: d.run.us, d: d };
       if (d.run.them && (!T.runThem || d.run.them > T.runThem.n)) T.runThem = { n: d.run.them, d: d };
       T.toUs += c.timeouts.us.length; T.toThem += c.timeouts.them.length;
+      var st = d.st, hadOT = false;
+      st.periods.forEach(function (x, i) {
+        if (!r.openEnded && i >= n) { T.ppOT = addP(T.ppOT, x); hadOT = true; return; }
+        T.pp[i] = addP(T.pp[i], x); T.ppN[i] = (T.ppN[i] || 0) + 1;
+      });
+      if (hadOT) T.otN++;
+      ['ahead', 'level', 'behind'].forEach(function (k) { T.state[k] += st.state[k]; });
+      T.pk.pens += st.pk.pens; T.pk.ga += st.pk.ga; T.pk.killed += st.pk.killed; T.scorers += st.scorers;
+      st.pens.forEach(function (x) {
+        var k = x.w || (ctx_girls(r) ? { g: 'Green card', y: 'Yellow card', r: 'Red card' }[x.v] || 'Card' : 'Not recorded'), m = ctx_girls(r) ? 0 : +x.v || 0;
+        var t = T.penTypes[k] || (T.penTypes[k] = { n: 0, min: 0, who: {} }); t.n++; t.min += m;
+        if (x.p) { t.who[x.p] = (t.who[x.p] || 0) + 1; var ps = P[x.p] || (P[x.p] = blankPlayer()), pt = ps.penTypes[k] || (ps.penTypes[k] = { n: 0, min: 0 }); pt.n++; pt.min += m; }
+      });
+      c.flow.forEach(function (f) {
+        if (f.tm !== 'us' || !f.p) return;
+        var m = (f.us - 1) - f.them, ps = P[f.p] || (P[f.p] = blankPlayer());
+        ps.state[m > 0 ? 'ahead' : m < 0 ? 'behind' : 'level']++;
+      });
 
       var played = {};
       (d.g.roster || []).forEach(function (p) { played[p.id] = true; });
@@ -447,6 +471,44 @@
   // =====================================================================================
   // Team
   // =====================================================================================
+  // Every stat by period over the season (sums from each game's story), the best period for each line shaded.
+  function periodTable(T, ctx) {
+    var cols = T.pp.map(function (x, i) { return { lab: periodName(ctx, i), x: x, n: T.ppN[i] }; });
+    if (T.ppOT) cols.push({ lab: 'OT', x: T.ppOT, n: T.otN });
+    if (!cols.length) return '';
+    var tot = null; cols.forEach(function (c) { tot = tot ? (function () { var o = {}; for (var k in tot) o[k] = tot[k] + c.x[k]; return o; })() : c.x; });
+    function frac(m, a, f) { return { v: a ? m / a : null, show: a ? f : '–' }; }
+    var rows = [
+      ['Goals', function (p) { return { v: p.g, show: p.g }; }], ['Goals against', function (p) { return { v: p.ga, show: p.ga }; }, true],
+      ['Shots', function (p) { return { v: p.sh, show: p.sh }; }], ['Shots on goal', function (p) { return { v: p.sog, show: p.sog }; }],
+      ['Shooting %', function (p) { return frac(p.g, p.sh, pcs(ratio(p.g, p.sh))); }],
+      ['Saves', function (p) { return { v: p.sv, show: p.sv }; }], ['Save %', function (p) { return frac(p.sv, p.sv + p.ga, sv3(p.sv, p.ga)); }],
+      ['Ground balls', function (p) { return { v: p.gb, show: p.gb }; }], ['Caused turnovers', function (p) { return { v: p.ct, show: p.ct }; }],
+      ['Turnovers', function (p) { return { v: p.to, show: p.to }; }, true],
+      ctx.girls ? ['Draws', function (p) { return frac(p.dcw, p.dcw + p.dcl, wm(p.dcw, p.dcl) + ' <small>' + pcs(ratio(p.dcw, p.dcw + p.dcl)) + '</small>'); }]
+        : ['Faceoffs', function (p) { return frac(p.fow, p.fow + p.fol, wm(p.fow, p.fol) + ' <small>' + pcs(ratio(p.fow, p.fow + p.fol)) + '</small>'); }],
+      ['Clears', function (p) { return frac(p.cly, p.cly + p.cln, p.cly + '/' + (p.cly + p.cln) + ' <small>' + pcs(ratio(p.cly, p.cly + p.cln)) + '</small>'); }],
+      ['Man-up goals', function (p) { return { v: p.emog, show: p.emog }; }], ['Man-down goals against', function (p) { return { v: p.emoga, show: p.emoga }; }, true],
+      ctx.girls ? ['Cards', function (p) { return { v: p.cards, show: p.cards }; }, true] : ['Penalty minutes', function (p) { return { v: p.pim, show: p.pim ? X.fmtMin(p.pim) : '0:00' }; }, true],
+      ['Timeouts (ours)', function (p) { return { v: null, show: p.toUs }; }], ['Timeouts (theirs)', function (p) { return { v: null, show: p.toThem }; }]
+    ];
+    var h = '<div class="tw"><table class="sx-t lrg-pt"><thead><tr><th class="l"></th>' + cols.map(function (c) { return '<th>' + c.lab + '</th>'; }).join('') + '<th>Season</th></tr></thead><tbody>';
+    rows.forEach(function (r) {
+      var vals = cols.map(function (c) { return r[1](c.x); }), best = null;
+      vals.forEach(function (v) { if (ok(v.v) && (best === null || (r[2] ? v.v < best : v.v > best))) best = v.v; });
+      var nums = vals.filter(function (v) { return ok(v.v); }), same = nums.every(function (v) { return v.v === nums[0].v; });
+      h += '<tr><td class="l">' + r[0] + '</td>' + vals.map(function (v) { return '<td' + (!same && ok(v.v) && v.v === best ? ' class="best"' : '') + '>' + v.show + '</td>'; }).join('') + '<td class="b">' + r[1](tot).show + '</td></tr>';
+    });
+    return h + '</tbody></table></div><p class="sx-foot">Season totals in each period (overtime together). Shaded: the best period for each line.</p>';
+  }
+  function penTypeList(types, ctx, girls) {
+    var keys = Object.keys(types).sort(function (a, b) { return types[b].n - types[a].n; });
+    if (!keys.length) return '<p class="sx-none">None yet.</p>';
+    return hbars(keys.slice(0, 8).map(function (k) {
+      var t = types[k];
+      return { v: t.n, label: esc(k), show: t.n + (girls || !t.min ? '' : ' <small>' + X.fmtMin(t.min) + '</small>') };
+    }), 'c');
+  }
   function teamSheet(S, ctx) {
     var T = S.team, n = T.n, l = T.line, D = S.details, h = [];
     if (!n) return none(ctx, 'Team');
@@ -461,6 +523,7 @@
     T.per.us.forEach(function (v, i) { cols.push({ lab: periodName(ctx, i), us: v / T.per.n[i], th: T.per.them[i] / T.per.n[i] }); });
     if (T.otG.n) cols.push({ lab: 'OT', us: T.otG.us / T.otG.n, th: T.otG.them / T.otG.n, note: T.otG.n + ' game' + (T.otG.n > 1 ? 's' : '') });
     h.push(h2('Goals by ' + ((ctx.rules && ctx.rules.periods) === 2 ? 'half' : 'quarter'), 'average a game') + periodBars(cols, ctx));
+    h.push(h2('By period', 'every stat, all season') + periodTable(T, ctx));
     h.push(h2('Game by game', 'goal difference · wins up, losses down') + marginBars(D, ctx));
     var labs = D.map(function (d) { return shortOpp(d.g); });
     h.push('<div class="sx-cols"><div>' + h2('Goals by game') + lineChart(labs, [
@@ -478,12 +541,15 @@
       ['Shooting %', pcs(ratio(l.g, l.sh)), 'goals ÷ shots'], ['On-goal %', pcs(ratio(l.sog, l.sh)), 'shots on goal ÷ shots'],
       ['Finishing on goal', pcs(ratio(l.g, l.sog)), 'goals ÷ shots on goal (their save % is the rest)'],
       ['Assisted goals', pcs(ratio(l.a, l.g)), l.a + ' of ' + l.g], ['Unassisted goals', String(T.unast)],
+      ['Different scorers / game', per(T.scorers, n)],
+      ['Goals while ahead', String(T.state.ahead)], ['Goals while level', String(T.state.level)], ['Goals while behind', String(T.state.behind)],
       ['Man-up goals', T.emoUp + ' <small>' + per(T.emoUp, n) + ' a game</small>'],
       ctx.girls ? ['Free-position goals', T.fpg + ' <small>of ' + l.fpa + ' tries</small>'] : null,
       ['Off the post', String(l.post)], ['Blocked', String(l.blk)]
     ]) + '</div>');
     h.push('<div>' + h2('How our shots ended') + mix([[l.g, 'o-g', 'Goal'], [l.sog - l.g, 'o-sv', 'Saved'], [l.wide, 'o-w', 'Wide'], [l.post, 'o-p', 'Post'], [l.blk, 'o-b', 'Blocked']], 'No shots yet.') +
       h2('How our goals came') + mix([[l.a, 'o-g', 'Assisted'], [T.unast, 'o-sv', 'Unassisted']], 'No goals yet.') +
+      mix([[T.state.ahead, 'o-g', 'While ahead'], [T.state.level, 'o-w', 'While level'], [T.state.behind, 'o-sv', 'While behind']], '') +
       mix([[l.g - T.emoUp - (ctx.girls ? T.fpg : 0), 'o-g', 'Even strength'], [T.emoUp, 'o-up', 'Man-up']].concat(ctx.girls ? [[T.fpg, 'o-fp', 'Free position']] : []), '') +
       h2('Where the goals come from', 'share of our goals') + mix(rosterRows(S, ctx).filter(function (r) { return r.s.line.g; }).sort(function (a, b) { return b.s.line.g - a.s.line.g; }).slice(0, 6)
         .map(function (r, i) { return [r.s.line.g, 'o-s' + i, '#' + ctx.jersey(r.p) + ' ' + ctx.name(r.p)]; }).concat([[l.g - top6(S, ctx), 'o-rest', 'Everyone else']]), 'No goals yet.') + '</div></div>');
@@ -517,11 +583,17 @@
     ]) + '</div>');
     h.push('<div>' + h2(ctx.girls ? 'Cards' : 'Penalties') + dl(ctx.girls ? [
       ['Cards', String(l.gc + l.yc + l.rc), per(l.gc + l.yc + l.rc, n) + ' a game'], ['Green', String(l.gc)], ['Yellow', String(l.yc)], ['Red', String(l.rc)],
-      ['Man-down goals allowed', String(T.emoDown)]
+      ['Man-down goals allowed', String(T.emoDown)],
+      ['Cards killed', T.pk.pens ? T.pk.killed + '/' + T.pk.pens + ' <small>' + pcs(ratio(T.pk.killed, T.pk.pens)) + '</small>' : '—', 'yellow and red cards with no goal against']
     ] : [
       ['Penalties / game', per(l.pen, n)], ['Penalty minutes / game', X.fmtMin(l.pim / n)], ['Penalty minutes', X.fmtMin(l.pim)],
+      ['Penalty kill', T.pk.pens ? T.pk.killed + '/' + T.pk.pens + ' <small>' + pcs(ratio(T.pk.killed, T.pk.pens)) + '</small>' : '—', 'penalties with no man-down goal against'],
       ['Man-down goals allowed', String(T.emoDown), 'their goals while we were a player down'], ['Man-up goals', String(T.emoUp)]
-    ]) + h2('Assist connections', 'passer → scorer') + connList(S.conn.slice(0, 8), ctx) + '</div></div>');
+    ]) + h2(ctx.girls ? 'Cards by type' : 'Penalties by type') + penTypeList(T.penTypes, ctx, ctx.girls) +
+      h2('Most ' + (ctx.girls ? 'carded' : 'penalized')) + (function () {
+        var rows = rosterRows(S, ctx).filter(function (r) { return r.s.line.pen; }).sort(function (a, b) { return b.s.line.pen - a.s.line.pen || b.s.line.pim - a.s.line.pim; }).slice(0, 5);
+        return rows.length ? hbars(rows.map(function (r) { return { v: r.s.line.pen, label: pTag(ctx, r.p), show: r.s.line.pen + (ctx.girls ? '' : ' <small>' + X.fmtMin(r.s.line.pim) + '</small>'), attrs: link(ctx, '#player/' + r.p.id) }; }), 'c') : '<p class="sx-none">None yet.</p>';
+      })() + h2('Assist connections', 'passer → scorer') + connList(S.conn.slice(0, 8), ctx) + '</div></div>');
 
     h.push(h2('Opponents', 'tap one for scouting') + oppTable(S, ctx));
     h.push(h2('Team highs', 'single game') + teamHighs(S, ctx));
@@ -895,8 +967,16 @@
       ['Finishing on goal', pcs(ratio(l.g, l.sog)), 'goals ÷ shots on goal'], ['Man-up goals', String(l.emog)], ['Unassisted goals', String(s.unast)],
       gl ? ['Free-position goals', l.fpg + ' <small>of ' + l.fpa + '</small>'] : null
     ]) + '</div><div>' + h2('Goals by period') + '<div class="sx-perq">' + byq + '</div>' + dl([
-      ['First goal of the game', String(s.firsts)], ['Game-winning goals', String(s.gwg)], ['Hat tricks', String(s.hat), '3+ goals'], ['Multi-point games', String(s.multi), '2+ points']
+      ['First goal of the game', String(s.firsts)], ['Game-winning goals', String(s.gwg)], ['Hat tricks', String(s.hat), '3+ goals'], ['Multi-point games', String(s.multi), '2+ points'],
+      ['Goals while ahead', String(s.state.ahead)], ['Goals while level', String(s.state.level)], ['Goals while behind', String(s.state.behind)]
     ]) + '</div></div>');
+    // Share of the team's totals (games they played and the ones they didn't count alike: the season's team totals).
+    var TL = S.team.line;
+    h.push(h2('Share of the team', 'their part of the team’s season totals') + '<div class="sx-cols"><div>' +
+      pctRow('G', l.g, TL.g) + pctRow('A', l.a, TL.a) + pctRow('PTS', X.pts(l), X.pts(TL)) + pctRow('SH', l.sh, TL.sh) + '</div><div>' +
+      pctRow('GB', l.gb, TL.gb) + pctRow('CT', l.ct, TL.ct) + pctRow('TO', l.to, TL.to) +
+      (gl ? pctRow('DC', l.dc, TL.dc) : pctRow('FOW', l.fow, TL.fow)) + (G ? pctRow('SV', l.sv, TL.sv) : '') + '</div></div>');
+    if (Object.keys(s.penTypes).length) h.push(h2(gl ? 'Cards by type' : 'Penalties by type') + penTypeList(s.penTypes, ctx, gl));
     // The ball and connections.
     var to = Object.keys(s.astTo).sort(function (a, b) { return s.astTo[b] - s.astTo[a]; }), by = Object.keys(s.astBy).sort(function (a, b) { return s.astBy[b] - s.astBy[a]; });
     h.push('<div class="sx-cols"><div>' + h2('The ball') + dl([
