@@ -10,29 +10,39 @@ rules_version = '2';
 //   { role: 'player' }                         old format, basketball only (no role = full access)
 //   { teams: { blax: 'player' } }              boys' lacrosse only
 //   { teams: { bball: 'full', blax: 'view' } } both
-// Roles: 'full' (or none), 'view' (view only: coaches on a laptop; can read everything and edit the
-// roster and schedule, nothing else) and 'player' (can read everything and change nothing).
+// Roles: 'full' (or none), 'manager' (full, and approves the team's players, below), 'view' (view only:
+// coaches on a laptop; can read everything and edit the roster and schedule, nothing else) and 'player'
+// (can read everything and change nothing).
+//
+// Team managers approve players without the project owner: books/{book}/members/{email} lets that email
+// open that one team as a player. A manager (or a full account) of the team adds one when they type a
+// player's email on the roster and removes it when the player or email goes. Members can only ever be
+// players, only of that team, and can't add anyone. Managers themselves are added by the project owner
+// in access/ (teams: { blax: 'manager' }).
 service cloud.firestore {
   match /databases/{database}/documents {
+    function signedIn() { return request.auth != null && request.auth.token.email_verified == true; }
     function email() { return request.auth.token.email.lower(); }
-    function onList() {
-      return request.auth != null
-        && request.auth.token.email_verified == true
-        && exists(/databases/$(database)/documents/access/$(email()));
-    }
+    function onList() { return signedIn() && exists(/databases/$(database)/documents/access/$(email())); }
     function entry() { return get(/databases/$(database)/documents/access/$(email())).data; }
+    function isMember(book) { return signedIn() && exists(/databases/$(database)/documents/books/$(book)/members/$(email())); }
     function teamOf(book) {
       return book == 'dalton' ? 'bball' : book == 'dalton-blax' ? 'blax' : book == 'dalton-glax' ? 'glax' : '';
     }
-    // This account's role on the book's team, or null if it can't open that team.
-    function roleIn(book) {
-      let e = entry();
+    // This account's role on the book's team from the access list, or null if the list doesn't give it that team.
+    function listedRole(book) {
       let t = teamOf(book);
-      return t == '' ? null
-        : ('teams' in e) ? e.teams.get(t, null)
-        : (t == 'bball' ? e.get('role', '') : null);
+      return t == '' || !onList() ? null
+        : ('teams' in entry()) ? entry().teams.get(t, null)
+        : (t == 'bball' ? entry().get('role', '') : null);
     }
-    function allowed(book) { return onList() && roleIn(book) != null; }
+    // Its role on the team: the access list's, else 'player' when a manager approved it, else null (can't open it).
+    function roleIn(book) {
+      let r = listedRole(book);
+      return r != null ? r : (teamOf(book) != '' && isMember(book) ? 'player' : null);
+    }
+    function allowed(book) { return roleIn(book) != null; }
+    function canManage(book) { return listedRole(book) in ['', 'full', 'manager']; }
     function canWrite(book) { return allowed(book) && !(roleIn(book) in ['view', 'player']); }
     // Everyone but a player account (coaches may edit the roster and schedule, and keep backups).
     function canEditRecord(book) { return allowed(book) && roleIn(book) != 'player'; }
@@ -79,6 +89,20 @@ service cloud.firestore {
       allow create: if canWrite(book);
       allow update: if canWrite(book) && (!lockedGame() || onlyPublishing());
       allow delete: if canWrite(book) && !lockedGame();
+    }
+    // Players a manager approved (see the top). Each person can read their own entry (that's how the app
+    // learns it may open the team); the team's managers can see, add and remove them. An entry is always
+    // { role: 'player', name, by: the manager's email, at: time in ms }.
+    function memberShape() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['role', 'name', 'by', 'at']) && d.role == 'player' && d.by == email()
+        && d.get('name', '') is string && d.get('name', '').size() <= 80 && d.at is int;
+    }
+    match /books/{book}/members/{address} {
+      allow get: if (signedIn() && email() == address) || canManage(book);
+      allow list: if canManage(book);
+      allow create, update: if canManage(book) && memberShape() && address == address.lower() && address.matches('^[^@/ ]+@[^@/ ]+$');
+      allow delete: if canManage(book);
     }
     // Automatic backups of the record: tablets can add and refresh them, never delete them.
     match /books/{book}/history/{id} {

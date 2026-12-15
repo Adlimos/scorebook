@@ -34,6 +34,23 @@
     return games.filter(function (g) { return g.seasonId === meta.currentSeasonId; })
       .sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : (b.created || 0) - (a.created || 0); });
   }
+  // Who has played in goal / taken faceoffs or draws in this season's games (most first). The roster has no
+  // position field: the games already show who does what, so the goalie and faceoff lists put those players first.
+  function roleCounts(t) {
+    var n = {};
+    seasonGames().forEach(function (g) {
+      var seen = {};
+      if (t === 'goalie' && g.goalie) seen[g.goalie] = 1;
+      (g.events || []).forEach(function (e) { if (e.t === t && e.tm === 'us' && e.p) seen[e.p] = 1; });
+      Object.keys(seen).forEach(function (id) { n[id] = (n[id] || 0) + 1; });
+    });
+    return n;
+  }
+  function byRole(list, t) {
+    var n = roleCounts(t);
+    return list.filter(function (p) { return n[p.id]; }).sort(function (a, b) { return n[b.id] - n[a.id]; })
+      .concat(list.filter(function (p) { return !n[p.id]; }));
+  }
   function seasonFinals() { return seasonGames().filter(function (g) { return g.status === 'final' && g.type !== 'scrimmage'; }); }
   function isReleased(g) { return !!(g && meta.released && meta.released[g.id]); }
   function releasedOnly(list) { return playerAcct ? list.filter(isReleased) : list; }
@@ -46,7 +63,6 @@
   // A player in a game: today's roster first, then the game's own copy (a player since removed).
   function gp(g, id) { return player(id) || find(g && g.roster, id) || null; }
   function gTag(g, id) { var p = gp(g, id); return p ? pTag(p) : 'Player'; }
-  var POS = [['A', 'Attack'], ['M', 'Midfield'], ['FO', 'Faceoff'], ['LSM', 'Long-stick midfield'], ['D', 'Defense'], ['G', 'Goalie']];
   var oppBadge = L.oppBadge;
   function girls(g) { return X.isGirls(g ? g.rules : meta.settings.rules); }
   function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
@@ -200,11 +216,11 @@
   }
 
   // ---------- sign-in, access and sync (the same as basketball: js/cloud.js) ----------
-  var syncing = false, gate = null, syncState = 'synced', viewer = false, playerAcct = false, myTeams = {};
+  var syncing = false, gate = null, syncState = 'synced', viewer = false, playerAcct = false, myTeams = {}, myRole = '';
   function multiTeam() { return Teams.keys(myTeams).length > 1; }
   function otherTeams() { return Teams.keys(myTeams).filter(function (k) { return k !== Teams.here; }); }
   function applyRole(role) {
-    viewer = role === 'view' || role === 'player'; playerAcct = role === 'player';
+    myRole = role || ''; viewer = role === 'view' || role === 'player'; playerAcct = role === 'player';
     Cloud.setReadOnly(playerAcct ? 'player' : viewer);
     document.documentElement.classList.toggle('viewer', viewer);
     document.documentElement.classList.toggle('player', playerAcct);
@@ -532,18 +548,19 @@
       if (!ps.length) h.push('<p class="note">No players on the roster yet.</p>');
       else h.push('<ul class="games roster-view">' + ps.map(function (p) {
         return '<li><button data-a="go" data-x="#player/' + p.id + '"><span class="rv-num">' + esc(jerseyOf(p)) + '</span><span class="op">' + esc(fullName(p)) +
-          (p.pos ? '<small>' + esc(posName(p.pos)) + '</small>' : '') + '</span><span class="rv-go">Stats ›</span></button></li>';
+'</span><span class="rv-go">Stats ›</span></button></li>';
       }).join('') + '</ul>');
       return h.join('') + '</div>';
     }
-    if (!ps.length) h.push('<p class="note">No players yet. Add each player once below: jersey, name, position (G for goalies: the goalie list on New game comes from it).</p>');
-    h.push('<ul class="roster lx-roster">');
+    if (!ps.length) h.push('<p class="note">No players yet. Add each player once below: jersey and name (and their school email, so they can sign in).</p>');
+    if (canManage()) { loadMembers(); h.push(accessNote()); }
+    h.push('<ul class="roster lx-roster' + (canManage() ? ' managed' : '') + '">');
     ps.forEach(function (p) {
       h.push('<li><input class="rn" value="' + esc(p.num) + '" placeholder="–" maxlength="2" inputmode="numeric" data-edit="num" data-x="' + p.id + '" aria-label="Jersey">' +
         '<input class="rf" value="' + esc(p.first) + '" data-edit="first" data-x="' + p.id + '" aria-label="First name">' +
         '<input class="rl" value="' + esc(p.last) + '" data-edit="last" data-x="' + p.id + '" aria-label="Last name">' +
-        posSelect(p.pos, 'data-edit="pos" data-x="' + p.id + '"') +
-        '<input class="re" type="email" value="' + esc(p.email || '') + '" data-edit="email" data-x="' + p.id + '" placeholder="School email (for My stats)" autocomplete="off" aria-label="School email">' +
+        '<input class="re" type="email" value="' + esc(p.email || '') + '" data-edit="email" data-x="' + p.id + '" placeholder="' + (canManage() ? 'School email (lets them sign in)' : 'School email (for My stats)') + '" autocomplete="off" aria-label="School email">' +
+        (canManage() ? accessChip(p) : '') +
         '<button class="btn sm danger' + (ui.tt === 'rm' + p.id ? ' armed' : '') + '" data-a="rmPlayer" data-x="' + p.id + '">' + (ui.tt === 'rm' + p.id ? 'Confirm' : 'Remove') + '</button></li>');
     });
     h.push('</ul>');
@@ -553,35 +570,121 @@
       '<div class="fld xs"><label for="np-num">Jersey</label><input id="np-num" maxlength="2" inputmode="numeric"></div>' +
       '<div class="fld"><label for="np-first">First name</label><input id="np-first" autocomplete="off"></div>' +
       '<div class="fld"><label for="np-last">Last name</label><input id="np-last" autocomplete="off"></div>' +
-      '<div class="fld xs" style="flex-basis:9rem"><label for="np-pos">Position</label>' + posSelect('', 'id="np-pos"') + '</div>' +
       '<div class="fld"><label for="np-email">School email</label><input id="np-email" type="email" autocomplete="off"></div>' +
       '<div class="fld xs"><span class="lab">&nbsp;</span><button class="btn pri" data-a="rosterAdd">Add</button></div></form>');
     h.push('</div></div>');
     return h.join('');
   };
-  function posName(k) { for (var i = 0; i < POS.length; i++) if (POS[i][0] === k) return POS[i][1]; return k || ''; }
-  function posSelect(v, attrs) {
-    return '<select class="rp" ' + attrs + ' aria-label="Position"><option value="">Pos.</option>' + POS.map(function (x) {
-      return '<option value="' + x[0] + '"' + (v === x[0] ? ' selected' : '') + '>' + x[0] + ' · ' + x[1] + '</option>';
-    }).join('') + '</select>';
-  }
   actions.rosterToggle = function () { var ps = seasonPlayers(); ui.rosterOpen = !(ui.rosterOpen === undefined ? !ps.length : ui.rosterOpen); render(); };
   actions.rosterAdd = function () {
     function v(id) { var el = document.getElementById(id); return el ? el.value.trim() : ''; }
-    var p = { id: uid(), seasonId: meta.currentSeasonId, num: v('np-num').replace(/\D/g, ''), first: v('np-first'), last: v('np-last'), pos: v('np-pos'), email: v('np-email').toLowerCase() };
+    var p = { id: uid(), seasonId: meta.currentSeasonId, num: v('np-num').replace(/\D/g, ''), first: v('np-first'), last: v('np-last'), email: v('np-email').toLowerCase() };
     if (!p.first && !p.last && !p.num) { toast('Enter a name or a jersey number.'); return; }
     if (p.num && seasonPlayers().some(function (x) { return x.num === p.num; })) { toast('#' + p.num + ' is already on the roster.'); return; }
     meta.players.push(p);
     saveMeta();
+    if (p.email) approve(p.email, fullName(p));
     ui.rosterOpen = true;
     render();
     var f = document.getElementById('np-num'); if (f) f.focus();
   };
   actions.rmPlayer = function (x) {
     if (ui.tt !== 'rm' + x) { ui.tt = 'rm' + x; return render(); }
+    var gone = player(x), mail = gone && gone.email;
     meta.players = meta.players.filter(function (p) { return p.id !== x; });
     markGone(x); ui.tt = null; saveMeta(); render();
+    if (mail) revokeIfUnused(mail);
   };
+
+  // ---------- Team access: managers approve players by their roster emails ----------
+  // A manager (or a full account) of this team approves a player by typing their email on the roster: the app
+  // adds them to the team's member list (Cloud.setMember; firestore.rules), which lets that email sign in to this
+  // team as a player. Removing the player, or changing the email, takes the old one off. View-only and player
+  // accounts see none of this. In test mode and the sandbox (no cloud) nothing is sent; the chips say so.
+  function canManage() { return !viewer && !playerAcct && (myRole === '' || myRole === 'manager'); }
+  function cloudOn() { return Cloud.configured() && !!Cloud.currentUser() && !testMode; }
+  function emailOk(e) { return /^[^@\s\/]+@[^@\s\/]+\.[^@\s\/]+$/.test(e || ''); }
+  var members = { loaded: false, loading: false, list: {}, busy: {}, err: {}, failed: '' };
+  function loadMembers(force) {
+    if (!cloudOn() || !canManage() || members.loading || (members.loaded && !force)) return;
+    members.loading = true;
+    Cloud.listMembers(function (err, list) {
+      members.loading = false;
+      if (err) { members.failed = err.message || String(err); members.loaded = true; return refreshAccess(); }
+      members.failed = ''; members.loaded = true; members.list = {};
+      list.forEach(function (m) { members.list[m.email] = m; });
+      // Anyone on the roster with an email who isn't approved yet (typed on another tablet, or before this
+      // existed) is approved now. Removing never happens on its own: only when a player or email is taken off.
+      meta.players.forEach(function (p) { if (p.email && emailOk(p.email) && !members.list[p.email]) approve(p.email, fullName(p)); });
+      refreshAccess();
+    });
+  }
+  function refreshAccess() { if (!gate && (route.name === 'roster' || route.name === 'settings')) refresh(); }
+  function approve(email, name) {
+    email = String(email || '').trim().toLowerCase();
+    if (!canManage() || !emailOk(email) || !cloudOn() || members.busy[email]) return;
+    members.busy[email] = true; delete members.err[email];
+    Cloud.setMember(email, name, function (err) {
+      delete members.busy[email];
+      if (err) members.err[email] = err.code === 'permission-denied' ? 'The database refused: is this account a manager of the team?' : (err.message || String(err));
+      else members.list[email] = { email: email, name: name, by: ((Cloud.currentUser() || {}).email || '').toLowerCase(), at: Date.now() };
+      refreshAccess();
+    });
+    refreshAccess();
+  }
+  function revokeIfUnused(email) {
+    email = String(email || '').trim().toLowerCase();
+    if (!email || !canManage() || !cloudOn()) return;
+    if (meta.players.some(function (p) { return (p.email || '') === email; })) return;   // still someone's email
+    Cloud.removeMember(email, function (err) { if (!err) delete members.list[email]; refreshAccess(); });
+  }
+  function accessNote() {
+    return '<p class="note acc-note"><b>Sign-in:</b> typing a player’s school email approves it for ' + esc(TEAM.label.toLowerCase()) +
+      ': they can sign in and see the team’s games and stats (and their own My stats), and can’t change anything. Removing the player or the email takes it away.' +
+      (!Cloud.configured() ? ' <i>Sandbox: nothing is sent, so the chips only show what would happen.</i>' : testMode ? ' <i>Test mode: nothing is sent.</i>' : '') + '</p>';
+  }
+  function accessChip(p) {
+    var e = (p.email || '').trim().toLowerCase(), c, t, a = '';
+    if (!e) { c = 'none'; t = 'No email: can’t sign in'; }
+    else if (!emailOk(e)) { c = 'bad'; t = 'Check the email'; }
+    else if (!cloudOn()) { c = 'ok'; t = Cloud.configured() ? 'Test mode: not sent' : 'Would be approved'; }
+    else if (members.busy[e]) { c = 'wait'; t = 'Approving…'; }
+    else if (members.list[e]) { c = 'ok'; t = 'Can sign in'; }
+    else if (members.err[e]) { c = 'bad'; t = 'Not approved: tap to retry'; a = ' data-a="approveRetry" data-x="' + esc(p.id) + '" title="' + esc(members.err[e]) + '"'; }
+    else if (members.failed) { c = 'bad'; t = 'Couldn’t check'; }
+    else { c = 'wait'; t = members.loaded ? 'Not approved yet' : 'Checking…'; }
+    return '<span class="acc ' + c + '"' + a + '>' + (c === 'ok' ? '✓ ' : c === 'bad' ? '⚠ ' : '') + t + '</span>';
+  }
+  actions.approveRetry = function (x) { var p = player(x); if (p) approve(p.email, fullName(p)); };
+  actions.rmMember = function (x) {
+    if (ui.tt !== 'rmm' + x) { ui.tt = 'rmm' + x; return render(); }
+    ui.tt = null;
+    Cloud.removeMember(x, function (err) { if (err) toast('Couldn’t remove: ' + (err.message || err)); else delete members.list[x]; refreshAccess(); });
+  };
+  actions.reloadMembers = function () { loadMembers(true); refreshAccess(); };
+  // Settings → Team access: who's approved, and how managers are added.
+  function accessSection() {
+    if (!canManage()) return '';
+    loadMembers();
+    var h = ['<h2>Team access</h2>'];
+    h.push('<p class="note">' + (myRole === 'manager' ? 'You’re a <b>manager</b> of ' + esc(TEAM.label.toLowerCase()) + '.' : 'You have full access to ' + esc(TEAM.label.toLowerCase()) + '.') +
+      ' Players are approved from the <b>Roster</b>: typing a player’s school email lets them sign in as a player. Managers and coaches are added by the scorebook’s owner.</p>');
+    if (!Cloud.configured()) return h.join('') + '<p class="note"><i>Sandbox: there’s no sign-in here, so there’s no list to show.</i></p>';
+    if (testMode) return h.join('') + '<p class="note"><i>Not shown in test mode.</i></p>';
+    if (!members.loaded) return h.join('') + '<p class="note">Loading…</p>';
+    if (members.failed) return h.join('') + '<p class="note">Couldn’t load the list (' + esc(members.failed) + ').</p><div class="form"><button class="btn" data-a="reloadMembers">Try again</button></div>';
+    var onRoster = {};
+    meta.players.forEach(function (p) { if (p.email) onRoster[p.email] = p; });
+    var list = Object.keys(members.list).sort();
+    if (!list.length) h.push('<p class="note">No players approved yet.</p>');
+    else h.push('<ul class="acc-list">' + list.map(function (e) {
+      var m = members.list[e], p = onRoster[e];
+      return '<li><span class="who"><b>' + esc(p ? pTag(p) : m.name || e) + '</b><small>' + esc(e) + (p ? '' : ' · not on the roster any more') + '</small></span>' +
+        '<button class="btn sm danger' + (ui.tt === 'rmm' + e ? ' armed' : '') + '" data-a="rmMember" data-x="' + esc(e) + '">' + (ui.tt === 'rmm' + e ? 'Confirm' : 'Remove') + '</button></li>';
+    }).join('') + '</ul>');
+    h.push('<div class="form"><button class="btn" data-a="reloadMembers">Refresh</button></div>');
+    return h.join('');
+  }
 
   // ---------- Schedule ----------
   screens.schedule = function () {
@@ -651,8 +754,7 @@
 
   // ---------- New game ----------
   function goaliesFirst() {
-    var ps = seasonPlayers();
-    return ps.filter(function (p) { return p.pos === 'G'; }).concat(ps.filter(function (p) { return p.pos !== 'G'; }));
+    return byRole(seasonPlayers(), 'goalie');
   }
   actions.newGame = function () {
     draft = { opponent: '', date: today(), homeAway: 'home', location: '', type: 'game', goalie: (goaliesFirst()[0] || {}).id || '', rules: X.copyRules(meta.settings.rules), schedId: null };
@@ -669,7 +771,7 @@
   };
   screens['new'] = function () {
     if (!draft) actions.newGame();
-    var d = draft, ps = goaliesFirst(), r = d.rules, h = [pageHead('New game', backBtn('#home', 'Cancel'), '')];
+    var d = draft, ps = goaliesFirst(), gkN = roleCounts('goalie'), r = d.rules, h = [pageHead('New game', backBtn('#home', 'Cancel'), '')];
     h.push('<div class="pg-bd"><div class="form">' +
       '<div class="fld"><label for="ng-opp">Opponent</label><input id="ng-opp" data-draft="opponent" list="opp-list" value="' + esc(d.opponent) + '" autocomplete="off"></div>' +
       '<div class="fld xs" style="flex-basis:10rem"><label for="ng-date">Date</label><input id="ng-date" type="date" data-draft="date" value="' + esc(d.date) + '"></div>' +
@@ -678,7 +780,7 @@
       '<div class="fld xs" style="flex-basis:10rem"><label for="ng-type">Type</label><select id="ng-type" data-draft="type"><option value="game">Game</option><option value="scrimmage"' + (d.type === 'scrimmage' ? ' selected' : '') + '>Scrimmage</option></select></div>' +
       '</div>' + oppList());
     h.push('<h2>Starting goalie</h2>' + (ps.length ? '<div class="form"><div class="fld"><label for="ng-g">In goal at the start (change it any time in the game)</label><select id="ng-g" data-draft="goalie"><option value="">Not set</option>' +
-      ps.map(function (p) { return '<option value="' + p.id + '"' + (d.goalie === p.id ? ' selected' : '') + '>' + esc(pTag(p)) + (p.pos === 'G' ? ' · G' : '') + '</option>'; }).join('') + '</select></div></div>'
+      ps.map(function (p) { return '<option value="' + p.id + '"' + (d.goalie === p.id ? ' selected' : '') + '>' + esc(pTag(p)) + (gkN[p.id] ? ' · in goal ' + plural(gkN[p.id], 'game') : '') + '</option>'; }).join('') + '</select></div></div>'
       : '<p class="note">No players on the roster yet. <button class="btn sm" data-a="go" data-x="#roster">Add players</button></p>'));
     h.push('<h2>Rules for this game</h2><p class="note">' + esc(rulesSummary(r)) + '</p>' + rulesForm(r, 'data-drule'));
     h.push('<div class="form" style="margin-top:1.4rem"><button class="btn pri big" data-a="startGame">Start ' + (d.type === 'scrimmage' ? 'scrimmage' : 'game') + '</button></div></div>');
@@ -719,7 +821,7 @@
       id: uid(), seasonId: meta.currentSeasonId, opponent: name, date: d.date || today(), location: (d.location || '').trim(), homeAway: d.homeAway,
       type: d.type === 'scrimmage' ? 'scrimmage' : 'game', rules: d.type === 'scrimmage' ? X.scrimmageRules(d.rules) : X.copyRules(d.rules),
       quarter: 1, status: 'live', events: [], seq: 0, goalie: d.goalie || '', emo: 'even', created: Date.now(), sport: 'lacrosse',
-      roster: seasonPlayers().map(function (p) { return { id: p.id, num: p.num, first: p.first, last: p.last, pos: p.pos || '' }; })
+      roster: seasonPlayers().map(function (p) { return { id: p.id, num: p.num, first: p.first, last: p.last }; })
     };
     games.push(g);
     var sch = d.schedId && find(meta.schedule, d.schedId);
@@ -841,7 +943,7 @@
       var l = c.lines[p.id], cls = (ui.sel === p.id ? ' sel' : '') + (p.id === goalie ? ' gk' : '') + (foMan === p.id ? ' fo' : '') +
         (ui.prompt && ui.prompt.k === 'ast' && ui.prompt.by === p.id ? ' dim' : '');
       h.push('<button class="lx-p' + cls + '" data-a="pick" data-x="' + p.id + '"><b class="n num">' + esc(jerseyOf(p)) + '</b><span class="nm">' + esc(shortName(p)) + '</span>' +
-        '<small class="st num">' + esc(statBits(l)) + '</small>' + (p.id === goalie ? '<i class="pos g">G</i>' : p.pos ? '<i class="pos">' + esc(p.pos) + '</i>' : '') + '</button>');
+        '<small class="st num">' + esc(statBits(l)) + '</small>' + (p.id === goalie ? '<i class="pos g">G</i>' : '') + '</button>');
     });
     if (!ps.length) h.push('<p class="note">No players on this game’s roster.</p>');
     h.push('</div></section>');
@@ -877,7 +979,9 @@
     if (p.k === 'fo' || p.k === 'draw') {
       var fo = p.k === 'fo', fm = ui.foMan && gp(g, ui.foMan), tally = {};
       (g.events || []).forEach(function (e) { if (e.t === p.k && e.tm === 'us' && e.p) { var t = tally[e.p] = tally[e.p] || { w: 0, l: 0 }; t[e.v === 'w' ? 'w' : 'l']++; } });
-      var men = gameRoster(g).filter(function (x) { return tally[x.id] || (fo && x.pos === 'FO'); }).slice(0, 6);
+      // This game's takers first, then whoever took them in earlier games.
+      var past = roleCounts(p.k), men = byRole(gameRoster(g), p.k).filter(function (x) { return tally[x.id] || past[x.id]; })
+        .sort(function (a, b) { return (tally[b.id] ? 1 : 0) - (tally[a.id] ? 1 : 0); }).slice(0, 6);
       var rec = fo ? c.fo : c.draws;
       return '<div class="lx-panel fo"><div class="pn-eye">' + (fo ? 'Faceoff' : 'Draw') + ' · ' + X.periodLabel(g.quarter, c.rules) + ' · ' + rec.w + '–' + rec.l + ' this game</div>' +
         '<h3>' + (fm ? '<span class="jr num">' + esc(jerseyOf(fm)) + '</span>' + esc(shortName(fm)) : (fo ? 'Who took it?' : 'Who got it?') + ' <small>(optional: tap a player)</small>') + '</h3>' +
@@ -1113,9 +1217,9 @@
     }
     if (s.k === 'goalie') {
       var gk = X.currentGoalie(g), list = gameRoster(g);
-      list = list.filter(function (p) { return p.pos === 'G'; }).concat(list.filter(function (p) { return p.pos !== 'G'; }));
+      var gkN = roleCounts('goalie'); list = byRole(list, 'goalie');
       return sheet('Who’s in goal?', '<div class="lx-pick">' + list.map(function (p) {
-        return '<button class="lx-p' + (p.id === gk ? ' sel' : '') + '" data-a="setGoalie" data-x="' + p.id + '"><b class="num">' + esc(jerseyOf(p)) + '</b><span>' + esc(shortName(p)) + '</span><small>' + (p.pos === 'G' ? 'G' : esc(p.pos || '')) + '</small></button>';
+        return '<button class="lx-p' + (p.id === gk ? ' sel' : '') + '" data-a="setGoalie" data-x="' + p.id + '"><b class="num">' + esc(jerseyOf(p)) + '</b><span>' + esc(shortName(p)) + '</span><small>' + (gkN[p.id] ? 'G' : '') + '</small></button>';
       }).join('') + '</div><p class="note">Their goals from here on count against this goalie.</p>');
     }
     if (s.k === 'pen') {
@@ -1408,7 +1512,7 @@
     return {
       teamName: meta.team.name, season: season().name || '', filter: statFilterLabel(), players: seasonPlayers(),
       find: function (id) { return player(id) || findInGames(id); }, name: shortName, jersey: jerseyOf, full: fullName,
-      pos: function (p) { return posName(p.pos) || 'Player'; }, link: true, girls: girls(), rules: meta.settings.rules,
+      pos: function (p) { return roleCounts('goalie')[p.id] ? 'Goalie' : 'Player'; }, link: true, girls: girls(), rules: meta.settings.rules,
       logo: LOGO, oppLogo: L.oppLogo, sort: ui.statSort
     };
   }
@@ -1491,7 +1595,7 @@
     h.push('<h2>Rules for new games</h2><p class="note">' + esc(rulesSummary(s.rules)) + '. Each game keeps the rules it started with (change them for one game on New game).</p>' + rulesForm(s.rules, 'data-rule'));
     h.push('<h2>Names on reports</h2><div class="form"><div class="fld"><label for="s-names">Players are shown as</label><select id="s-names" data-setting="names">' +
       [['jersey', 'Jersey numbers only'], ['first', 'First name + last initial'], ['full', 'Full names']].map(function (o) { return '<option value="' + o[0] + '"' + (s.names === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div></div>');
-    h.push(accountSection());
+    h.push(accountSection() + accessSection());
     if (syncing && !playerAcct) h.push('<h2>Automatic backups</h2><p class="note">The cloud keeps an hourly copy of the roster, schedule and settings while they change, plus one each day.</p><div class="form"><button class="btn" data-a="backupNow">Back up now</button></div>');
     h.push('<h2>Backup file</h2><p class="note">Everything (games included) as one file, to keep or move to another address.</p><div class="form"><button class="btn" data-a="exportAll">Save backup file</button>' +
       '<label class="btn">Restore from backup<input type="file" accept=".json,application/json" data-restore="1" hidden></label></div>');
@@ -1548,10 +1652,10 @@
   function sampleData() {
     var sid = uid(), first = ['Jack', 'Owen', 'Leo', 'Max', 'Eli', 'Sam', 'Ben', 'Noah', 'Theo', 'Luke', 'Finn', 'Nate', 'Cole', 'Gabe', 'Will', 'Henry', 'Jake', 'Alex', 'Ryan', 'Matt', 'Zach', 'Evan'];
     var last = ['Adler', 'Brooks', 'Chen', 'Diaz', 'Evans', 'Fox', 'Grant', 'Hayes', 'Ives', 'Jordan', 'Klein', 'Lowe', 'Mason', 'Nolan', 'Ortiz', 'Park', 'Quinn', 'Reed', 'Stone', 'Tate', 'Usher', 'Vance'];
-    var pos = ['G', 'A', 'A', 'A', 'M', 'M', 'M', 'FO', 'M', 'M', 'LSM', 'D', 'D', 'D', 'A', 'M', 'D', 'G', 'M', 'A', 'M', 'D'], nums = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 15, 17, 19, 21, 30, 22, 23, 24, 25];
+    var nums = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 15, 17, 19, 21, 30, 22, 23, 24, 25];
     var y = seasonYear(), gl = girls();
     meta.seasons.push({ id: sid, name: 'Spring ' + y + ' (sample)', year: y }); meta.currentSeasonId = sid;
-    meta.players = meta.players.concat(first.map(function (f, i) { return { id: 'sp' + i, seasonId: sid, num: String(nums[i]), first: f, last: last[i], pos: pos[i] }; }));
+    meta.players = meta.players.concat(first.map(function (f, i) { return { id: 'sp' + i, seasonId: sid, num: String(nums[i]), first: f, last: last[i] }; }));
     var ps = meta.players.filter(function (p) { return p.seasonId === sid; });
     function rnd(n) { return Math.floor(Math.random() * n); }
     function pick(list) { return list[rnd(list.length)]; }
@@ -1570,7 +1674,7 @@
       var live = gi === list.length - 1, id = live ? 'sg3' : 'sf' + gi, d = new Date(y, 2, 18 + gi * 3);
       var g = { id: id, seasonId: sid, opponent: o[0], homeAway: o[1], date: d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2), location: '', type: 'game',
         rules: X.copyRules(meta.settings.rules), quarter: 1, status: 'live', events: [], seq: 0, goalie: gi === 5 ? 'sp17' : 'sp0', created: Date.now() + gi,
-        roster: ps.map(function (p) { return { id: p.id, num: p.num, first: p.first, last: p.last, pos: p.pos }; }) };
+        roster: ps.map(function (p) { return { id: p.id, num: p.num, first: p.first, last: p.last }; }) };
       var n = g.rules.periods, periods = live ? Math.min(3, n) : n, emo = 'even', toUs = rnd(2), toThem = rnd(2);
       function faceoff() { if (gl) addEvent(g, 'us', rnd(3) ? wpick(ballers) : '', 'draw', Math.random() < 0.55 * o[2] ? 'w' : 'l'); else addEvent(g, 'us', wpick(foMen), 'fo', Math.random() < 0.6 * o[2] / (o[2] + o[3]) * 2 ? 'w' : 'l'); }
       function period(q, ot) {
@@ -1662,8 +1766,9 @@
     if (playerAcct) { render(); return; }
     if (readOnlyNow() && !el.getAttribute('data-edit')) { toast(VIEWER_TOAST, 4000); render(); return; }
     if ((k = el.getAttribute('data-edit'))) {
-      var p = player(el.getAttribute('data-x'));
+      var p = player(el.getAttribute('data-x')), before = p && p.email;
       if (p) { p[k] = k === 'email' ? el.value.trim().toLowerCase() : k === 'num' ? el.value.replace(/\D/g, '') : el.value.trim(); saveMeta(); }
+      if (p && k === 'email' && before !== p.email) { if (before) revokeIfUnused(before); if (p.email) approve(p.email, fullName(p)); if (route.name === 'roster') render(); }
     } else if ((k = el.getAttribute('data-team'))) { meta.team[k] = el.value.trim() || meta.team[k]; saveMeta(); applyTheme(); }
     else if ((k = el.getAttribute('data-rule'))) {
       var nr = X.copyRules(meta.settings.rules);

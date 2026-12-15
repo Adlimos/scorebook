@@ -38,9 +38,14 @@
     return { bball: T().normRole(v) };
   }
   function T() { return root.SBTeams; }
+  // Two sources, combined: the access list (access/{email}, kept by the project owner) and the teams' member
+  // lists (books/{book}/members/{email}, kept by each team's managers: a member opens that team as a player).
+  // Listens rather than reading once, so a change while the app is open (or a stale copy kept on the tablet)
+  // is corrected as soon as the server answers. A member list the database won't show (rules from before
+  // member lists) counts as not a member.
   function checkAccess(user, cb, onLate) {
     var email = ((user && user.email) || '').toLowerCase(), memo = 'sb-access:' + email, known = null, done = false, given = '', gaveUp = false;
-    var here = T().here;
+    var here = T().here, TEAMS = T().TEAMS, ORDER = T().ORDER;
     if (!email) return cb(false, '', {});
     try { known = remembered(localStorage.getItem(memo)); } catch (x) {}
     var knownOk = !!(known && known.hasOwnProperty(here)), knownRole = knownOk ? known[here] : '';
@@ -49,32 +54,67 @@
     if (!navigator.onLine) return finish(known ? knownOk : null, knownRole, known);
     if (known) setTimeout(function () { finish(knownOk, knownRole, known); }, 2500);
     else setTimeout(function () { if (!done) gaveUp = true; finish(null, '', {}); }, 12000);
-    // Listens rather than reading once, so a role changed while the app is open (or a stale copy
-    // kept on the tablet) is corrected as soon as the server answers.
-    if (accessOff) accessOff();
-    accessOff = db.collection('access').doc(email).onSnapshot(function (d) {
-      var cached = d.metadata && d.metadata.fromCache;
-      if (cached && !d.exists) return;   // nothing kept on this tablet yet: wait for the server
-      var teams = d.exists ? T().fromAccess(d.data() || {}) : {}, ok = teams.hasOwnProperty(here), role = ok ? teams[here] : '';
-      if (!cached) try { if (d.exists) localStorage.setItem(memo, JSON.stringify({ teams: teams })); else localStorage.removeItem(memo); } catch (e) {}
+    var acc = { answered: false, data: null }, mem = {}, failed = false;
+    ORDER.forEach(function (k) { mem[k] = { answered: false, yes: false }; });
+    function merged() {
+      var t = acc.data ? T().fromAccess(acc.data) : {};
+      ORDER.forEach(function (k) { if (mem[k].yes && !t.hasOwnProperty(k)) t[k] = 'player'; });
+      return t;
+    }
+    function update() {
+      if (failed || !acc.answered) return;
+      for (var i = 0; i < ORDER.length; i++) if (!mem[ORDER[i]].answered) return;
+      var teams = merged(), ok = teams.hasOwnProperty(here), role = ok ? teams[here] : '';
+      try { if (T().keys(teams).length) localStorage.setItem(memo, JSON.stringify({ teams: teams })); else localStorage.removeItem(memo); } catch (e) {}
       if (done && gaveUp) { done = false; gaveUp = false; }   // the check timed out, then the server answered
       if (done) {
         if (sig(teams) === given || !onLate) return;
         given = sig(teams);
-        // Taken off the access list (or off this team) while the app is open: the server says so, and the app locks.
-        if (!ok && !cached) { onLate('removed', teams); return; }
-        if (ok) onLate(role, teams);
+        // Taken off the list (or off this team) while the app is open: the server says so, and the app locks.
+        if (!ok) { onLate('removed', teams); return; }
+        onLate(role, teams);
         return;
       }
       finish(ok, role, teams);
+    }
+    stopAccess();
+    accessOffs.push(db.collection('access').doc(email).onSnapshot(function (d) {
+      if (d.metadata && d.metadata.fromCache) return;   // wait for the server's answer
+      acc.answered = true; acc.data = d.exists ? (d.data() || {}) : null;
+      update();
     }, function (e) {
-      accessOff = null;
-      if (e && e.code === 'permission-denied') return finish(false, '', {});
+      if (e && e.code === 'permission-denied') { acc.answered = true; acc.data = null; return update(); }
+      failed = true;
       finish(known ? knownOk : null, knownRole, known);
+    }));
+    ORDER.forEach(function (k) {
+      accessOffs.push(db.collection('books').doc(TEAMS[k].book).collection('members').doc(email).onSnapshot(function (d) {
+        if (d.metadata && d.metadata.fromCache) return;
+        mem[k].answered = true; mem[k].yes = d.exists;
+        update();
+      }, function () { mem[k].answered = true; mem[k].yes = false; update(); }));
     });
   }
-  var accessOff = null;
-  function stopAccess() { if (accessOff) { accessOff(); accessOff = null; } }
+  var accessOffs = [];
+  function stopAccess() { accessOffs.forEach(function (f) { try { f(); } catch (e) {} }); accessOffs = []; }
+  // The team's member list (players its managers approved): books/{book}/members/{email}, see firestore.rules.
+  // listMembers(cb(err, [{ email, name, by, at }])); setMember(email, name, cb); removeMember(email, cb).
+  function members() { return book && book.collection('members'); }
+  function listMembers(cb) {
+    if (!members()) return cb(new Error('Not signed in'));
+    members().get().then(function (q) { cb(null, q.docs.map(function (d) { var v = d.data() || {}; return { email: d.id, name: v.name || '', by: v.by || '', at: v.at || 0 }; })); }, cb);
+  }
+  function setMember(email, name, cb) {
+    var u = currentUser(), e = String(email || '').trim().toLowerCase();
+    if (!members() || !u || !e) return cb && cb(new Error('Not signed in'));
+    members().doc(e).set({ role: 'player', name: String(name || '').slice(0, 80), by: (u.email || '').toLowerCase(), at: Date.now() })
+      .then(function () { if (cb) cb(null); }, function (err) { if (cb) cb(err); });
+  }
+  function removeMember(email, cb) {
+    var e = String(email || '').trim().toLowerCase();
+    if (!members() || !e) return cb && cb(new Error('Not signed in'));
+    members().doc(e)['delete']().then(function () { if (cb) cb(null); }, function (err) { if (cb) cb(err); });
+  }
   // A view-only account writes only the roster and schedule (the database rules refuse anything else):
   // no games, and the record is updated field by field rather than replaced. A player account
   // (setReadOnly('player')) writes nothing at all.
@@ -284,6 +324,6 @@
     configured: configured, checkAccess: checkAccess, redirectPending: redirectPending, afterRedirect: afterRedirect, setReadOnly: setReadOnly, load: load, onAuth: onAuth, signIn: signIn, signOut: signOut,
     takeRedirectError: takeRedirectError,
     currentUser: currentUser, status: status, onStatus: onStatus, pushMeta: pushMeta, pushGame: pushGame,
-    removeGame: removeGame, ensureBackup: ensureBackup, backupNow: backupNow, pull: pull, listen: listen, replaceAll: replaceAll, listHistory: listHistory
+    removeGame: removeGame, listMembers: listMembers, setMember: setMember, removeMember: removeMember, ensureBackup: ensureBackup, backupNow: backupNow, pull: pull, listen: listen, replaceAll: replaceAll, listHistory: listHistory
   };
 })(this);

@@ -21,7 +21,8 @@
   var ORDER = ['bball', 'blax', 'glax'];
   var LAST = 'sb-last-team';
 
-  function normRole(r) { return r === 'view' || r === 'player' ? r : ''; }
+  // Roles: '' (full), 'manager' (full, and approves the team's players by their roster emails), 'view', 'player'.
+  function normRole(r) { return r === 'view' || r === 'player' || r === 'manager' ? r : ''; }
 
   // The teams an access document opens, each with its role: { bball: '', blax: 'player' }.
   // No document (or an empty teams map) opens nothing.

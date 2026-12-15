@@ -573,6 +573,7 @@ The same link serves more than one team. Each team has its own data, kept separa
 { role: "player" }                       // old format: basketball, as a player
 { teams: { blax: "player" } }            // boys' lacrosse only
 { teams: { bball: "full", blax: "view" } }  // both, with a role in each ("full", "view" or "player")
+{ teams: { blax: "manager" } }           // runs boys' lacrosse, and approves its players (below)
 ```
 
 If `teams` is there, it decides everything (and `role` is ignored); otherwise the document means basketball only, with
@@ -582,6 +583,28 @@ If `teams` is there, it decides everything (and `role` is ignored); otherwise th
   Settings / Account) lists its teams, and opens another with one tap. There's no second sign-in.
 - An account with no team sees *This account isn't allowed in*; one that opens a page for a team it doesn't have is
   sent to one it does.
+
+**Team managers** run a lacrosse team without the owner adding each player. The owner makes one person the manager
+(`teams: { blax: "manager" }`, by hand in the Firebase console or with `tools/set-team-role.js` below). The manager
+can do everything a full account can on that team, nothing on the others, and approves players from the **Roster**:
+typing a player's school email approves it for that team, so they can sign in as a player (read-only: the team's
+released games and stats, and their own My stats). A chip next to each email shows *Can sign in*, *Approving…*, *Not
+approved: tap to retry*, *Check the email* or *No email*. Removing the player, or changing their email, takes the
+old email off (unless another player on the roster has it). Settings → **Team access** lists every approved email,
+with Remove. Approvals live in `books/<book>/members/<email>` (`{ role: "player", name, by, at }`), separate from
+the `access` list, and `firestore.rules` lets a manager write only player entries, only for their own team, signed
+with their own email; they can't touch `access` or any other team. A full account on the team can approve too;
+view-only coaches and players can't. Basketball is unchanged: its access still comes only from `access`.
+
+```
+node tools/set-team-role.js path/to/key.json coach@dalton.org --team blax --role manager           # preview
+node tools/set-team-role.js path/to/key.json coach@dalton.org --team blax --role manager --apply   # do it
+```
+`--role` is `manager`, `full`, `view`, `player` or `none` (takes that team away); `--team` is `bball`, `blax` or
+`glax`. It keeps the entry's other teams, and an old-format entry keeps its basketball role.
+
+The roster has no position field: the goalie lists (New game, *Who's in goal?*) put players who have been in goal
+first, and the faceoff/draw question suggests whoever has taken them, all from the games already scored.
 
 **Lacrosse scoring** (`lax.html`) works like basketball: roster, schedule (same import), new game, one scorer per game,
 Undo, play log, test mode, backups, reports, season stats and player pages, releasing games to players. Rules are a
@@ -623,8 +646,10 @@ the online sandbox on every push to a `claude/…` branch, once the `CLOUDFLARE_
    `access` documents mean exactly what they did).
 2. Deploy `firestore.rules` (`firebase deploy --only firestore:rules`). Don't deploy them before step 1: they're
    fine for old documents, but the older app doesn't know about `teams`.
-3. Add `teams` to the `access` documents of lacrosse coaches and players (by hand, or with
-   `tools/grant-player-access.js --team blax` below). Keep `role` where it's there, for basketball.
+3. Add `teams` to the `access` documents of lacrosse coaches and managers (by hand, or with
+   `tools/set-team-role.js`). Keep `role` where it's there, for basketball. Players: the manager approves them from
+   the roster (this needs step 2; until then the chips say *Not approved*), or use
+   `tools/grant-player-access.js --team blax` below.
 
 `tools/grant-player-access.js path/to/key.json --team blax [--apply]` gives the boys' lacrosse roster player
 accounts: a new email gets `{ teams: { blax: "player" } }`; an existing entry without lacrosse gets `blax: "player"`
