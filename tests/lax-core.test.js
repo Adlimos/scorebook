@@ -43,6 +43,25 @@ function game() {
   };
 }
 
+test('game story: periods, runs, period ends, penalty kill, assists', function () {
+  var S = X.gameStory(game());
+  assert.strictEqual(S.periods.length, 4);
+  assert.deepStrictEqual([S.periods[0].g, S.periods[0].ga, S.periods[0].fow, S.periods[0].fol, S.periods[0].sv], [1, 1, 1, 1, 1]);
+  assert.deepStrictEqual([S.periods[1].sh, S.periods[1].sog, S.periods[1].wide, S.periods[1].post, S.periods[1].pim, S.periods[1].emoga], [3, 1, 1, 1, 1, 1]);
+  assert.deepStrictEqual([S.periods[2].sv, S.periods[2].pim], [2, 0.5]);
+  assert.deepStrictEqual([S.periods[3].emog, S.periods[3].cly, S.periods[3].cln, S.periods[3].toUs, S.periods[3].toThem], [1, 2, 1, 1, 1]);
+  assert.deepStrictEqual(S.ends, [{ us: 1, them: 1 }, { us: 1, them: 2 }, { us: 1, them: 3 }, { us: 2, them: 3 }]);
+  assert.strictEqual(S.runThem.n, 3); assert.deepStrictEqual(S.runThem.from, { us: 1, them: 0 }); assert.deepStrictEqual(S.runThem.to, { us: 1, them: 3 });
+  assert.strictEqual(S.runUs.n, 1);
+  assert.deepStrictEqual(S.state, { ahead: 0, level: 1, behind: 1 });
+  assert.deepStrictEqual(S.pk, { pens: 2, ga: 1, killed: 1 });
+  assert.deepStrictEqual(S.pairs, [{ a: 'A2', p: 'A1', n: 1 }]);
+  assert.deepStrictEqual(S.shots, { g: 2, saved: 1, wide: 1, post: 1, blk: 0 });
+  assert.deepStrictEqual(S.theirShots, { g: 3, saved: 3 });
+  assert.strictEqual(S.pens.length, 2); assert.strictEqual(S.pens[0].w, 'Slashing');
+  assert.strictEqual(S.firstGoal.tm, 'us');
+});
+
 test('score and goals by quarter', function () {
   var c = X.computeGame(game());
   assert.deepStrictEqual(c.score, { us: 2, them: 3 });

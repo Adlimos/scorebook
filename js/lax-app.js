@@ -1323,6 +1323,10 @@
   function gameStatsHtml(g, c, opts) {
     opts = opts || {};
     var r = c.rules, gl = X.isGirls(r), h = [], us = esc(meta.team.name), them = esc(g.opponent), nq = c.byQ.us.length;
+    // The full report (not the live Box sheet) adds the graphics from js/lax-report.js.
+    var full = !opts.live, RP = window.SBLaxReport, S = X.gameStory(g, c), rctx = { us: us, them: them, usPlain: meta.team.name, themPlain: g.opponent, girls: gl, rules: r,
+      name: function (id) { return nameFor(gp(g, id), opts.names); }, link: !opts.file };
+    if (full) h.push(RP.performers(g, c, rctx) + RP.keyNumbers(g, c, S, rctx));
     // Line score
     h.push('<div class="lr-sec"><h3>Score by ' + (r.periods === 2 && !r.openEnded ? 'half' : 'quarter') + '</h3><table class="st lr-line"><thead><tr><th class="l"></th>');
     for (var q = 1; q <= nq; q++) h.push(th(X.periodLabel(q, r)));
@@ -1331,7 +1335,8 @@
       h.push('<tr><td class="l nm b">' + x[1] + '</td>' + c.byQ[x[0]].map(function (n) { return td(n); }).join('') + td(c.score[x[0]], 'b') + '</tr>');
     });
     h.push('</tbody></table></div>');
-    // Team numbers
+    if (full) h.push(RP.flowChart(g, c, S, rctx) + RP.periodSection(g, c, S, rctx) + RP.shotsSection(g, c, S, rctx) + RP.battle(g, c, S, rctx) + RP.contributions(g, c, S, rctx));
+    // Team numbers (the live Box sheet; the full report has them as key numbers and charts)
     var t = c.team, rows = [
       ['Shots', t.sh], ['Shots on goal', t.sog + (t.sh ? ' <small>(' + X.fmtPct(t.sog, t.sh) + ')</small>' : '')], ['Shooting', X.fmtPct(t.g, t.sh)],
       gl ? ['Draw controls', c.draws.w + '–' + c.draws.l + ((c.draws.w + c.draws.l) ? ' <small>(' + X.fmtPct(c.draws.w, c.draws.w + c.draws.l) + ')</small>' : '')]
@@ -1344,7 +1349,7 @@
       ['Man-up goals', c.emo.upG + ' <small>· allowed man-down: ' + c.emo.downG + '</small>']
     ];
     if (gl) rows.splice(3, 0, ['Free positions', t.fpg + '/' + t.fpa]);
-    h.push('<div class="lr-sec"><h3>' + us + ' team</h3><div class="lr-kv">' + rows.map(function (x) { return '<div><span>' + x[0] + '</span><b>' + x[1] + '</b></div>'; }).join('') + '</div></div>');
+    if (!full) h.push('<div class="lr-sec"><h3>' + us + ' team</h3><div class="lr-kv">' + rows.map(function (x) { return '<div><span>' + x[0] + '</span><b>' + x[1] + '</b></div>'; }).join('') + '</div></div>');
     // Box score: everyone with a play, most points first.
     var ids = Object.keys(c.lines).filter(function (id) { var l = c.lines[id]; return l.g || l.a || l.sh || l.gb || l.ct || l.to || l.fow || l.fol || l.dc || l.pen || l.sv || l.ga; });
     ids.sort(function (a, b) { var la = c.lines[a], lb = c.lines[b]; return X.pts(lb) - X.pts(la) || lb.g - la.g || R.byJersey(gp(g, a) || {}, gp(g, b) || {}); });
@@ -1365,17 +1370,21 @@
         (gl ? td(t.dc) + td(t.fpa ? t.fpg + '/' + t.fpa : '–') : td(t.fow + '–' + t.fol)) + (gl ? td(cardsOf(t) || '–') : td(X.fmtMin(t.pim))) + td('') + '</tr></tbody></table></div>');
     }
     h.push('</div>');
+    if (full) h.push(RP.assists(g, c, S, rctx));
     // Goalies
     var gks = Object.keys(c.goalies);
     if (gks.length) {
       h.push('<div class="lr-sec"><h3>Goalies</h3><table class="st"><thead><tr>' + th('Goalie', '', 'l') + th(r.periods === 2 ? 'HALVES' : 'QTRS', 'Periods in goal') + th('SV', 'Saves') + th('GA', 'Goals against') + th('SOG', 'Their shots on goal faced: saves + goals against') + th('SV%', 'Save percentage: saves ÷ shots on goal') + '</tr></thead><tbody>' +
-        gks.map(function (id) { var x = c.goalies[id]; return '<tr><td class="l nm">' + esc(nameFor(gp(g, id), opts.names)) + '</td>' + td(x.gq) + td(x.sv) + td(x.ga) + td(x.sv + x.ga) + td(X.fmtSv(x.sv, x.ga), 'b') + '</tr>'; }).join('') + '</tbody></table></div>');
+        gks.map(function (id) { var x = c.goalies[id]; return '<tr><td class="l nm">' + esc(nameFor(gp(g, id), opts.names)) + '</td>' + td(x.gq) + td(x.sv) + td(x.ga) + td(x.sv + x.ga) + td(X.fmtSv(x.sv, x.ga), 'b') + '</tr>'; }).join('') + '</tbody></table>' +
+        (full ? RP.goalieBars(g, c, S, rctx) : '') + '</div>');
     }
     // Their goals by number
     var nums = Object.keys(c.opp).sort(function (a, b) { return (a === '') - (b === '') || c.opp[b].g - c.opp[a].g || +a - +b; });
-    h.push('<div class="lr-sec"><h3>' + them + ' goals</h3>' + (nums.length ? '<table class="st"><thead><tr>' + th('Player', '', 'l') + th('G') + th('When', '', 'l') + '</tr></thead><tbody>' +
+    if (full) h.push('<div class="lr-sec"><h3>' + them + ' goals <small>by number</small></h3>' + (nums.length ? RP.theirScorers(g, c, S, rctx) : '<p class="note">No goals.</p>') + '</div>');
+    else h.push('<div class="lr-sec"><h3>' + them + ' goals</h3>' + (nums.length ? '<table class="st"><thead><tr>' + th('Player', '', 'l') + th('G') + th('When', '', 'l') + '</tr></thead><tbody>' +
       nums.map(function (n) { return '<tr><td class="l nm">' + (n ? '#' + esc(n) : 'Number not recorded') + '</td>' + td(c.opp[n].g, 'b') + '<td class="l">' + c.opp[n].q.map(function (q) { return X.periodLabel(q, r); }).join(', ') + '</td></tr>'; }).join('') +
       '</tbody></table>' : '<p class="note">No goals.</p>') + '</div>');
+    h.push(RP.penalties(g, c, S, rctx));
     // Scoring order
     if (c.flow.length) {
       h.push('<div class="lr-sec"><h3>Scoring order</h3><ol class="lr-flow">' + c.flow.map(function (f) {

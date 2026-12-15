@@ -15,7 +15,7 @@ function defined(src) {
 }
 var pages = [
   { name: 'basketball', app: 'js/app.js', with: ['js/stats.js', 'js/report.js', 'js/teams.js'] },
-  { name: 'lacrosse', app: 'js/lax-app.js', with: ['js/lax-stats.js', 'js/teams.js'] }
+  { name: 'lacrosse', app: 'js/lax-app.js', with: ['js/lax-stats.js', 'js/lax-report.js', 'js/teams.js'] }
 ];
 var failed = 0;
 pages.forEach(function (pg) {

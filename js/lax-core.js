@@ -252,12 +252,82 @@
     return Math.round(s * 10) / 10;
   }
 
+  /*
+   * The story of one game, for the report's charts: everything per period, how our shots ended, runs and
+   * droughts, the score at the end of each period, penalties and cards, who assisted whom, timeouts, and
+   * penalty kill (their man-up goals against our penalties). c is computeGame(game) (worked out if not given).
+   */
+  function gameStory(game, c) {
+    c = c || computeGame(game);
+    var n = c.byQ.us.length, P = [], i;
+    function blank() { return { g: 0, ga: 0, sh: 0, sog: 0, wide: 0, post: 0, blk: 0, gb: 0, ct: 0, to: 0, fow: 0, fol: 0, dcw: 0, dcl: 0, sv: 0, cly: 0, cln: 0, pen: 0, pim: 0, cards: 0, emog: 0, emoga: 0, toUs: 0, toThem: 0, a: 0 }; }
+    for (i = 0; i < n; i++) P.push(blank());
+    var pens = [], pairs = {}, scorers = {};
+    (game.events || []).forEach(function (e) {
+      var q = e.q || 1;
+      while (P.length < q) P.push(blank());
+      var x = P[q - 1];
+      if (e.t === 'timeout') { if (e.tm === 'them') x.toThem++; else x.toUs++; return; }
+      if (e.tm === 'them') { if (e.t === 'goal') { x.ga++; if (e.emo === 'up') x.emoga++; } return; }
+      switch (e.t) {
+        case 'goal':
+          x.g++; x.sh++; x.sog++; if (e.emo === 'up') x.emog++;
+          if (e.p) scorers[e.p] = 1;
+          if (e.a) { x.a++; var k = e.a + '>' + (e.p || ''); pairs[k] = (pairs[k] || 0) + 1; }
+          break;
+        case 'shot':
+          x.sh++;
+          if (e.v === 'saved') x.sog++; else if (e.v === 'post') x.post++; else if (e.v === 'blocked') x.blk++; else x.wide++;
+          break;
+        case 'gb': x.gb++; break;
+        case 'ct': x.ct++; break;
+        case 'to': x.to++; break;
+        case 'fo': if (e.v === 'w') x.fow++; else x.fol++; break;
+        case 'draw': if (e.v === 'w') x.dcw++; else x.dcl++; break;
+        case 'save': x.sv++; break;
+        case 'clear': if (e.v === 'n') x.cln++; else x.cly++; break;
+        case 'pen':
+          x.pen++;
+          if (e.v === 'g' || e.v === 'y' || e.v === 'r') x.cards++; else x.pim += +e.v || 0;
+          pens.push({ q: q, p: e.p || '', v: e.v, w: e.w || '', k: e.k || '', nr: !!e.nr });
+          break;
+      }
+    });
+    // Runs: unanswered goals in a row. Droughts: the most goals they scored between two of ours (and the reverse).
+    var runs = [], cur = null;
+    c.flow.forEach(function (f) {
+      if (cur && cur.tm === f.tm) { cur.n++; cur.to = { us: f.us, them: f.them }; cur.q2 = f.q; }
+      else { cur = { tm: f.tm, n: 1, from: { us: f.us - (f.tm === 'us' ? 1 : 0), them: f.them - (f.tm === 'them' ? 1 : 0) }, to: { us: f.us, them: f.them }, q: f.q, q2: f.q }; runs.push(cur); }
+    });
+    function best(tm) { var b = null; runs.forEach(function (r) { if (r.tm === tm && (!b || r.n > b.n)) b = r; }); return b; }
+    // Score at the end of each period, and who led.
+    var ends = [], su = 0, st = 0;
+    for (i = 0; i < P.length; i++) { su += c.byQ.us[i] || 0; st += c.byQ.them[i] || 0; ends.push({ us: su, them: st }); }
+    // Goals scored while ahead, level and behind (how the goals came, by the state of the game).
+    var state = { ahead: 0, level: 0, behind: 0 };
+    c.flow.forEach(function (f) {
+      if (f.tm !== 'us') return;
+      var m = (f.us - 1) - f.them;
+      state[m > 0 ? 'ahead' : m < 0 ? 'behind' : 'level']++;
+    });
+    var t = c.team, ourPens = pens.filter(function (p) { return !(p.v === 'g'); }).length;   // a green card doesn't put them a player up
+    return {
+      periods: P, ends: ends, runs: runs, runUs: best('us'), runThem: best('them'), pens: pens, scorers: Object.keys(scorers).length,
+      pairs: Object.keys(pairs).map(function (k) { var ab = k.split('>'); return { a: ab[0], p: ab[1], n: pairs[k] }; }).sort(function (x, y) { return y.n - x.n; }),
+      shots: { g: t.g, saved: t.sog - t.g, wide: t.wide, post: t.post, blk: t.blk },
+      theirShots: { g: c.score.them, saved: t.sv },
+      state: state, assisted: t.a, unassisted: t.g - t.a,
+      pk: { pens: ourPens, ga: c.emo.downG, killed: Math.max(0, ourPens - c.emo.downG) },
+      firstGoal: c.flow.length ? c.flow[0] : null
+    };
+  }
+
   var SB = {
     DEFAULT_RULES: DEFAULT_RULES, copyRules: copyRules, defaultRules: defaultRules, scrimmageRules: scrimmageRules, isGirls: isGirls,
     periodLabel: periodLabel, periodName: periodName, emptyLine: emptyLine, addLines: addLines, pts: pts,
     pct: pct, fmtPct: fmtPct, fmtSv: fmtSv, fmtMin: fmtMin,
     computeGame: computeGame, currentGoalie: currentGoalie, timeoutsLeft: timeoutsLeft, computeSeason: computeSeason,
-    IMPACT: IMPACT, impact: impact
+    IMPACT: IMPACT, impact: impact, gameStory: gameStory
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = SB;
   else root.SBLax = SB;
