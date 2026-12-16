@@ -369,7 +369,7 @@
     var parts = (location.hash || '#home').slice(1).split('/'), prevGame = route.name === 'game' ? route.id : null;
     route = { name: parts[0] || 'home', id: parts[1] || null };
     if (prevGame && !(route.name === 'game' && route.id === prevGame)) releaseGame(prevGame);
-    ui.sheet = null; ui.prompt = null; ui.queue = []; ui.armed = null; ui.ask = null; ui.confirmArm = null; ui.teamSheet = false;
+    ui.sheet = null; ui.prompt = null; ui.queue = []; ui.armed = null; ui.ask = null; ui.confirmArm = null; ui.teamSheet = false; ui.schedEdit = null;
     document.documentElement.classList.remove('print-stats');
     if (route.name === 'new' && readOnlyNow()) { toast(VIEWER_TOAST, 4000); return go('#home'); }
     if (route.name === 'game') {
@@ -437,7 +437,7 @@
   actions.askNo = function () { ui.ask = null; render(); };
   document.addEventListener('keydown', function (ev) {
     if (ev.key !== 'Escape') return;
-    if (ui.ask) actions.askNo(); else if (ui.teamSheet) actions.closeTeams(); else if (ui.sheet) actions.closeSheet();
+    if (ui.ask) actions.askNo(); else if (ui.teamSheet) actions.closeTeams(); else if (ui.sheet || ui.schedEdit) actions.closeSheet();
   });
 
   // ---------- Switch sport ----------
@@ -474,7 +474,7 @@
   function readOnlyNow() { return viewer && !testMode; }
   var LOOK = { go: 1, signIn: 1, signInOther: 1, gateSignOut: 1, signOut: 1, reload: 1, askNo: 1, switchSport: 1, closeTeams: 1, goTeam: 1, closeSheet: 1,
     lockedGame: 1, repNames: 1, printReportPick: 1, printReport: 1, shareReport: 1, sqGo: 1, sqOpen: 1, sqClose: 1, sqClear: 1, boxTab: 1, sortBy: 1, statSort: 1, statView: 1, printPage: 1, saveFile: 1, emailReport: 1, logTeam: 1, statTab: 1, showLog: 1, showBox: 1, checkUpdate: 1, testStart: 1, testExit: 1 };
-  var VIEWER_OK = { rosterAdd: 1, rmPlayer: 1, rosterToggle: 1, schedToggle: 1, schedRead: 1, schedAdd: 1, schedCancel: 1, rmSched: 1, backupNow: 1 };
+  var VIEWER_OK = { rosterAdd: 1, rmPlayer: 1, rosterToggle: 1, copyRoster: 1, schedToggle: 1, schedEdit: 1, schedSave: 1, closeSheet: 1, schedRead: 1, schedAdd: 1, schedCancel: 1, rmSched: 1, backupNow: 1 };
   function lockFields() {
     var els = app.querySelectorAll('input, select, textarea');
     for (var i = 0; i < els.length; i++) if (!els[i].getAttribute('data-devname')) els[i].disabled = true;
@@ -509,10 +509,152 @@
     else right = canScore() && !phoneNow() || canScore() && full ? '<button class="btn sm pri" data-a="startFromSched" data-x="' + x.id + '">Start' + (x.type === 'scrimmage' ? ' scrimmage' : '') + '</button>' : '';
     return '<li class="sch-row lx-sch">' + '<span class="sd"><b>' + esc(weekday(x.date)) + '</b>' + esc(fmtDate(x.date).replace(/, \d{4}$/, '')) + (x.time ? '<small>' + esc(x.time) + '</small>' : '') + '</span>' +
       oppBadge(x.opponent, 'gl') + '<span class="op"><b>' + (x.homeAway === 'away' ? '@ ' : 'vs ') + esc(x.opponent || 'TBD') + '</b>' + (x.type === 'scrimmage' ? ' <span class="tag-scrim">Scrimmage</span>' : '') +
-      '<small>' + esc(x.location || (x.homeAway === 'away' ? 'Away' : 'Home')) + '</small></span>' + right +
+      '<small>' + esc(x.location || (x.homeAway === 'away' ? 'Away' : 'Home')) + '</small></span>' +
+      (!(g && g.status === 'final') && hasPlayed(x.opponent) ? scoutLink(x.opponent) : '') + right +
+      (full && !g && !playerAcct ? '<button class="btn sm" data-a="schedEdit" data-x="' + x.id + '">Edit</button>' : '') +
       (full && !g && !playerAcct ? '<button class="btn sm danger' + (ui.tt === 'rs' + x.id ? ' armed' : '') + '" data-a="rmSched" data-x="' + x.id + '">' + (ui.tt === 'rs' + x.id ? 'Confirm' : 'Remove') + '</button>' : '') + '</li>';
   }
   function weekday(iso) { var p = String(iso || '').split('-'); if (p.length < 3) return ''; return ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date(+p[0], +p[1] - 1, +p[2]).getDay()]; }
+
+  // ----- Scouting: an opponent already played this season opens their page in Stats › Opponents -----
+  function oppKey(n) { return String(n || '').trim().toLowerCase(); }
+  function hasPlayed(name) {
+    var k = oppKey(name);
+    return !!k && k !== 'tbd' && releasedOnly(seasonFinals()).some(function (g) { return oppKey(g.opponent) === k; });
+  }
+  function scoutLink(name) { return '<button class="btn sm ghost" data-a="go" data-x="#stats/opponents/' + encodeURIComponent(name) + '">Scout</button>'; }
+
+  // ----- Practice schedule (meta.practice): practices, days off and game-day notes, one entry per day -----
+  // The same as basketball's: kept apart from the game schedule (it never adds games), shown on Home as Today /
+  // Tomorrow to every account, and on a game day the game comes from the game schedule and the entry adds its note.
+  // Full-access accounts edit it at #practice; everyone else can read it.
+  var PRACTICE_KINDS = [['practice', 'Practice'], ['lift', 'Lift'], ['film', 'Film'], ['off', 'Off'], ['game', 'Game day'], ['other', 'Other']];
+  function kindLabel(k) { for (var i = 0; i < PRACTICE_KINDS.length; i++) if (PRACTICE_KINDS[i][0] === k) return PRACTICE_KINDS[i][1]; return 'Practice'; }
+  function practiceOn(date) { return (meta.practice || []).filter(function (x) { return x.date === date; })[0] || null; }
+  function gamesOn(date) { return (meta.schedule || []).filter(function (x) { return x.date === date && x.seasonId === meta.currentSeasonId; }); }
+  function addDays(iso, n) { var p = iso.split('-'), d = new Date(+p[0], +p[1] - 1, +p[2] + n); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+  // Jersey for a game day: white at home, black away, unless the day's entry says otherwise (pr.jersey).
+  var JERSEYS = [['white', 'White'], ['black', 'Black'], ['blue', 'Blue']];
+  function jerseyName(c) { for (var i = 0; i < JERSEYS.length; i++) if (JERSEYS[i][0] === c) return JERSEYS[i][1]; return c; }
+  function jerseyFor(date) {
+    var gs = gamesOn(date)[0], pr = practiceOn(date);
+    if (!gs && !(pr && pr.kind === 'game')) return null;
+    var ha = gs ? (gs.homeAway === 'away' ? 'away' : 'home') : pr.ha || (/\baway\b|@/i.test((pr.game || '') + ' ' + (pr.details || '')) ? 'away' : 'home');
+    var def = ha === 'away' ? 'black' : 'white';
+    return { color: (pr && pr.jersey) || def, def: def, ha: ha, changed: !!(pr && pr.jersey && pr.jersey !== def) };
+  }
+  // The game-day jersey (a reversible pinnie: a tank top) in that color, with the team name and a player's own number.
+  var gdJerseyN = 0;
+  function gameJerseySvg(c, num, mini) {
+    var id = 'gdj' + (++gdJerseyN), team = (meta.team.name || '').toUpperCase().slice(0, 10), blue = meta.team.color || '#2340C8';
+    var pal = {
+      white: { top: '#FFFFFF', mid: '#F3F5F7', bot: '#D9DFE4', trim: blue, text: blue, edge: '#8A979C' },
+      black: { top: '#3A444B', mid: '#1A2126', bot: '#080B0D', trim: blue, text: '#FFFFFF', edge: '#7D8B93' },
+      blue: { top: '#5068D8', mid: blue, bot: '#14266F', trim: '#FFFFFF', text: '#FFFFFF', edge: '#0B1A55' }
+    }[c] || { top: '#fff', mid: '#eee', bot: '#ccc', trim: blue, text: blue, edge: '#888' };
+    var body = 'M30 6 L46 6 C48 27 72 27 74 6 L90 6 C91 26 98 42 108 50 L110 133 Q60 138 10 133 L12 50 C22 42 29 26 30 6 Z';
+    var n = num ? String(num) : '', size = n.length >= 3 ? 34 : n.length === 2 ? 48 : 56;
+    if (mini) { team = ''; n = ''; }
+    return '<svg class="gd-shirt' + (mini ? ' mini' : '') + '" viewBox="0 0 120 140" aria-hidden="true"><defs><linearGradient id="' + id + 'g" x1="0" y1="0" x2="0.35" y2="1">' +
+      '<stop offset="0" stop-color="' + pal.top + '"/><stop offset="0.55" stop-color="' + pal.mid + '"/><stop offset="1" stop-color="' + pal.bot + '"/></linearGradient></defs>' +
+      '<path d="' + body + '" fill="url(#' + id + 'g)"/>' +
+      '<path d="M46 6 C48 27 72 27 74 6" fill="none" stroke="' + pal.trim + '" stroke-width="5"/>' +
+      '<path d="M90 6 C91 26 98 42 108 50" fill="none" stroke="' + pal.trim + '" stroke-width="5"/><path d="M30 6 C29 26 22 42 12 50" fill="none" stroke="' + pal.trim + '" stroke-width="5"/>' +
+      '<path d="' + body + '" fill="none" stroke="' + pal.edge + '" stroke-width="2.5" stroke-linejoin="round"/>' +
+      (team ? '<text x="60" y="' + (n ? 46 : 76) + '" text-anchor="middle" class="gd-shirt-team" fill="' + pal.text + '" font-size="' + (n ? 9.5 : 12) + '">' + esc(team) + '</text>' : '') +
+      (n ? '<text x="60" y="' + (98 + (56 - size) / 6).toFixed(0) + '" text-anchor="middle" class="gd-shirt-num" font-size="' + size + '" fill="' + pal.text + '"' +
+        (c === 'white' ? '' : ' stroke="' + pal.edge + '" stroke-width="2" paint-order="stroke"') + '>' + esc(n) + '</text>' : '') + '</svg>';
+  }
+  function jerseyChip(j) { return '<span class="jchip">' + gameJerseySvg(j.color, '', true) + esc(jerseyName(j.color)) + ' jerseys</span>'; }
+  function shortDate(iso) { return fmtDate(iso).replace(/, \d{4}$/, ''); }
+  // One day's line: the scheduled game(s) first on a game day, then the practice entry.
+  function dayText(date) {
+    var gs = gamesOn(date), pr = practiceOn(date), out = [];
+    gs.forEach(function (x) { out.push('<b>Game:</b> ' + (x.homeAway === 'away' ? '@ ' : 'vs ') + esc(x.opponent) + (x.time ? ' · ' + esc(x.time) : '')); });
+    if (pr && pr.kind === 'game' && !gs.length && pr.game) out.push('<b>Game:</b> ' + esc(pr.game));
+    if (pr && (pr.details || !(pr.kind === 'game' && out.length))) out.push((pr.kind === 'game' && out.length ? '' : '<b>' + esc(kindLabel(pr.kind)) + (pr.details ? ':' : '') + '</b> ') + esc(pr.details || ''));
+    var j = jerseyFor(date);
+    if (j) out.push(jerseyChip(j));
+    return out.join(' · ');
+  }
+  function todayStrip() {
+    var t = today(), tm = addDays(t, 1), a = dayText(t), b = dayText(tm);
+    if (!a && !b && !(meta.practice || []).length) return '';
+    return '<div class="today-strip"><div class="day now"><span class="when">Today · ' + esc(weekday(t)) + '</span><span class="what">' + (a || 'Nothing scheduled') + '</span></div>' +
+      '<div class="day"><span class="when">Tomorrow · ' + esc(weekday(tm)) + '</span><span class="what">' + (b || 'Nothing scheduled') + '</span></div>' +
+      '<button class="day go" data-a="go" data-x="#practice"><span class="when">Practice schedule</span><span class="what">See every day ›</span></button></div>';
+  }
+  // Game day on Home: a big box when there's a game today that hasn't started (in place of Today / Tomorrow).
+  function gameDayBox() {
+    var t = today(), pr = practiceOn(t), gs = gamesOn(t).filter(function (x) { return !(x.gameId && gameById(x.gameId)); });
+    var started = seasonGames().some(function (g) { return g.date === t; });
+    if (started || (!gs.length && !(pr && pr.kind === 'game'))) return '';
+    var x = gs[0] || null, opp = x ? x.opponent : '', where = x ? (x.homeAway === 'away' ? 'Away' : 'Home') : '';
+    var title = x ? (x.homeAway === 'away' ? '@ ' : 'vs ') + esc(opp) : esc((pr && pr.game) || 'Game today');
+    var bits = [];
+    if (x && x.time) bits.push(esc(x.time));
+    if (where) bits.push(where);
+    if (x && x.location) bits.push(esc(x.location));
+    var logoFor = opp || (pr && pr.game && L.oppLogo(pr.game) ? pr.game : ''), j = jerseyFor(t), me = myPlayer();
+    return '<div class="gameday">' + (logoFor ? oppBadge(logoFor, 'gd') : '<span class="ob ob-init gd">GD</span>') +
+      '<div class="gd-txt"><span class="gd-eye">Game day · today</span><b class="gd-title">' + title + '</b>' +
+      (bits.length ? '<span class="gd-when">' + bits.join(' · ') + '</span>' : '') +
+      (pr && pr.details ? '<span class="gd-note">' + esc(pr.details) + '</span>' : '') + '</div>' +
+      (j ? '<div class="gd-jersey">' + gameJerseySvg(j.color, me && me.num) + '<span>' + esc(jerseyName(j.color)) + '<small>jerseys</small></span></div>' : '') +
+      (x && canScore() && !phoneNow() ? '<button class="btn pri" data-a="startFromSched" data-x="' + x.id + '">Start' + (x.type === 'scrimmage' ? ' scrimmage' : ' game') + '</button>' : '') +
+      '<button class="gd-sched" data-a="go" data-x="#practice">Practice schedule ›</button></div>';
+  }
+  screens.practice = function () {
+    var t = today(), edit = !viewer && !playerAcct, h = [pageHead('Practice schedule', backBtn('#home', 'Home'), '')];
+    h.push('<div class="pg-bd"><p class="note">Practices, lifts, film, days off and game-day notes. Games themselves stay on the game schedule; on a game day this only adds its note (e.g. when to meet).</p>');
+    var list = (meta.practice || []).filter(function (x) { return x.date >= t; });
+    // Scheduled games in the next three weeks without an entry get a row too, for their jersey.
+    var horizon = addDays(t, 21);
+    (meta.schedule || []).forEach(function (x) {
+      if (x.seasonId === meta.currentSeasonId && x.date >= t && x.date <= horizon && !practiceOn(x.date) && !list.some(function (y) { return y.date === x.date; }))
+        list.push({ id: '', date: x.date, kind: 'game', details: '', virtual: true });
+    });
+    list.sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
+    function gameLine(gs) { return '<small class="prac-game">Game: ' + gs.map(function (g) { return (g.homeAway === 'away' ? '@ ' : 'vs ') + esc(g.opponent) + (g.time ? ' ' + esc(g.time) : ''); }).join(', ') + '</small>'; }
+    if (!list.length) h.push('<p class="note">Nothing coming up.</p>');
+    else h.push('<ul class="games prac">' + list.map(function (x) {
+      var gs = gamesOn(x.date), armed = ui.tt === 'pr' + x.id, j = jerseyFor(x.date), key = x.virtual ? 'data-pracnew="' + x.date + '"' : 'data-x="' + x.id + '"';
+      var jsel = j && edit ? '<span class="prac-j"><label>Jersey</label><select data-prac="jersey" ' + key + '><option value="">' + jerseyName(j.def) + ' (' + j.ha + ' default)</option>' +
+        JERSEYS.map(function (c) { return '<option value="' + c[0] + '"' + (x.jersey === c[0] ? ' selected' : '') + '>' + c[1] + '</option>'; }).join('') + '</select>' +
+        (!gs.length && !x.virtual ? '<select data-prac="ha" ' + key + '><option value="">' + (j.ha === 'away' ? 'Away' : 'Home') + ' (from the note)</option><option value="home"' + (x.ha === 'home' ? ' selected' : '') +
+          '>Home</option><option value="away"' + (x.ha === 'away' ? ' selected' : '') + '>Away</option></select>' : '') + '</span>' : j ? jerseyChip(j) : '';
+      var when = '<span class="sch-when"><b>' + esc(weekday(x.date) + ' ' + shortDate(x.date)) + '</b><small>';
+      if (x.virtual) return '<li class="sch-row' + (x.date === t ? ' is-today' : '') + '">' + when + (x.date === t ? 'Today' : 'Game day') + '</small></span><span class="op">Game day</span>' + jsel + gameLine(gs) + '</li>';
+      return '<li class="sch-row' + (x.date === t ? ' is-today' : '') + '">' + when + (x.date === t ? 'Today' : esc(kindLabel(x.kind))) + '</small></span>' +
+        (edit ? '<span class="prac-ed"><select data-prac="kind" data-x="' + x.id + '">' + PRACTICE_KINDS.map(function (k) { return '<option value="' + k[0] + '"' + (x.kind === k[0] ? ' selected' : '') + '>' + k[1] + '</option>'; }).join('') +
+          '</select><input data-prac="details" data-x="' + x.id + '" value="' + esc(x.details || '') + '" placeholder="(no details)" autocomplete="off"></span>' +
+          '<button class="btn sm' + (armed ? ' danger armed' : ' ghost') + '" data-a="practiceRm" data-x="' + x.id + '">' + (armed ? 'Confirm' : 'Remove') + '</button>'
+          : '<span class="op">' + esc(kindLabel(x.kind)) + (x.details ? ' · ' + esc(x.details) : '') + '</span>') + jsel +
+        (!gs.length && x.game ? '<small class="prac-game">Game: ' + esc(x.game) + '</small>' : '') + (gs.length ? gameLine(gs) : '') + '</li>';
+    }).join('') + '</ul>');
+    if (edit) h.push('<h2>Add a day</h2><div class="form prac-add"><div class="fld xs" style="flex-basis:10rem"><label for="pr-date">Date</label><input id="pr-date" type="date" value="' + esc(ui.prDate || t) + '"></div>' +
+      '<div class="fld xs" style="flex-basis:10rem"><label for="pr-kind">What</label><select id="pr-kind">' + PRACTICE_KINDS.map(function (k) { return '<option value="' + k[0] + '">' + k[1] + '</option>'; }).join('') + '</select></div>' +
+      '<div class="fld"><label for="pr-det">Time, place, notes</label><input id="pr-det" placeholder="3:45 PM · Randall’s Island" autocomplete="off"></div>' +
+      '<div class="fld xs" style="flex-basis:8rem"><span class="lab">&nbsp;</span><button class="btn pri" data-a="practiceAdd">Add</button></div></div>' +
+      '<p class="note">A day that already has an entry is replaced. Changes save as you type and go to every device.</p>');
+    h.push('</div>');
+    return h.join('');
+  };
+  actions.practiceAdd = function () {
+    var d = document.getElementById('pr-date'), k = document.getElementById('pr-kind'), det = document.getElementById('pr-det');
+    if (!d || !d.value) { toast('Pick a date first.'); return; }
+    meta.practice = (meta.practice || []).filter(function (x) { if (x.date === d.value) { markGone(x.id); return false; } return true; });
+    meta.practice.push({ id: uid(), date: d.value, kind: k.value, details: det.value.trim() });
+    ui.prDate = addDays(d.value, 1);   // the next day is usually next
+    saveMeta();
+    toast('Added ' + weekday(d.value) + ' ' + shortDate(d.value) + '.');
+    render();
+  };
+  actions.practiceRm = function (x) {
+    if (ui.tt !== 'pr' + x) { ui.tt = 'pr' + x; return render(); }
+    meta.practice = (meta.practice || []).filter(function (p) { return p.id !== x; });
+    markGone(x); ui.tt = null; saveMeta(); render();
+  };
 
   screens.home = function () {
     var gs = seasonGames(), live = gs.filter(function (g) { return g.status !== 'final'; }), finals = seasonFinals();
@@ -536,6 +678,8 @@
     h.push('<div class="record"><div><b class="num">' + t.w + '–' + t.l + (t.t ? '–' + t.t : '') + '</b><span>Record</span></div>' +
       '<div><b class="num">' + (t.gp ? (t.gf / t.gp).toFixed(1) : '—') + '</b><span>Goals / game</span></div>' +
       '<div><b class="num">' + (t.gp ? (t.ga / t.gp).toFixed(1) : '—') + '</b><span>Allowed</span></div></div></div>');
+    // Record first, then the game-day box (or Today / Tomorrow / Practice schedule), as in basketball.
+    h.push(gameDayBox() || todayStrip());
     var next = upcoming().slice(0, 3);
     if (next.length) h.push('<h2>Up next</h2><ul class="games sched">' + next.map(function (x) { return schedRow(x, false); }).join('') + '</ul>');
     h.push('<h2>Games</h2>');
@@ -582,8 +726,24 @@
       '<div class="fld"><label for="np-last">Last name</label><input id="np-last" autocomplete="off"></div>' +
       '<div class="fld"><label for="np-email">School email</label><input id="np-email" type="email" autocomplete="off"></div>' +
       '<div class="fld xs"><span class="lab">&nbsp;</span><button class="btn pri" data-a="rosterAdd">Add</button></div></form>');
+    var prev = prevRosterSeason();
+    if (open && !ps.length && prev) h.push('<div class="form add-body"><button class="btn" data-a="copyRoster">Copy roster from ' + esc(prev.name) + '</button></div>');
     h.push('</div></div>');
     return h.join('');
+  };
+  // The latest other season that has players: a new season can start from its roster.
+  function prevRosterSeason() {
+    var prev = meta.seasons.filter(function (x) { return x.id !== meta.currentSeasonId && meta.players.some(function (p) { return p.seasonId === x.id; }); });
+    return prev[prev.length - 1] || null;
+  }
+  actions.copyRoster = function () {
+    var prev = prevRosterSeason(); if (!prev) return;
+    var from = meta.players.filter(function (p) { return p.seasonId === prev.id; }), n = from.length;
+    if (!confirmed) return ask({ title: 'Copy ' + plural(n, 'player') + ' from ' + prev.name + '?', ok: 'Copy roster', body: '<p class="note">They’re added to this season’s roster with the same numbers and emails. You can change or remove them after.</p>' }, 'copyRoster');
+    from.forEach(function (p) {
+      meta.players.push({ id: uid(), seasonId: meta.currentSeasonId, num: p.num, first: p.first, last: p.last, email: p.email || '' });
+    });
+    saveMeta(); toast('Copied ' + plural(n, 'player') + '.'); render();
   };
   actions.rosterToggle = function () { var ps = seasonPlayers(); ui.rosterOpen = !(ui.rosterOpen === undefined ? !ps.length : ui.rosterOpen); render(); };
   actions.rosterAdd = function () {
@@ -711,6 +871,16 @@
     h.push('<h2>' + plural(list.length, 'game') + '</h2>');
     if (!list.length) h.push('<p class="note">Nothing on the schedule yet.</p>');
     else h.push('<ul class="games sched">' + list.map(function (x) { return schedRow(x, true); }).join('') + '</ul>');
+    // Edit one game (like basketball's): date, time, opponent, side, type and place.
+    var se = ui.schedEdit && (meta.schedule || []).filter(function (x) { return x.id === ui.schedEdit; })[0];
+    if (se) h.push(sheet('Edit game', '<form class="form" data-form="editSched" onsubmit="return false">' +
+      '<div class="fld xs" style="flex-basis:11rem"><label for="se-date">Date</label><input id="se-date" type="date" value="' + esc(se.date) + '"></div>' +
+      '<div class="fld xs" style="flex-basis:8rem"><label for="se-time">Time</label><input id="se-time" placeholder="4:15 PM" autocomplete="off" value="' + esc(se.time || '') + '"></div>' +
+      '<div class="fld"><label for="se-opp">Opponent</label><input id="se-opp" list="opp-list" autocomplete="off" value="' + esc(se.opponent) + '"></div>' +
+      '<div class="fld xs" style="flex-basis:9rem"><label for="se-ha">Side</label><select id="se-ha"><option value="home"' + (se.homeAway === 'away' ? '' : ' selected') + '>Home</option><option value="away"' + (se.homeAway === 'away' ? ' selected' : '') + '>Away</option></select></div>' +
+      '<div class="fld xs" style="flex-basis:10rem"><label for="se-type">Type</label><select id="se-type"><option value="game"' + (se.type === 'scrimmage' ? '' : ' selected') + '>Game</option><option value="scrimmage"' + (se.type === 'scrimmage' ? ' selected' : '') + '>Scrimmage</option></select></div>' +
+      '<div class="fld"><label for="se-loc">Place</label><input id="se-loc" autocomplete="off" value="' + esc(se.location || '') + '"></div></form>' + oppList(),
+      '<button class="btn ghost" data-a="closeSheet">Cancel</button><button class="btn pri" data-a="schedSave">Save changes</button>'));
     if (!playerAcct) {
       var open = ui.schedOpen === undefined ? !list.length : ui.schedOpen;
       h.push('<div class="add-area' + (open ? ' open' : '') + '"><button class="add-toggle" data-a="schedToggle"><span class="pm">' + (open ? '−' : '+') + '</span><b>Add games</b><small>Paste the schedule, or one game at a time</small></button>');
@@ -755,6 +925,18 @@
     if (!v('sa-date') || !v('sa-opp')) { toast('Enter the date and the opponent.'); return; }
     meta.schedule.push({ id: uid(), seasonId: meta.currentSeasonId, date: v('sa-date'), time: v('sa-time'), opponent: v('sa-opp'), homeAway: v('sa-ha') || 'home', location: v('sa-loc'), type: v('sa-type') || 'game' });
     saveMeta(); toast('Added.'); render();
+  };
+  actions.schedEdit = function (x) { if (playerAcct || !(meta.schedule || []).some(function (s) { return s.id === x; })) return; ui.schedEdit = x; ui.tt = null; render(); };
+  actions.schedSave = function () {
+    function v(id) { var el = document.getElementById(id); return el ? el.value.trim() : ''; }
+    var es = (meta.schedule || []).filter(function (x) { return x.id === ui.schedEdit; })[0];
+    if (!es) return;
+    if (!v('se-date') || !v('se-opp')) { toast('Enter the date and the opponent.'); return; }
+    es.date = v('se-date'); es.time = v('se-time'); es.opponent = v('se-opp'); es.homeAway = v('se-ha') === 'away' ? 'away' : 'home'; es.location = v('se-loc');
+    es.type = v('se-type') === 'scrimmage' ? 'scrimmage' : 'game';
+    ui.schedEdit = null; saveMeta();
+    toast('Saved: ' + (es.homeAway === 'away' ? '@ ' : 'vs ') + es.opponent + ', ' + fmtDate(es.date) + '.');
+    render();
   };
   actions.rmSched = function (x) {
     if (ui.tt !== 'rs' + x) { ui.tt = 'rs' + x; return render(); }
@@ -1198,7 +1380,7 @@
     if (g && viewOnly(g) && ['log', 'box'].indexOf(k) < 0) return;
     ui.sheet = { k: k }; if (k === 'kp') ui.kp = ''; render();
   };
-  actions.closeSheet = function () { ui.sheet = null; render(); };
+  actions.closeSheet = function () { ui.sheet = null; ui.schedEdit = null; render(); };
   function sheet(title, body, foot, cls) {
     return '<div class="scrim" data-a="closeSheet" data-self="1"><div class="sheet' + (cls ? ' ' + cls : '') + '" role="dialog" aria-labelledby="sh-t"><div class="sheet-hd"><h3 id="sh-t">' + title + '</h3>' +
       '<button class="btn sm" data-a="closeSheet">Close</button></div><div class="sheet-bd">' + body + '</div>' + (foot ? '<div class="sheet-ft">' + foot + '</div>' : '') + '</div></div>';
@@ -2098,6 +2280,12 @@
       else nr[k] = ruleValue(k, el.value);
       meta.settings.rules = nr; saveMeta(); render();
     } else if ((k = el.getAttribute('data-setting'))) { meta.settings[k] = el.value; saveMeta(); }
+    else if ((k = el.getAttribute('data-prac'))) {
+      if (viewer || playerAcct) return;
+      var pd = el.getAttribute('data-pracnew'), pe = pd ? null : (meta.practice || []).filter(function (x) { return x.id === el.getAttribute('data-x'); })[0];
+      if (pd) { meta.practice = meta.practice || []; pe = { id: uid(), date: pd, kind: 'game', details: '' }; meta.practice.push(pe); }
+      if (pe) { pe[k] = el.value.trim(); if (!pe[k] && (k === 'jersey' || k === 'ha')) delete pe[k]; saveMeta(); if (k !== 'details') render(); }
+    }
     else if (el.getAttribute('data-season')) { meta.currentSeasonId = el.value; saveMeta(); render(); }
   });
 
