@@ -167,11 +167,69 @@ test('season: record, totals and game logs', function () {
   assert.deepStrictEqual(s.team.clears, { y: 4, n: 2 });
 });
 
-test('impact: good plays add, mistakes cost', function () {
+test('game score: an empty game is 40 (Average)', function () {
+  var l = X.emptyLine();
+  assert.strictEqual(X.gsRaw(l), 0);
+  assert.strictEqual(X.gameScore(l), 40);
+  assert.strictEqual(X.gsLevel(40).label, 'Average');
+});
+
+test('game score: good plays add, mistakes cost, 7R + 40', function () {
   var l = X.emptyLine();
   l.g = 2; l.sh = 4; l.a = 1; l.gb = 3; l.to = 1;
-  // 2 + 0.8 + 1.05 - 0.6 - 0.3 (two missed shots)
-  assert.strictEqual(X.impact(l), 2.9);
+  // goals 1 + 1, assist 0.85, ground balls 3 × 0.40; two misses 0.25 + 0.30, turnover 0.50
+  assert.strictEqual(X.gsRaw(l), 3);
+  assert.strictEqual(X.gameScore(l), 61);
+  assert.strictEqual(X.gsLevel(61).label, 'Good');
+  assert.strictEqual(X.impact, X.gameScore);
+});
+
+test('game score: good plays lose value every k, down to the floor', function () {
+  function only(k, n) { var l = X.emptyLine(); l[k] = n; return X.gsRaw(l); }
+  // goals drop 0.05 every 2: 1, 1, 0.95, 0.95, 0.9
+  assert.strictEqual(only('g', 5), 4.8);
+  // saves drop every 5: 5 × 0.65 + 0.60
+  assert.strictEqual(only('sv', 6), 3.85);
+  // ground balls: 3 × 0.40, 3 × 0.35, 3 × 0.30
+  assert.strictEqual(only('gb', 9), 3.15);
+  // faceoff wins bottom out at 0.10: 3 each at 0.35, 0.30, 0.25, 0.20, 0.15 (3.75), then 5 × 0.10
+  assert.strictEqual(only('fow', 20), 4.25);
+  var steps = X.gsParts((function () { var l = X.emptyLine(); l.g = 60; return l; })())[0].steps;
+  assert.strictEqual(steps[59], 0.25);
+});
+
+test('game score: mistakes cost more each time, up to the cap', function () {
+  function only(k, n) { var l = X.emptyLine(); l[k] = n; return X.gsRaw(l); }
+  // turnovers 0.5, 0.6, 0.7
+  assert.strictEqual(only('to', 3), -1.8);
+  // turnovers cap at 1.40 from the 10th
+  var l = X.emptyLine(); l.to = 12;
+  var st = X.gsParts(l)[0].steps;
+  assert.strictEqual(st[9], 1.4); assert.strictEqual(st[11], 1.4);
+  // missed shots are shots − goals: 3 misses = 0.25 + 0.30 + 0.35
+  var m = X.emptyLine(); m.sh = 5; m.g = 2;
+  assert.strictEqual(X.gsRaw(m), 2 - 0.9);
+  // goals against: 0.30 rising 0.05 to 0.80
+  assert.strictEqual(only('ga', 2), -0.65);
+});
+
+test('game score: penalties and cards are flat, the score stays 0–100', function () {
+  var l = X.emptyLine(); l.pim = 1.5;
+  assert.strictEqual(X.gsRaw(l), -0.6);
+  var c = X.emptyLine(); c.gc = 1; c.yc = 1; c.rc = 1;
+  assert.strictEqual(X.gsRaw(c), -4.25);
+  var bad = X.emptyLine(); bad.to = 10; bad.rc = 2;
+  assert.strictEqual(X.gameScore(bad), 0);
+  assert.strictEqual(X.gsLevel(0).label, 'Poor');
+  var big = X.emptyLine(); big.g = 8; big.a = 4; big.sh = 8;
+  assert.strictEqual(X.gameScore(big), 100);
+  assert.strictEqual(X.gsLevel(100).label, 'Outstanding');
+  assert.strictEqual(X.gsLevel(84.9).label, 'Excellent');
+  assert.strictEqual(X.gsLevel(19.9).label, 'Poor');
+  // the parts add up to the raw score
+  var mix = X.emptyLine(); mix.g = 3; mix.sh = 7; mix.a = 2; mix.ct = 3; mix.to = 2; mix.fow = 5; mix.fol = 4; mix.pim = 1;
+  var sum = X.gsParts(mix).reduce(function (a, p) { return a + p.v; }, 0);
+  assert.ok(Math.abs(sum - X.gsRaw(mix)) < 1e-9);
 });
 
 var failed = 0;

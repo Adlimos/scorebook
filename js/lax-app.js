@@ -553,7 +553,7 @@
   var PLAYER_WHAT = 'This is a player account: you can follow live games and see released games, stats and the schedule, but nothing can be changed from it.';
   function readOnlyNow() { return viewer && !testMode; }
   var LOOK = { go: 1, signIn: 1, signInOther: 1, gateSignOut: 1, signOut: 1, reload: 1, askNo: 1, switchSport: 1, closeTeams: 1, goTeam: 1, closeSheet: 1,
-    lockedGame: 1, viewAsOff: 1, fullscreen: 1, tourSkip: 1, tourEnd: 1, repNames: 1, printReportPick: 1, printReport: 1, shareReport: 1, sqGo: 1, sqOpen: 1, sqClose: 1, sqClear: 1, boxTab: 1, sortBy: 1, statSort: 1, statView: 1, printPage: 1, saveFile: 1, emailReport: 1, logTeam: 1, statTab: 1, showLog: 1, showBox: 1, checkUpdate: 1, testStart: 1, testExit: 1 };
+    lockedGame: 1, goBack: 1, viewAsOff: 1, fullscreen: 1, tourSkip: 1, tourEnd: 1, repNames: 1, printReportPick: 1, printReport: 1, shareReport: 1, sqGo: 1, sqOpen: 1, sqClose: 1, sqClear: 1, boxTab: 1, sortBy: 1, statSort: 1, statView: 1, printPage: 1, saveFile: 1, emailReport: 1, logTeam: 1, statTab: 1, showLog: 1, showBox: 1, checkUpdate: 1, testStart: 1, testExit: 1 };
   var VIEWER_OK = { rosterAdd: 1, rmPlayer: 1, rosterToggle: 1, copyRoster: 1, practiceTour: 1, battStart: 1, schedToggle: 1, schedEdit: 1, schedSave: 1, closeSheet: 1, schedRead: 1, schedAdd: 1, schedCancel: 1, rmSched: 1, backupNow: 1 };
   function lockFields() {
     var els = app.querySelectorAll('input, select, textarea');
@@ -1634,16 +1634,17 @@
     else {
       h.push('<div class="tw"><table class="st lr-box"><thead><tr>' + th('Player', '', 'l') + th('G', 'Goals') + th('A', 'Assists') + th('PTS', 'Points: goals + assists') + th('SH', 'Shots (goals included)') +
         th('SOG', 'Shots on goal: goals + saved') + th('GB', 'Ground balls') + th('CT', 'Caused turnovers') + th('TO', 'Turnovers') +
-        (gl ? th('DC', 'Draw controls') + th('FP', 'Free positions: scored / taken') : th('FO', 'Faceoffs won–lost')) + (gl ? th('Cards') : th('PIM', 'Penalty minutes')) + th('IMP', 'Impact: a one-number summary (see Stats)') + '</tr></thead><tbody>');
+        (gl ? th('DC', 'Draw controls') + th('FP', 'Free positions: scored / taken') : th('FO', 'Faceoffs won–lost')) + (gl ? th('Cards') : th('PIM', 'Penalty minutes')) + th('GS', 'Game Score, 0–100: tap to see how it was worked out') + '</tr></thead><tbody>');
       var tot = X.emptyLine();
       ids.forEach(function (id) {
         var l = c.lines[id], p = gp(g, id); tot = X.addLines(tot, l);
         h.push('<tr' + (opts.file ? '' : ' class="tap" data-a="go" data-x="#player/' + id + '"') + '><td class="l nm">' + esc(nameFor(p, opts.names)) + '</td>' + td(z(l.g), l.g ? 'b' : '') + td(z(l.a)) + td(z(X.pts(l)), 'b') + td(z(l.sh)) + td(z(l.sog)) +
           td(z(l.gb)) + td(z(l.ct)) + td(z(l.to)) + (gl ? td(z(l.dc)) + td(l.fpa ? l.fpg + '/' + l.fpa : '<span class="z">–</span>') : td(l.fow + l.fol ? l.fow + '–' + l.fol : '<span class="z">–</span>')) +
-          (gl ? td(cardsOf(l) || '<span class="z">–</span>') : td(l.pim ? X.fmtMin(l.pim) : '<span class="z">–</span>')) + td(X.impact(l).toFixed(1)) + '</tr>');
+          (gl ? td(cardsOf(l) || '<span class="z">–</span>') : td(l.pim ? X.fmtMin(l.pim) : '<span class="z">–</span>')) + '<td class="l">' + ST.impChip(X.gameScore(l)) + '</td></tr>');
       });
       h.push('<tr class="tot"><td class="l">Team</td>' + td(t.g) + td(t.a) + td(t.g + t.a) + td(t.sh) + td(t.sog) + td(t.gb) + td(t.ct) + td(t.to) +
         (gl ? td(t.dc) + td(t.fpa ? t.fpg + '/' + t.fpa : '–') : td(t.fow + '–' + t.fol)) + (gl ? td(cardsOf(t) || '–') : td(X.fmtMin(t.pim))) + td('') + '</tr></tbody></table></div>');
+      if (!opts.file) h.push('<p class="no-print gsx-link"><button class="btn sm" data-a="go" data-x="#gamescore/' + g.id + '">How Game Score is worked out ›</button></p>');
     }
     h.push('</div>');
     if (full) h.push(RP.assists(g, c, S, rctx));
@@ -1747,6 +1748,116 @@
     return h.join('');
   };
   actions.repNames = function (x) { ui.reportNames = x; render(); };
+  actions.goBack = function () { if (history.length > 1) history.back(); else go('#home'); };
+
+  // ----- How Game Score works (#gamescore, or #gamescore/<gameId>~<playerId> to open on one player's game) -----
+  // Like basketball's page: the formula in short, one player's game worked out step by step, the scale and every part.
+  function gsxGames() { return releasedOnly(seasonGames()).filter(function (g) { return g.status === 'final' || (g.events || []).length; }); }
+  // Everyone in a game (the game's roster and anyone with a play), best Game Score first.
+  function gsxPlayers(g) {
+    var c = X.computeGame(g), seen = {}, out = [];
+    (g.roster || []).map(function (p) { return p.id; }).concat(Object.keys(c.lines)).forEach(function (id) {
+      if (!id || seen[id]) return;
+      seen[id] = true;
+      var l = c.lines[id] || X.emptyLine(), raw = X.gsRaw(l);
+      out.push({ id: id, p: player(id) || findInGames(id), l: l, raw: raw, gs: X.gsOf(raw) });
+    });
+    return out.sort(function (a, b) { return b.raw - a.raw; });
+  }
+  function gsxGameLabel(g) {
+    return (g.homeAway === 'away' ? '@ ' : 'vs ') + (g.opponent || 'Opponent') + (g.date ? ' · ' + g.date : '') +
+      (g.status !== 'final' ? ' · live' : g.type === 'scrimmage' ? ' · scrimmage' : '');
+  }
+  // The game and player in the address, else the signed-in player's latest game, else the latest game's best Game Score.
+  function gsxState() {
+    var list = gsxGames(), bits = (route.id || '').split('~'), g = bits[0] ? gameById(bits[0]) : null, pid = bits[1] || null, me = myPlayer();
+    if (g && locked(g)) g = null;
+    if (g && list.indexOf(g) < 0) list = [g].concat(list);
+    function has(x, id) { return gsxPlayers(x).some(function (r) { return r.id === id; }); }
+    if (!g && me) for (var i = 0; i < list.length && !g; i++) if (has(list[i], me.id)) { g = list[i]; pid = me.id; }
+    if (!g) g = list[0] || null;
+    var rows = g ? gsxPlayers(g) : [];
+    if (pid && !rows.some(function (r) { return r.id === pid; })) pid = null;
+    if (!pid && me && rows.some(function (r) { return r.id === me.id; })) pid = me.id;
+    if (!pid && rows.length) pid = rows[0].id;
+    return { list: list, g: g, rows: rows, pid: pid };
+  }
+  function gsxPick(which, v) {
+    var cur = gsxState(), gid = which === 'g' ? v : cur.g && cur.g.id, pid = which === 'p' ? v : null;
+    route.id = gid ? gid + (pid ? '~' + pid : '') : null;
+    try { history.replaceState(null, '', '#gamescore' + (route.id ? '/' + route.id : '')); } catch (e) {}
+    render();
+  }
+  function n2(v) { return (Math.round(v * 100) / 100).toFixed(2); }
+  function gsxSigned(v) { return (v < 0 ? '−' : '+') + n2(Math.abs(v)); }
+  // "2 × 1.00 + 2 × 0.95 + 0.90": each play's value, runs of the same value grouped.
+  function gsxSteps(steps) {
+    var out = [], i = 0;
+    while (i < steps.length) { var j = i; while (j < steps.length && steps[j] === steps[i]) j++; out.push((j - i > 1 ? (j - i) + ' × ' : '') + n2(steps[i])); i = j; }
+    return out.join(' + ');
+  }
+  function gsxFmt(v) { return (Math.round(v * 10) / 10).toFixed(1); }
+  screens.gamescore = function () {
+    var gl = girls(), h = [pageHead('How Game Score works', '<button class="back" data-a="goBack">‹ Back</button>', '')];
+    h.push('<div class="pg-bd gsx">');
+    h.push('<h2>In short</h2><p>Game Score sums up <b>one game</b> in a number from 0 to 100, like basketball’s.</p><ul class="gsx-list">' +
+      '<li>Good plays add to a <b>raw score</b>; missed shots, turnovers, ' + (gl ? 'goals against and cards' : 'lost faceoffs, goals against and penalties') + ' take away.</li>' +
+      '<li>Good plays are worth a little less the more a player piles up in one game, and mistakes cost a little more each time, so an all-around game scores higher than one stat run up.</li>' +
+      '<li><b>Game Score = 7 × raw + ' + X.GS_BASE + '</b>, kept between 0 and 100. A game with nothing on either side is 40 (“Average”); a raw score of about 8.6 or more is 100, and −5.7 or less is 0.</li>' +
+      '<li>A season Game Score is the <b>average of each game’s score</b>, never the formula run on season totals.</li></ul>');
+
+    var st = gsxState(), g = st.g;
+    h.push('<h2>Work it out for a game</h2>');
+    if (!g) h.push('<p class="note">No games this season yet. Once a game has been scored, pick it here to see each player’s Game Score step by step.</p>');
+    else {
+      var row = null;
+      st.rows.forEach(function (r) { if (r.id === st.pid) row = r; });
+      h.push('<div class="form gsx-pick"><div class="fld"><label for="gsx-g">Game</label><select id="gsx-g" data-gsx="g">' + st.list.map(function (x) {
+        return '<option value="' + esc(x.id) + '"' + (x === g ? ' selected' : '') + '>' + esc(gsxGameLabel(x)) + '</option>';
+      }).join('') + '</select></div><div class="fld"><label for="gsx-p">Player</label><select id="gsx-p" data-gsx="p">' + st.rows.map(function (r) {
+        return '<option value="' + esc(r.id) + '"' + (r.id === st.pid ? ' selected' : '') + '>' + esc(pTag(r.p) || 'Player') + ' · ' + gsxFmt(r.gs) + '</option>';
+      }).join('') + '</select></div></div>');
+      if (!row) h.push('<p class="note">Nobody has played in this game yet.</p>');
+      else {
+        var parts = X.gsParts(row.l), lv = X.gsLevel(row.gs), sc0 = X.GS_MULT * row.raw + X.GS_BASE;
+        h.push('<div class="gsx-scroll"><table class="st gsx-t"><thead><tr><th class="l">Part</th><th>Count</th><th class="l">Working</th><th>Adds</th></tr></thead><tbody>' +
+          (parts.length ? parts.map(function (r) {
+            var how = r.steps ? (r.v < 0 ? '−(' + gsxSteps(r.steps) + ')' : gsxSteps(r.steps)) : r.n + ' × −' + n2(r.each);
+            if (r.k === 'miss') how += ' · ' + (row.l.sh || 0) + ' shots − ' + (row.l.g || 0) + ' goals';
+            return '<tr><td class="l nm">' + esc(r.label) + '</td><td>' + (r.k === 'pim' ? X.fmtMin(r.n) : r.n) + '</td><td class="l wk">' + esc(how) + '</td><td class="b ' + (r.v < 0 ? 'neg' : 'pos') + '">' + gsxSigned(r.v) + '</td></tr>';
+          }).join('') : '<tr><td class="l nm" colspan="4">No stats in this game.</td></tr>') +
+          '</tbody><tfoot><tr><td class="l nm" colspan="3">Raw score</td><td class="b">' + n2(row.raw).replace('-', '−') + '</td></tr></tfoot></table></div>');
+        h.push('<p class="gsx-res">7 × ' + n2(row.raw).replace('-', '−') + ' + ' + X.GS_BASE + ' = ' + gsxFmt(sc0).replace('-', '−') +
+          (sc0 > 100 ? ', kept at 100' : sc0 < 0 ? ', kept at 0' : '') + '</p>');
+        h.push('<div class="gsx-final"><span>Game Score</span><span class="gsv gs-' + lv.cls + '">' + gsxFmt(row.gs) + '</span><b>' + lv.label + '</b></div>');
+        h.push('<p><button class="btn sm" data-a="go" data-x="#report/' + g.id + '">Open this game’s report ›</button></p>');
+      }
+    }
+
+    var sc = X.GS_SCALE;
+    h.push('<h2>The scale</h2><table class="st gsx-scale"><tbody>' + sc.map(function (b, i) {
+      return '<tr><td class="l"><span class="gsv gs-' + b[2] + '">' + b[1] + '</span></td><td class="l nm">' + (i === 0 ? b[0] + ' to 100' : b[0] + ' to ' + (sc[i - 1][0] - 1)) + '</td></tr>';
+    }).join('') + '</tbody></table>');
+
+    // Every part of the formula, from the tables in js/lax-core.js.
+    function plus(r) { return n2(r[2]) + ' each for the first ' + r[4] + ', then ' + n2(r[3]) + ' less for each ' + r[4] + ' after that, down to ' + n2(r[5]); }
+    function minus(r) { return '−' + n2(r[2]) + ' for the first, each one after costs ' + n2(r[3]) + ' more, up to −' + n2(r[4]) + ' each'; }
+    var skip = gl ? { fow: 1, pim: 1 } : { dc: 1, gc: 1, yc: 1, rc: 1 };
+    var F = [];
+    X.GS_PLUS.forEach(function (r) { if (!skip[r[0]]) F.push([r[1], 0, plus(r)]); });
+    X.GS_MINUS.forEach(function (r) {
+      if (gl && r[0] === 'fol') return;
+      F.push([r[1], 1, minus(r) + (r[0] === 'miss' ? ' (every shot that didn’t score: saved, wide, off the post or blocked)' : r[0] === 'ga' ? ' (the goalie in net only)' : '')]);
+    });
+    X.GS_FLAT.forEach(function (r) { if (!skip[r[0]]) F.push([r[1], 1, '−' + n2(r[2]) + ' each' + (r[0] === 'pim' ? ' (a 30-second technical is −0.20)' : '')]); });
+    h.push('<h2>Every part of the formula</h2><div class="gsx-scroll"><table class="st gsx-f"><thead><tr><th class="l">Stat</th><th class="l">What each one is worth in a game</th></tr></thead><tbody>' + F.map(function (r) {
+      return '<tr><td class="l nm"><b>' + r[0] + '</b></td><td class="l nm wk ' + (r[1] ? 'neg' : 'pos') + '">' + r[2] + '</td></tr>';
+    }).join('') + '</tbody></table></div>');
+    h.push('<p class="note">The count restarts every game. Every goal counts the same, man-up, man-down or ' + (gl ? 'on a free position' : 'even') + ', and every assist counts. ' +
+      'Saves and goals against go to the goalie in net. Clears, timeouts' + (gl ? ', lost draws' : '') + ' and the man-up switch don’t count for anyone.</p>');
+    h.push('</div>');
+    return h.join('');
+  };
   // Web Share with files (Chrome on Android, Safari on iPad; needs https), as in basketball.
   var SHARE_FILES = (function () { try { return !!window.File && !!(navigator.canShare && navigator.canShare({ files: [new File(['x'], 'report.html', { type: 'text/html' })] })); } catch (e) { return false; } })();
   actions.shareReport = function () {
@@ -1848,14 +1959,14 @@
     g: ['Goals', function (l) { return l.g; }], a: ['Assists', function (l) { return l.a; }], pts: ['Points', function (l) { return X.pts(l); }],
     gb: ['Ground balls', function (l) { return l.gb; }], ct: ['Caused turnovers', function (l) { return l.ct; }], sv: ['Saves', function (l) { return l.sv; }],
     sh: ['Shots', function (l) { return l.sh; }], fow: ['Faceoffs won', function (l) { return l.fow; }], dc: ['Draw controls', function (l) { return l.dc; }],
-    imp: ['Impact a game', null]
+    imp: ['Game Score a game', null]
   };
   function leaderCards(S, keys, n) {
     var ps = seasonPlayers();
     return '<div class="lx-leaders">' + keys.map(function (k) {
       var f = CATS[k][1], list = ps.map(function (p) {
         var s = S.players[p.id]; if (!s || !s.gp) return null;
-        var v = k === 'imp' ? Math.round(s.games.reduce(function (a, x) { return a + X.impact(x.line); }, 0) / s.gp * 10) / 10 : f(s.line);
+        var v = k === 'imp' ? Math.round(s.games.reduce(function (a, x) { return a + X.gameScore(x.line); }, 0) / s.gp * 10) / 10 : f(s.line);
         return v > 0 ? { p: p, v: v } : null;
       }).filter(Boolean).sort(function (a, b) { return b.v - a.v; }).slice(0, n || 5);
       return '<div class="lx-ld"><h4>' + CATS[k][0] + '</h4>' + (list.length ? '<ol>' + list.map(function (x) {
@@ -1913,7 +2024,7 @@
     emo: ['man-up', 'man-down'], extra: ['man-up'], powerplay: ['man-up'], 'man': ['man-up', 'man-down'], gb: ['ground'], groundballs: ['ground'],
     ct: ['caused'], takeaways: ['caused'], to: ['turnover'], fo: ['faceoff', 'draw'], fos: ['faceoff', 'draw'], faceoff: ['draw'], faceoffs: ['draw'], draw: ['faceoff'], sv: ['save'], ga: ['goals against'], gaa: ['goals against'],
     pim: ['penalty minutes'], pen: ['penalt'], fouls: ['penalt'], dc: ['draw'], draws: ['draw', 'faceoff'], fp: ['free-position', 'free position'], pts: ['points'],
-    g: ['goals'], a: ['assist'], sog: ['on goal'], wins: ['won', 'record'], losses: ['lost', 'record'], streak: ['run'], scoring: ['goals'], points: ['pts'] };
+    g: ['goals'], a: ['assist'], sog: ['on goal'], wins: ['won', 'record'], losses: ['lost', 'record'], streak: ['run'], scoring: ['goals'], points: ['pts'], impact: ['game score'], gs: ['game score'], rating: ['game score'], ratings: ['game score'] };
   function sqHas(text, words) {
     text = String(text).toLowerCase().replace(/[’']/g, '');
     return words.every(function (w) { return text.indexOf(w) >= 0 || (SQ_SYN[w] || []).some(function (x) { return text.indexOf(x) >= 0; }); });
@@ -2704,6 +2815,7 @@
     if ((k = el.getAttribute('data-draft'))) { if (draft) { draft[k] = el.value; if (k === 'type') { draft.rules = el.value === 'scrimmage' ? X.scrimmageRules(meta.settings.rules) : X.copyRules(meta.settings.rules); render(); } } return; }
     if ((k = el.getAttribute('data-drule'))) { readDraft(); draft.rules[k] = ruleValue(k, el.value); render(); return; }
     if (el.getAttribute('data-statfilter')) { ui.statFilter = el.value; render(); return; }
+    if (el.getAttribute('data-gsx')) { gsxPick(el.getAttribute('data-gsx'), el.value); return; }
     if (playerAcct) { render(); return; }
     if (readOnlyNow() && !el.getAttribute('data-edit')) { toast(VIEWER_TOAST, 4000); render(); return; }
     if ((k = el.getAttribute('data-edit'))) {

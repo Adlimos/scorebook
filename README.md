@@ -625,7 +625,7 @@ in place of faceoffs and penalties). Scoring:
 **Lacrosse stats** (`js/lax-stats.js`), with the same games filter as basketball (home, away, wins, losses, last 5,
 last 10, scrimmages): **Overview**, **Team** (record splits, goals by period, game-by-game margins, shooting, man-up
 goals, faceoff/draw and clear %, close games, comebacks, runs), **Players** (per game, totals, shooting, ball &
-faceoffs, defense & goalies, Impact; sortable), **Goalies** (save % by game and by goalie), **Faceoffs** (or
+faceoffs, defense & goalies, Game Score; sortable), **Goalies** (save % by game and by goalie), **Faceoffs** (or
 **Draws**), **Leaders**, **Game log** and **Opponents** (a scouting page per school with their scorers by number).
 The Team sheet also has every stat **by period** for the season (goals, shots, saves, ground balls, faceoffs, clears,
 man-up goals, penalty minutes, timeouts; the best period shaded), goals scored while ahead / level / behind, penalty
@@ -639,15 +639,32 @@ opponent or date, and any stat: its index is read from the sheets themselves, so
 and highlighted, anything else is scrolled to and flashed. On a sheet, typing a name narrows its lists.
 
 **Game report** (`#report/<id>`, also the saved file and print; `js/lax-report.js`): top performers (player of the game
-by Impact, top scorer, ground balls, caused turnovers, faceoffs or draws, the goalie), key numbers, the line score, a
+by Game Score, top scorer, ground balls, caused turnovers, faceoffs or draws, the goalie), key numbers, the line score, a
 **scoring flow** chart (the margin after every goal, by period, with lead changes, ties and runs), **period by period**
 (goals bars and every stat per period), how the shots ended for both sides, the possession battle (faceoffs, turnovers,
-clears, shots on goal, man-up goals), who did what (points, ground balls, caused turnovers, faceoffs, Impact), the box
+clears, shots on goal, man-up goals), who did what (points, ground balls, caused turnovers, faceoffs, Game Score), the box
 score, assists, goalies with saves by period, their goals by number, penalties or cards with penalty kill, and the
 scoring order. The numbers come from `gameStory` in `js/lax-core.js` (tested). The live Box sheet stays compact.
-**Impact** sums up a player's game in one number: goals 1, assists 0.8, caused turnovers 0.8, saves 0.6, ground balls
-0.35, faceoff wins 0.25 (losses −0.2), draw controls 0.4; minus 0.15 a missed shot, 0.6 a turnover, 0.3 a goal
-against (goalies), 0.4 a penalty minute, 1 a yellow card and 3 a red.
+**Game Score** (lacrosse's, `gameScore` in `js/lax-core.js`, tested) rates one game from 0 to 100 like basketball's,
+with the same colored chips. Good plays earn less the more there are in a game: the i-th is worth
+max(min, start − drop × floor((i − 1) / every)). Mistakes cost more: the i-th costs min(max, start + rise × (i − 1)).
+
+| Good plays | start | drop | every | min |   | Mistakes | start | rise | max |
+|---|---|---|---|---|---|---|---|---|---|
+| Goals | 1.00 | 0.05 | 2 | 0.25 | | Missed shots (shots − goals) | 0.25 | 0.05 | 0.70 |
+| Assists | 0.85 | 0.05 | 2 | 0.20 | | Turnovers | 0.50 | 0.10 | 1.40 |
+| Caused turnovers | 0.85 | 0.05 | 2 | 0.20 | | Faceoff losses | 0.20 | 0.05 | 0.60 |
+| Saves | 0.65 | 0.05 | 5 | 0.20 | | Goals against (goalie in net) | 0.30 | 0.05 | 0.80 |
+| Ground balls | 0.40 | 0.05 | 3 | 0.10 | | | | | |
+| Faceoff wins | 0.35 | 0.05 | 3 | 0.10 | | | | | |
+| Draw controls (girls) | 0.45 | 0.05 | 3 | 0.10 | | | | | |
+
+Penalties cost 0.40 a minute (a 30-second technical 0.20); girls' cards cost green 0.25, yellow 1, red 3. The raw
+score R is good plays minus mistakes and penalties, and **Game Score = 7R + 40**, kept between 0 and 100: 85+
+Outstanding, 70 Excellent, 55 Good, 40 Average, 20 Below Average, under 20 Poor. Every goal and assist counts the same
+(man-up, free position or not); clears, timeouts, lost draws and the man-up switch count for nobody. A player on the
+game's roster with no plays scores 40. A season Game Score is the average of the game scores. `#gamescore` works one
+player's game out step by step, like basketball's page; the box score's GS column and the stats notes link to it.
 
 **Same as basketball** (so both sports work alike on one platform): the report page has basketball's bar (names
 switch, Delete or Reopen, Play log, **Print** with a choice of the whole report or the box score only, Save file,

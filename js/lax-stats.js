@@ -133,7 +133,7 @@
       (d.g.roster || []).forEach(function (p) { played[p.id] = true; });
       Object.keys(c.lines).forEach(function (id) { played[id] = true; });
       Object.keys(played).forEach(function (id) {
-        var s = P[id] || (P[id] = blankPlayer()), l = c.lines[id] || X.emptyLine(), imp = X.impact(l), pts = X.pts(l), gk = c.goalies[id];
+        var s = P[id] || (P[id] = blankPlayer()), l = c.lines[id] || X.emptyLine(), imp = X.gameScore(l), pts = X.pts(l), gk = c.goalies[id];
         s.gp++; s.line = X.addLines(s.line, l); s.impSum += imp;
         s.games.push({ d: d, line: l, imp: imp, goalie: !!gk });
         if (l.g >= 3) s.hat++;
@@ -245,8 +245,8 @@
       '<div class="sx-key lxs-key">' + parts.map(function (p) { return p[0] ? '<span><i class="' + p[1] + '"></i>' + esc(p[2]) + ' ' + Math.round(p[0] / tot * 100) + '% <small>(' + p[0] + ')</small></span>' : ''; }).join('') + '</div>';
   }
 
-  // Impact (js/lax-core.js) as a colored chip, on a scale like basketball's Game Score.
-  var IMP_BANDS = [[6, 'amz', 'Amazing'], [4, 'out', 'Outstanding'], [2.5, 'exc', 'Excellent'], [1.2, 'good', 'Good'], [0.4, 'avg', 'Average'], [0, 'blw', 'Below average'], [-1e9, 'poor', 'Poor']];
+  // Game Score (js/lax-core.js) as a colored chip, rated like basketball's.
+  var IMP_BANDS = X.GS_SCALE.map(function (r) { return [r[0], r[2], r[1]]; });
   function impBand(v) { for (var i = 0; i < IMP_BANDS.length; i++) if (v >= IMP_BANDS[i][0]) return IMP_BANDS[i]; return IMP_BANDS[IMP_BANDS.length - 1]; }
   function impChip(v, lab) {
     if (!ok(v)) return '—';
@@ -258,14 +258,17 @@
     list.forEach(function (v) { var b = impBand(v)[1]; dist[b] = (dist[b] || 0) + 1; });
     IMP_BANDS.forEach(function (b) { max = Math.max(max, dist[b[1]] || 0); });
     return '<div class="sx-gscale">' + IMP_BANDS.map(function (b, i) {
-      var n = dist[b[1]] || 0, range = i === 0 ? '6+' : i === IMP_BANDS.length - 1 ? 'below 0' : b[0] + '–' + (IMP_BANDS[i - 1][0] - 0.1).toFixed(1);
+      var n = dist[b[1]] || 0, range = i === 0 ? b[0] + '–100' : b[0] + '–' + (IMP_BANDS[i - 1][0] - 1);
       return '<div class="row"><span class="gsv gs-' + b[1] + '">' + range + '</span><span class="lab">' + b[2] + '</span><span class="trk"><i class="gs-' + b[1] + '" style="width:' +
         (n / max * 100).toFixed(1) + '%"></i></span><b>' + n + '</b><small>' + (list.length ? Math.round(n / list.length * 100) + '%' : '') + '</small></div>';
     }).join('') + '</div>';
   }
-  var IMP_NOTE = 'Impact sums up a player’s game in one number: goals 1, assists 0.8, caused turnovers 0.8, saves 0.6, ground balls 0.35, ' +
-    'faceoff wins 0.25 (losses −0.2), draw controls 0.4; minus 0.15 a shot that missed, 0.6 a turnover, 0.3 a goal against (goalies), 0.4 a penalty minute, 1 a yellow card and 3 a red.';
+  var IMP_NOTE = 'Game Score rates a player’s game from 0 to 100, like basketball’s: 40 is an even game, and every point of good plays adds 7. ' +
+    'Goals start at 1, assists and caused turnovers at 0.85, saves 0.65, draw controls 0.45, ground balls 0.4, faceoff wins 0.35, each worth a little less the more there are. ' +
+    'Missed shots start at −0.25, turnovers −0.5, faceoff losses −0.2, goals against −0.3 (goalie in net), each costing a little more the more there are; ' +
+    'a penalty minute is −0.4, a green card −0.25, yellow −1, red −3. Ratings: 85+ Outstanding, 70 Excellent, 55 Good, 40 Average, 20 Below Average, under 20 Poor.';
 
+  function impNote(ctx) { return '<p class="sx-foot">' + IMP_NOTE + '</p>' + (ctx && ctx.link ? '<p class="no-print"><button class="btn sm" data-a="go" data-x="#gamescore">How Game Score is worked out ›</button></p>' : ''); }
   // Line chart over games. series: [{ name, cls, vals: [number|null] }]. Gaps (null) break the line.
   function lineChart(labels, series, o) {
     o = o || {};
@@ -421,7 +424,7 @@
       }).join('') + '</ol>' : '<p class="sx-none">—</p>') + '</div>';
     }
     h.push(h2('Leaders', 'per game · tap a player for their page') + '<div class="sx-ldrs ov">' +
-      card('Impact', 'avg', avgImp, null, true) +
+      card('Game Score', 'avg', avgImp, null, true) +
       card('Points', 'per game', function (s) { return X.pts(s.line) / s.gp; }) +
       card('Goals', 'per game', function (s) { return s.line.g / s.gp; }) +
       card('Assists', 'per game', function (s) { return s.line.a / s.gp; }) +
@@ -439,12 +442,12 @@
       return '<tr' + link(ctx, '#report/' + d.g.id) + '><td class="l ov-wl ' + (d.wl === 'W' ? 'pos' : 'neg') + '">' + d.wl + '</td><td class="l nm">' + esc(vs(d.g)) +
         '</td><td class="b">' + d.us + '–' + d.them + '</td><td class="l dim">' + tops + '</td></tr>';
     }).join('') + '</tbody></table></div>');
-    h.push('<div>' + h2('Best games', 'highest Impact') + (best.length ? '<table class="sx-t ov-games"><tbody>' + best.slice(0, 6).map(function (b) {
+    h.push('<div>' + h2('Best games', 'highest Game Score') + (best.length ? '<table class="sx-t ov-games"><tbody>' + best.slice(0, 6).map(function (b) {
       var x = b.x.line;
       return '<tr' + link(ctx, '#report/' + b.x.d.g.id) + '><td class="l">' + impChip(b.x.imp) + '</td><td class="l nm">' + pTag(ctx, b.p) + '</td><td class="l dim">' + esc(gameLab(b.x.d)) + '</td><td class="dim">' + lineText(x, b.x.goalie) + '</td></tr>';
     }).join('') + '</tbody></table>' : '<p class="sx-none">—</p>') + '</div></div>');
     var byImp = rows.slice().sort(function (a, b) { return avgImp(b.s) - avgImp(a.s); });
-    h.push(h2('Players', 'per game · best Impact first') + '<div class="tw"><table class="sx-t ov-pl"><thead><tr><th class="l">Player</th><th>GP</th><th class="l">Impact</th><th>G</th><th>A</th><th>PTS</th><th>GB</th><th>CT</th></tr></thead><tbody>' +
+    h.push(h2('Players', 'per game · best Game Score first') + '<div class="tw"><table class="sx-t ov-pl"><thead><tr><th class="l">Player</th><th>GP</th><th class="l">Game Score</th><th>G</th><th>A</th><th>PTS</th><th>GB</th><th>CT</th></tr></thead><tbody>' +
       byImp.map(function (r) {
         var s = r.s;
         return '<tr' + link(ctx, '#player/' + r.p.id) + '><td class="l nm">' + pTag(ctx, r.p) + '</td><td>' + s.gp + '</td><td class="l">' + impChip(avgImp(s), true) + '</td><td>' + per(s.line.g, s.gp) + '</td><td>' +
@@ -452,7 +455,7 @@
       }).join('') + '</tbody></table></div>');
     var all = [];
     rows.forEach(function (r) { r.s.games.forEach(function (x) { all.push(x.imp); }); });
-    h.push(h2('Impact scale', 'how every player’s games rated') + impScale(all) + '<p class="sx-foot">' + IMP_NOTE + '</p>');
+    h.push(h2('Game Score scale', 'how every player’s games rated') + impScale(all) + impNote(ctx));
     return sheet(ctx, 'Overview', '<b>' + n + '</b> game' + (n === 1 ? '' : 's'), h.join(''));
   }
   function lineText(l, goalie) {
@@ -642,7 +645,7 @@
   // =====================================================================================
   // Players table: views, every column sortable
   // =====================================================================================
-  var VIEWS = { pergame: 'Per game', totals: 'Totals', shooting: 'Shooting', possession: 'Ball & faceoffs', defense: 'Defense & goalies', impact: 'Impact' };
+  var VIEWS = { pergame: 'Per game', totals: 'Totals', shooting: 'Shooting', possession: 'Ball & faceoffs', defense: 'Defense & goalies', impact: 'Game Score' };
   function viewLabel(k, girls) { return girls && k === 'possession' ? 'Ball & draws' : VIEWS[k]; }
   function col(k, lab, title, v, fmt, cls) { return { k: k, lab: lab, title: title, v: v, fmt: fmt, cls: cls }; }
   function pgc(k, lab, title, fn) { return col(k, lab, title, function (s) { return s.gp ? fn(s.line, s) / s.gp : null; }, f1); }
@@ -651,7 +654,7 @@
   function playerCols(view, ctx) {
     var gl = ctx.girls;
     var GP = tot('gp', 'GP', 'Games played', function (l, s) { return s.gp; });
-    var IMP = col('imp', 'IMP', 'Impact a game', avgImp, function (v) { return impChip(v); }, 'l');
+    var IMP = col('imp', 'GS', 'Game Score a game', avgImp, function (v) { return impChip(v); }, 'l');
     if (view === 'totals') return [GP, tot('g', 'G', 'Goals', function (l) { return l.g; }), tot('a', 'A', 'Assists', function (l) { return l.a; }), tot('pts', 'PTS', 'Points: goals + assists', X.pts),
       tot('sh', 'SH', 'Shots', function (l) { return l.sh; }), tot('sog', 'SOG', 'Shots on goal', function (l) { return l.sog; }), tot('gb', 'GB', 'Ground balls', function (l) { return l.gb; }),
       tot('ct', 'CT', 'Caused turnovers', function (l) { return l.ct; }), tot('to', 'TO', 'Turnovers', function (l) { return l.to; })]
@@ -679,8 +682,9 @@
         : [tot('pen', 'PEN', 'Penalties', function (l) { return l.pen; }), col('pim', 'PIM', 'Penalty minutes', function (s) { return s.line.pim; }, function (v) { return v ? X.fmtMin(v) : '0'; })])
       .concat([col('ggp', 'G GP', 'Games in goal', function (s) { return s.gk ? s.gk.gp : 0; }, String), tot('sv', 'SV', 'Saves', function (l) { return l.sv; }),
         tot('ga', 'GA', 'Goals against', function (l) { return l.ga; }), col('svp', 'SV%', 'Saves ÷ (saves + goals against)', function (s) { return svPct(s.line.sv, s.line.ga); }, function (v) { return ok(v) ? sv3(Math.round(v * 1000), 1000 - Math.round(v * 1000)) : '—'; })]);
-    if (view === 'impact') return [GP, IMP, col('impt', 'TOTAL', 'Impact, all games', function (s) { return s.impSum; }, f1),
-      col('best', 'BEST', 'Best game', function (s) { return s.highs.imp ? s.highs.imp.v : null; }, f1),
+    if (view === 'impact') return [GP, IMP, col('best', 'BEST', 'Best Game Score', function (s) { return s.highs.imp ? s.highs.imp.v : null; }, function (v) { return impChip(v); }, 'l'),
+      col('low', 'LOW', 'Lowest Game Score', function (s) { return s.games.length ? Math.min.apply(null, s.games.map(function (x) { return x.imp; })) : null; }, function (v) { return impChip(v); }, 'l'),
+      col('g55', '55+', 'Games rated Good or better', function (s) { return s.games.filter(function (x) { return x.imp >= 55; }).length; }, String),
       tot('multi', '2+ PTS', 'Games with 2 or more points', function (l, s) { return s.multi; }), tot('hat', 'HAT', 'Hat tricks', function (l, s) { return s.hat; }),
       tot('firsts', '1ST G', 'Scored our first goal of the game', function (l, s) { return s.firsts; }), tot('gwg', 'GWG', 'Game-winning goals', function (l, s) { return s.gwg; })];
     return [GP, pgc('g', 'G', 'Goals a game', function (l) { return l.g; }), pgc('a', 'A', 'Assists a game', function (l) { return l.a; }), pgc('pts', 'PTS', 'Points a game', X.pts),
@@ -830,7 +834,7 @@
       cat('Hat tricks', '3+ goals in a game', function (s) { return s.hat; }), cat('Multi-point games', '2+ points', function (s) { return s.multi; })
     ].join('') + '</div>');
     h.push(h2('Per game and rates') + '<div class="sx-ldrs">' + [
-      cat('Impact', 'a game', avgImp, function (v) { return impChip(v); }), cat('Points', 'a game', PG(function (s) { return X.pts(s.line); }), f1),
+      cat('Game Score', 'a game', avgImp, function (v) { return impChip(v); }), cat('Points', 'a game', PG(function (s) { return X.pts(s.line); }), f1),
       cat('Goals', 'a game', PG(L('g')), f1), cat('Assists', 'a game', PG(L('a')), f1), cat('Ground balls', 'a game', PG(L('gb')), f1), cat('Caused turnovers', 'a game', PG(L('ct')), f1),
       cat('Shooting %', 'goals ÷ shots', function (s) { return s.line.sh >= 10 ? s.line.g / s.line.sh : null; }, pcs, '10+ shots'),
       cat('On-goal %', 'shots on goal ÷ shots', function (s) { return s.line.sh >= 10 ? s.line.sog / s.line.sh : null; }, pcs, '10+ shots'),
@@ -852,7 +856,7 @@
       highs('Points', function (x) { return X.pts(x.line); }), highs('Goals', function (x) { return x.line.g; }), highs('Assists', function (x) { return x.line.a; }),
       highs('Ground balls', function (x) { return x.line.gb; }), highs('Caused turnovers', function (x) { return x.line.ct; }),
       gl ? highs('Draw controls', function (x) { return x.line.dc; }) : highs('Faceoff wins', function (x) { return x.line.fow; }),
-      highs('Saves', function (x) { return x.goalie ? x.line.sv : null; }), highs('Impact', function (x) { return x.imp; }, function (v) { return impChip(v); })
+      highs('Saves', function (x) { return x.goalie ? x.line.sv : null; }), highs('Game Score', function (x) { return x.imp; }, function (v) { return impChip(v); })
     ].join('') + '</div>');
     h.push(h2('Team highs', 'single game') + teamHighs(S, ctx));
     return sheet(ctx, 'Leaders', '', h.join(''));
@@ -941,7 +945,7 @@
     }
     var l = s.line, n = s.gp, G = s.gk, fo = l.fow + l.fol;
     h.push('<div class="sx-hero"><div class="sx-cell"><span>' + esc(ctx.jersey(p)) + '</span><i></i></div><div class="who"><h1>' + nm + '</h1><p class="sub">' + esc(ctx.pos(p)) + ' · ' + n + ' game' + (n === 1 ? '' : 's') +
-      ' · Impact ' + impChip(avgImp(s), true) + '</p></div><div class="line">' + (G && !l.g && !l.a ? '<div><b>' + G.sv + '</b><span>SV</span></div><div><b>' + sv3(G.sv, G.ga) + '</b><span>SV%</span></div><div><b>' + G.ga + '</b><span>GA</span></div>'
+      ' · Game Score ' + impChip(avgImp(s), true) + '</p></div><div class="line">' + (G && !l.g && !l.a ? '<div><b>' + G.sv + '</b><span>SV</span></div><div><b>' + sv3(G.sv, G.ga) + '</b><span>SV%</span></div><div><b>' + G.ga + '</b><span>GA</span></div>'
         : '<div><b>' + l.g + '</b><span>G</span></div><div><b>' + l.a + '</b><span>A</span></div><div><b>' + X.pts(l) + '</b><span>PTS</span></div>') + '<div><b>' + l.gb + '</b><span>GB</span></div></div></div>');
     function rk(fn) { return rankOf(S, ctx, id, fn); }
     h.push(kpis([
@@ -955,8 +959,8 @@
     var items = s.games.map(function (x) { return { v: X.pts(x.line), show: X.pts(x.line), lab: shortOpp(x.d.g), hash: '#report/' + x.d.g.id }; });
     h.push('<div class="sx-cols"><div>' + h2(G && !l.g ? 'Saves by game' : 'Points by game', 'dashed line: average') +
       (G && !l.g ? spark(ctx, G.games.map(function (x) { return { v: x.sv, lab: shortOpp(x.d.g), hash: '#report/' + x.d.g.id }; }), G.sv / G.gp) : spark(ctx, items, X.pts(l) / n)) + '</div>');
-    h.push('<div>' + h2('Impact by game') + lineChart(s.games.map(function (x) { return shortOpp(x.d.g); }), [{ name: 'Impact', cls: 'a', vals: s.games.map(function (x) { return x.imp; }) }],
-      { avg: avgImp(s), w: 420, h: 210, values: true, fmt: function (v) { return f1(v); } }) + '</div></div>');
+    h.push('<div>' + h2('Game Score by game') + lineChart(s.games.map(function (x) { return shortOpp(x.d.g); }), [{ name: 'Game Score', cls: 'a', vals: s.games.map(function (x) { return x.imp; }) }],
+      { avg: avgImp(s), min: 0, max: 100, w: 420, h: 210, values: true, fmt: function (v) { return v % 1 ? f1(v) : String(v); } }) + '</div></div>');
     // Scoring and shooting.
     var byq = '';
     var nper = (ctx.rules && ctx.rules.periods) || 4;
@@ -995,23 +999,23 @@
     }
     // Splits and highs.
     var gs = s.games;
-    h.push('<div class="sx-cols"><div>' + h2('Splits', 'per game') + '<div class="tw"><table class="sx-t sx-split"><thead><tr><th class="l"></th><th>GP</th><th>G</th><th>A</th><th class="b">PTS</th><th>SH%</th><th>GB</th><th>CT</th><th>TO</th><th class="l">IMP</th></tr></thead><tbody>' +
+    h.push('<div class="sx-cols"><div>' + h2('Splits', 'per game') + '<div class="tw"><table class="sx-t sx-split"><thead><tr><th class="l"></th><th>GP</th><th>G</th><th>A</th><th class="b">PTS</th><th>SH%</th><th>GB</th><th>CT</th><th>TO</th><th class="l">GS</th></tr></thead><tbody>' +
       splitRow('Home', gs.filter(function (x) { return x.d.home; })) + splitRow('Away', gs.filter(function (x) { return !x.d.home; })) +
       splitRow('Wins', gs.filter(function (x) { return x.d.margin > 0; })) + splitRow('Losses', gs.filter(function (x) { return x.d.margin < 0; })) +
       splitRow('Last 3', gs.slice(-3)) + '</tbody></table></div></div>');
     function hi(k, lab) { var x = s.highs[k]; return x ? [lab, (k === 'imp' ? impChip(x.v) : x.v) + ' <small>' + esc(gameLab(x.d)) + '</small>'] : null; }
     h.push('<div>' + h2('Season highs') + dl([hi('pts', 'Points'), hi('g', 'Goals'), hi('a', 'Assists'), hi('sh', 'Shots'), hi('gb', 'Ground balls'), hi('ct', 'Caused turnovers'),
-      gl ? hi('dc', 'Draw controls') : hi('fow', 'Faceoff wins'), hi('sv', 'Saves'), hi('imp', 'Impact')]) + '</div></div>');
+      gl ? hi('dc', 'Draw controls') : hi('fow', 'Faceoff wins'), hi('sv', 'Saves'), hi('imp', 'Game Score')]) + '</div></div>');
     // Game log.
     h.push(h2('Game log', 'tap a game for its report') + '<div class="tw"><table class="sx-t"><thead><tr><th class="l">Game</th><th class="l">Result</th><th>G</th><th>A</th><th class="b">PTS</th><th>SH</th><th>SOG</th><th>GB</th><th>CT</th><th>TO</th>' +
-      (gl ? '<th>DC</th>' : '<th>FO</th>') + (G ? '<th>SV</th><th>GA</th>' : '') + '<th class="l">IMP</th></tr></thead><tbody>' + gs.slice().reverse().map(function (x) {
+      (gl ? '<th>DC</th>' : '<th>FO</th>') + (G ? '<th>SV</th><th>GA</th>' : '') + '<th class="l">GS</th></tr></thead><tbody>' + gs.slice().reverse().map(function (x) {
         var y = x.line;
         return '<tr' + link(ctx, '#report/' + x.d.g.id) + '><td class="l nm">' + esc(gameLab(x.d)) + '</td><td class="l ' + (x.d.margin > 0 ? 'pos' : 'neg') + '">' + result(x.d) + '</td><td>' + y.g + '</td><td>' + y.a + '</td><td class="b">' + X.pts(y) +
           '</td><td>' + y.sh + '</td><td>' + y.sog + '</td><td>' + y.gb + '</td><td>' + y.ct + '</td><td>' + y.to + '</td><td>' + (gl ? y.dc : y.fow + y.fol ? wm(y.fow, y.fol) : '–') + '</td>' +
           (G ? '<td>' + (x.goalie ? y.sv : '–') + '</td><td>' + (x.goalie ? y.ga : '–') + '</td>' : '') + '<td class="l">' + impChip(x.imp) + '</td></tr>';
       }).join('') + '<tr class="tot"><td class="l">Total</td><td class="l">' + rec(winLoss(gs)) + '</td><td>' + l.g + '</td><td>' + l.a + '</td><td>' + X.pts(l) + '</td><td>' + l.sh + '</td><td>' + l.sog + '</td><td>' + l.gb + '</td><td>' + l.ct +
       '</td><td>' + l.to + '</td><td>' + (gl ? l.dc : fo ? wm(l.fow, l.fol) : '–') + '</td>' + (G ? '<td>' + G.sv + '</td><td>' + G.ga + '</td>' : '') + '<td class="l">' + impChip(avgImp(s)) + '</td></tr></tbody></table></div>');
-    h.push('<p class="sx-foot">' + IMP_NOTE + '</p>');
+    h.push(impNote(ctx));
     return sheet(ctx, nm, '', h.join(''));
   }
   function winLoss(gs) { var r = emptyRec(); gs.forEach(function (x) { addRec(r, x.d.margin); }); return r; }

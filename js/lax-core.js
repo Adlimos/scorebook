@@ -240,16 +240,54 @@
   }
 
   /*
-   * Impact (a one-number summary of a player's game, like basketball's Game Score but simpler):
-   * goals 1.0, assists 0.8, ground balls 0.35, caused turnovers 0.8, faceoff wins 0.25 and losses −0.2,
-   * draw controls 0.4, saves 0.6, goals against −0.3, shots that missed −0.15, turnovers −0.6,
-   * penalty minutes −0.4 a minute, cards: yellow −1, red −3. Shown as is, to one decimal.
+   * Game Score (0–100), lacrosse's version of basketball's: one number for a player's game.
+   * Good plays earn less the more of them there are (diminishing returns); mistakes cost more the more there are.
+   * Both reset every game.
+   *
+   *   A good play, the i-th of n:  max(min, start − drop × floor((i − 1) / every))
+   *   A mistake, the i-th of n:    min(max, start + rise × (i − 1))
+   *   Penalty minutes and cards cost the same each time.
+   *
+   *   Raw R = goals + assists + caused turnovers + saves + ground balls + faceoff wins + draw controls
+   *         − missed shots − turnovers − faceoff losses − goals against − penalty minutes − cards
+   *   Game Score = 7R + 40, kept between 0 and 100.
+   *
+   * Missed shots are every shot that didn't score (saved, wide, post, blocked), counted once. A goal counts the
+   * same man-up, man-down, even or on a free position. Saves and goals against go to the goalie in net. Clears,
+   * timeouts, lost draws and the man-up switch don't count for anyone.
    */
-  var IMPACT = { g: 1, a: 0.8, gb: 0.35, ct: 0.8, fow: 0.25, fol: -0.2, dc: 0.4, sv: 0.6, ga: -0.3, miss: -0.15, to: -0.6, pim: -0.4, yc: -1, rc: -3 };
-  function impact(l) {
-    var miss = (l.sh || 0) - (l.g || 0), s = 0, k;
-    for (k in IMPACT) s += IMPACT[k] * (k === 'miss' ? miss : (l[k] || 0));
-    return Math.round(s * 10) / 10;
+  //                  start  drop  every  min
+  var GS_PLUS = [['g', 'Goals', 1.00, 0.05, 2, 0.25], ['a', 'Assists', 0.85, 0.05, 2, 0.20], ['ct', 'Caused turnovers', 0.85, 0.05, 2, 0.20],
+    ['sv', 'Saves', 0.65, 0.05, 5, 0.20], ['gb', 'Ground balls', 0.40, 0.05, 3, 0.10], ['fow', 'Faceoff wins', 0.35, 0.05, 3, 0.10],
+    ['dc', 'Draw controls', 0.45, 0.05, 3, 0.10]];
+  //                    start  rise  max
+  var GS_MINUS = [['miss', 'Missed shots', 0.25, 0.05, 0.70], ['to', 'Turnovers', 0.50, 0.10, 1.40], ['fol', 'Faceoff losses', 0.20, 0.05, 0.60],
+    ['ga', 'Goals against', 0.30, 0.05, 0.80]];
+  //                     each
+  var GS_FLAT = [['pim', 'Penalty minutes', 0.40], ['gc', 'Green cards', 0.25], ['yc', 'Yellow cards', 1.00], ['rc', 'Red cards', 3.00]];
+  var GS_MULT = 7, GS_BASE = 40;
+  // Ratings on the 0–100 score (the class picks the color, shared with basketball's chips).
+  var GS_SCALE = [[85, 'Outstanding', 'out'], [70, 'Excellent', 'exc'], [55, 'Good', 'good'], [40, 'Average', 'avg'], [20, 'Below Average', 'blw'], [0, 'Poor', 'poor']];
+  function r2(x) { return Math.round(x * 1e6) / 1e6; }
+  function gsCount(l, k) { return k === 'miss' ? Math.max(0, (l.sh || 0) - (l.g || 0)) : (l[k] || 0); }
+  // Each play's value, in order: [1, 1, 0.95, 0.95, …] for goals.
+  function gsPlusSteps(n, r) { var out = []; for (var i = 1; i <= n; i++) out.push(r2(Math.max(r[5], r[2] - r[3] * Math.floor((i - 1) / r[4])))); return out; }
+  function gsMinusSteps(n, r) { var out = []; for (var i = 1; i <= n; i++) out.push(r2(Math.min(r[4], r[2] + r[3] * (i - 1)))); return out; }
+  function sum(a) { var s = 0; for (var i = 0; i < a.length; i++) s += a[i]; return r2(s); }
+  // The parts of one stat line: [{ k, label, n, steps, v }] with v + for good plays and − for mistakes; they add up to raw.
+  function gsParts(l) {
+    var out = [];
+    GS_PLUS.forEach(function (r) { var n = gsCount(l, r[0]); if (n) { var st = gsPlusSteps(n, r); out.push({ k: r[0], label: r[1], n: n, steps: st, v: sum(st) }); } });
+    GS_MINUS.forEach(function (r) { var n = gsCount(l, r[0]); if (n) { var st = gsMinusSteps(n, r); out.push({ k: r[0], label: r[1], n: n, steps: st, v: -sum(st) }); } });
+    GS_FLAT.forEach(function (r) { var n = gsCount(l, r[0]); if (n) out.push({ k: r[0], label: r[1], n: n, each: r[2], v: -r2(n * r[2]) }); });
+    return out;
+  }
+  function gsRaw(l) { return r2(gsParts(l).reduce(function (a, p) { return a + p.v; }, 0)); }
+  function gsOf(raw) { return Math.round(Math.min(100, Math.max(0, GS_MULT * raw + GS_BASE)) * 10) / 10; }
+  function gameScore(l) { return gsOf(gsRaw(l)); }
+  function gsLevel(v) {
+    for (var i = 0; i < GS_SCALE.length; i++) if (v >= GS_SCALE[i][0]) return { label: GS_SCALE[i][1], cls: GS_SCALE[i][2], min: GS_SCALE[i][0] };
+    return { label: 'Poor', cls: 'poor', min: 0 };
   }
 
   /*
@@ -327,7 +365,8 @@
     periodLabel: periodLabel, periodName: periodName, emptyLine: emptyLine, addLines: addLines, pts: pts,
     pct: pct, fmtPct: fmtPct, fmtSv: fmtSv, fmtMin: fmtMin,
     computeGame: computeGame, currentGoalie: currentGoalie, timeoutsLeft: timeoutsLeft, computeSeason: computeSeason,
-    IMPACT: IMPACT, impact: impact, gameStory: gameStory
+    gameScore: gameScore, impact: gameScore, gsRaw: gsRaw, gsOf: gsOf, gsParts: gsParts, gsLevel: gsLevel,
+    GS_PLUS: GS_PLUS, GS_MINUS: GS_MINUS, GS_FLAT: GS_FLAT, GS_SCALE: GS_SCALE, GS_MULT: GS_MULT, GS_BASE: GS_BASE, gameStory: gameStory
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = SB;
   else root.SBLax = SB;

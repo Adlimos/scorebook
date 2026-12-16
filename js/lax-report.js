@@ -22,14 +22,14 @@
   function performers(g, c, ctx) {
     var ids = Object.keys(c.lines), cards = [];
     function top(fn, min) { var b = null, bv = min; ids.forEach(function (id) { var v = fn(c.lines[id]); if (v > bv) { bv = v; b = id; } }); return b ? { id: b, v: bv } : null; }
-    var star = top(function (l) { return X.impact(l); }, -1e9);
+    var star = top(function (l) { return X.gameScore(l); }, -1);
     if (star && !(c.lines[star.id].g || c.lines[star.id].a || c.lines[star.id].gb || c.lines[star.id].ct || c.lines[star.id].sv || c.lines[star.id].fow || c.lines[star.id].dc)) star = null;
     function card(lab, id, big, small, cls) {
       return '<div class="lrg-pf' + (cls ? ' ' + cls : '') + '"' + (ctx.link && id ? ' data-a="go" data-x="#player/' + esc(id) + '"' : '') + '><span class="eye">' + lab + '</span><b class="who">' + esc(ctx.name(id)) + '</b><span class="big">' + big + '</span>' + (small ? '<small>' + small + '</small>' : '') + '</div>';
     }
     if (star) {
       var sl = c.lines[star.id], sg = c.goalies[star.id];
-      cards.push(card('Player of the game', star.id, 'Impact ' + f1(star.v), sg ? sg.sv + ' saves · ' + X.fmtSv(sg.sv, sg.ga) + ' · ' + sg.ga + ' GA' : lineBits(sl, ctx), 'star'));
+      cards.push(card('Player of the game', star.id, 'Game Score ' + f1(star.v) + ' <small class="gsl">' + X.gsLevel(star.v).label + '</small>', sg ? sg.sv + ' saves · ' + X.fmtSv(sg.sv, sg.ga) + ' · ' + sg.ga + ' GA' : lineBits(sl, ctx), 'star'));
     }
     var pts = top(function (l) { return l.g + l.a + l.g / 100; }, 0);
     if (pts && (!star || pts.id !== star.id)) { var pl1 = c.lines[pts.id]; cards.push(card('Top scorer', pts.id, pl1.g + 'G ' + pl1.a + 'A', pl1.sh ? pl1.g + ' of ' + pl1.sh + ' shots' : '')); }
@@ -212,22 +212,22 @@
   function contributions(g, c, S, ctx) {
     var ids = Object.keys(c.lines).filter(function (id) { var l = c.lines[id]; return l.g || l.a || l.gb || l.ct || l.dc || l.fow || l.sv; });
     if (!ids.length) return '';
-    ids.sort(function (a, b) { return X.impact(c.lines[b]) - X.impact(c.lines[a]); });
-    var mp = 1, mg = 1, mc = 1, mf = 1, mi = 0.1;
+    ids.sort(function (a, b) { return X.gameScore(c.lines[b]) - X.gameScore(c.lines[a]); });
+    var mp = 1, mg = 1, mc = 1, mf = 1;
     function fv(l) { return ctx.girls ? l.dc : l.fow; }
-    ids.forEach(function (id) { var l = c.lines[id]; mp = Math.max(mp, l.g + l.a); mg = Math.max(mg, l.gb); mc = Math.max(mc, l.ct); mf = Math.max(mf, fv(l)); mi = Math.max(mi, Math.abs(X.impact(l))); });
-    var h = ['<div class="lrg-contrib"><div class="hd"><span>Player</span><span>Points <small>goals · assists</small></span><span>Ground balls</span><span>Caused TO</span><span>' + (ctx.girls ? 'Draw controls' : 'Faceoff wins') + '</span><span>Impact</span></div>'];
+    ids.forEach(function (id) { var l = c.lines[id]; mp = Math.max(mp, l.g + l.a); mg = Math.max(mg, l.gb); mc = Math.max(mc, l.ct); mf = Math.max(mf, fv(l)); });
+    var h = ['<div class="lrg-contrib"><div class="hd"><span>Player</span><span>Points <small>goals · assists</small></span><span>Ground balls</span><span>Caused TO</span><span>' + (ctx.girls ? 'Draw controls' : 'Faceoff wins') + '</span><span>Game Score</span></div>'];
     ids.forEach(function (id) {
-      var l = c.lines[id], im = X.impact(l), ctv = l.ct, f = fv(l);
+      var l = c.lines[id], im = X.gameScore(l), lv = X.gsLevel(im), ctv = l.ct, f = fv(l);
       h.push('<div class="row' + (ctx.link ? ' tap' : '') + '"' + (ctx.link ? ' data-a="go" data-x="#player/' + esc(id) + '"' : '') + '><span class="who">' + esc(ctx.name(id)) + '</span>' +
         '<span class="cell"><span class="trk"><i class="g" style="width:' + (l.g / mp * 100).toFixed(1) + '%"></i><i class="a" style="width:' + (l.a / mp * 100).toFixed(1) + '%"></i></span><b>' + (l.g + l.a ? l.g + '+' + l.a : '–') + '</b></span>' +
         '<span class="cell"><span class="trk"><i class="gb" style="width:' + (l.gb / mg * 100).toFixed(1) + '%"></i></span><b>' + (l.gb || '–') + '</b></span>' +
         '<span class="cell"><span class="trk"><i class="ct" style="width:' + (ctv / mc * 100).toFixed(1) + '%"></i></span><b>' + (ctv || '–') + '</b></span>' +
         '<span class="cell"><span class="trk"><i class="fo" style="width:' + (f / mf * 100).toFixed(1) + '%"></i></span><b>' + (ctx.girls ? (f || '–') : (l.fow + l.fol ? l.fow + '–' + l.fol : '–')) + '</b></span>' +
-        '<span class="cell imp"><span class="trk"><i class="' + (im >= 0 ? 'ip' : 'in') + '" style="width:' + (Math.abs(im) / mi * 100).toFixed(1) + '%"></i></span><b>' + f1(im) + '</b></span></div>');
+        '<span class="cell imp"><span class="trk"><i class="gs-' + lv.cls + '" style="width:' + im.toFixed(1) + '%"></i></span><b class="gsv gs-' + lv.cls + '" title="' + lv.label + '">' + f1(im) + '</b></span></div>');
     });
     h.push('</div>');
-    return sec('Who did what', h.join(''), '', 'best Impact first');
+    return sec('Who did what', h.join(''), '', 'best Game Score first');
   }
 
   // ----- Assists, penalties, goalies by period, their scorers -----

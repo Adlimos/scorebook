@@ -506,7 +506,14 @@ html.testing .lx-game { height: calc(100vh - 2.4rem); height: calc(100dvh - 2.4r
 .lrg-contrib .trk { flex: 1; display: flex; height: 0.7rem; background: #EEF2F1; border-radius: 0.35rem; overflow: hidden; }
 .lrg-contrib .trk i { display: block; height: 100%; }
 .lrg-contrib i.g { background: var(--accent); } .lrg-contrib i.a { background: #9DB0EE; } .lrg-contrib i.gb { background: var(--ledger); }
-.lrg-contrib i.ct { background: #5E9C8F; } .lrg-contrib i.fo { background: #E3B341; } .lrg-contrib i.ip { background: #2E8B57; } .lrg-contrib i.in { background: #D9534F; }
+.lrg-contrib i.ct { background: #5E9C8F; } .lrg-contrib i.fo { background: #E3B341; } .lrg-contrib .cell.imp b.gsv { min-width: 2.6rem; font-size: 0.82rem; }
+/* Game Score colors for the "Who did what" bars, and the chips in a saved report file (the app gets them from css/app.css). */
+.lrg-contrib i.gs-out { background: #2340C8; } .lrg-contrib i.gs-exc { background: #1D5C55; } .lrg-contrib i.gs-good { background: #3C9A6B; }
+.lrg-contrib i.gs-avg { background: #9DB3AE; } .lrg-contrib i.gs-blw { background: #E9C67E; } .lrg-contrib i.gs-poor { background: #C62828; }
+.lr-file .gsv { display: inline-block; min-width: 2.1rem; padding: 0.05rem 0.35rem; border-radius: 0.25rem; text-align: center; font-weight: 700; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.lr-file .gs-out { background: #2340C8; color: #fff; } .lr-file .gs-exc { background: #1D5C55; color: #fff; } .lr-file .gs-good { background: #3C9A6B; color: #fff; }
+.lr-file .gs-avg { background: #C7D5D1; color: #101820; } .lr-file .gs-blw { background: #F6E3BF; color: #6B4600; } .lr-file .gs-poor { background: #C62828; color: #fff; }
+.gsx-link { margin: 0.6rem 0 0; }
 .lrg-contrib .cell b { font: 700 0.85rem var(--f-num); min-width: 1.8rem; text-align: right; }
 .lrg-pairs { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: 0 1.4rem; }
 .lrg-pairs li { display: flex; align-items: center; gap: 0.45rem; padding: 0.35rem 0; border-bottom: 1px solid var(--rule); font-size: 0.9rem; }
@@ -523,8 +530,9 @@ html.testing .lx-game { height: calc(100vh - 2.4rem); height: calc(100dvh - 2.4r
 .lrg-hb .trk i { display: block; height: 100%; background: #8FA7A2; }
 .lrg-hb b { font-family: var(--f-num); text-align: right; } .lrg-hb small { color: var(--ink2); font-size: 0.75rem; }
 @media (max-width: 600px) {
-  .lrg-contrib .hd, .lrg-contrib .row { grid-template-columns: minmax(5rem, 1.1fr) 1.2fr 0.9fr 0.9fr 0.9fr; gap: 0.4rem; }
-  .lrg-contrib .hd span:nth-child(6), .lrg-contrib .row .imp { display: none; }
+  .lrg-contrib .hd, .lrg-contrib .row { grid-template-columns: minmax(4.4rem, 1fr) 1.1fr 0.8fr 0.8fr 0.8fr 2.7rem; gap: 0.35rem; }
+  .lrg-contrib .row .imp .trk { display: none; }
+  .lrg-contrib .row .cell.imp b.gsv { min-width: 0; width: 100%; font-size: 0.78rem; text-align: center; }
   .lrg-contrib .cell { flex-direction: column-reverse; align-items: stretch; gap: 0.15rem; }
   .lrg-contrib .trk { flex: none; height: 0.45rem; }
   .lrg-contrib .cell b { text-align: left; }
