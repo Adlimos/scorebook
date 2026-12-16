@@ -3,20 +3,6 @@
 
 /* ---------- Report (in the app, the live Box sheet, saved files, print) ---------- */
 .lr-card { background: var(--card); border: 2px solid var(--rule); border-radius: 0.6rem; padding: 1rem 1.1rem 1.2rem; }
-.lr-hero { display: flex; align-items: center; justify-content: center; gap: 1rem; }
-.lr-hero .side { flex: 1; display: flex; align-items: center; gap: 0.7rem; min-width: 0; }
-.lr-hero .side.us { justify-content: flex-end; }
-.lr-hero .side b { font-size: 1.05rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.lr-hero .n { font-size: 3rem; font-weight: 700; line-height: 1; font-family: var(--f-num); }
-.lr-hero .lg { flex: none; width: 2.8rem; height: 2.8rem; border-radius: 50%; background: #fff; border: 2px solid var(--rule); display: flex; align-items: center; justify-content: center; overflow: hidden; }
-.lr-hero .lg img { width: 88%; height: 88%; display: block; }
-.lr-hero .lg i { font-style: normal; font-weight: 700; font-size: 0.8rem; color: var(--ink2); }
-.lr-hero .mid { display: flex; flex-direction: column; align-items: center; min-width: 5rem; }
-.lr-hero .res, .lr-hero .live { font-family: var(--f-num); font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; font-size: 0.85rem; padding: 0.2rem 0.55rem; border-radius: 0.3rem; background: var(--ink); color: #fff; }
-.lr-hero .res.w { background: var(--accent); }
-.lr-hero .live { background: #C62828; }
-.lr-hero .mid small { margin-top: 0.2rem; color: var(--ink2); font-size: 0.75rem; }
-.lr-meta { text-align: center; color: var(--ink2); font-size: 0.85rem; margin: 0.5rem 0 0; }
 .lr-sec { margin-top: 1.2rem; }
 .lr-sec h3 { font-size: 0.72rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ledger); margin: 0 0 0.45rem; padding-bottom: 0.3rem; border-bottom: 2px solid var(--ledger); }
 .lr-kv { display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); gap: 0 1.4rem; }
@@ -39,12 +25,35 @@
 @media print {
   .lr-card { border: 0; padding: 0; }
   .lr-flow { columns: 2; }
+  body.test-mode::after, #testbar { display: none !important; }
+  .lr-card, .lr-card * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }   /* chart bars and keys are backgrounds */
+  html.print-stats { font-size: 11px !important; }   /* Box score only: fits one page */
+  #print-root .lr-sec { break-inside: avoid; }
+}
+
+/* Report heading: the same layout as basketball's report (css in js/report.js). */
+.lr-hd { display: flex; align-items: flex-end; justify-content: space-between; gap: 1rem; border-bottom: 3px solid var(--ink); padding-bottom: 0.6rem; }
+.lr-logo { flex: none; width: 3.6rem; height: 3.6rem; align-self: center; margin-right: 0.2rem; }
+.lr-title { flex: 1; min-width: 0; }
+.lr-eyebrow { font-size: 0.7rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ledger); font-weight: 700; }
+.lr-hd h1 { margin: 0.15rem 0 0; font-family: var(--f-num); font-variant-numeric: tabular-nums; font-size: 2rem; font-weight: 700; line-height: 1; letter-spacing: -0.01em; }
+.lr-hd h1 .vs { color: var(--ink2); font-weight: 400; font-size: 1.1rem; margin: 0 0.4rem; }
+.lr-hd h1 .win { color: var(--accent); }
+.lr-ologo { flex: none; width: 3.2rem; height: 3.2rem; border-radius: 50%; align-self: center; box-shadow: 0 0 0 1px var(--rule); }
+.lr-ologo.ini { display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 0.9rem; color: var(--ink2); background: #fff; }
+.lr-when { text-align: right; color: var(--ink2); font-size: 0.8rem; white-space: nowrap; }
+.lr-when b { display: block; color: var(--ink); font-size: 0.95rem; }
+@media (max-width: 600px) {
+  .lr-hd { flex-wrap: wrap; gap: 0.5rem; }
+  .lr-hd h1 { font-size: 1.45rem; }
+  .lr-hd h1 .vs { font-size: 0.9rem; }
+  .lr-logo { width: 2.6rem; height: 2.6rem; }
+  .lr-ologo { width: 2.4rem; height: 2.4rem; }
+  .lr-when { text-align: left; white-space: normal; flex: 1 1 100%; }
 }
 
 /* ---------- Pages ---------- */
 .lr-wrap { max-width: 64rem; }
-.rel-bar { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; margin-bottom: 0.8rem; padding: 0.5rem 0.8rem; border-radius: 0.4rem; background: var(--warn-soft, #FDF1D8); font-size: 0.9rem; font-weight: 700; }
-.rel-bar.on { background: var(--accent-soft); }
 .lr-actions { margin-top: 1rem; align-items: center; }
 .lx-leaders { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: 0.8rem; }
 .lx-ld { background: var(--card); border: 2px solid var(--rule); border-radius: 0.5rem; padding: 0.6rem 0.8rem; }
@@ -313,8 +322,6 @@ html.testing .lx-game { height: calc(100vh - 2.4rem); height: calc(100dvh - 2.4r
 .lx-game.phone .lx-feed .prev { display: none; }
 
 @media (max-width: 600px) {
-  .lr-hero .n { font-size: 2.2rem; }
-  .lr-hero .side b { display: none; }
   .lx-roster li { flex-wrap: wrap; }
   .lx-roster .re { flex-basis: 100%; }
 }

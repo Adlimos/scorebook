@@ -210,7 +210,7 @@
     appOpen = true;
     applyTheme();
     window.addEventListener('hashchange', onRoute);
-    window.addEventListener('resize', function () { if (route.name === 'game') render(); });
+    window.addEventListener('resize', function () { if (route.name === 'game') render(); else fitScale(); });
     hideSplash();
     onRoute();
   }
@@ -370,6 +370,7 @@
     route = { name: parts[0] || 'home', id: parts[1] || null };
     if (prevGame && !(route.name === 'game' && route.id === prevGame)) releaseGame(prevGame);
     ui.sheet = null; ui.prompt = null; ui.queue = []; ui.armed = null; ui.ask = null; ui.confirmArm = null; ui.teamSheet = false;
+    document.documentElement.classList.remove('print-stats');
     if (route.name === 'new' && readOnlyNow()) { toast(VIEWER_TOAST, 4000); return go('#home'); }
     if (route.name === 'game') {
       var g = gameById(route.id);
@@ -382,7 +383,14 @@
     render();
     if (!applyStatFocus()) window.scrollTo(0, 0);
   }
+  // Text scales with the screen like basketball's pages: 14px on a phone up to 18px on a tablet (1 rem = width / 60).
+  // The live scoring screen keeps the 16px its layout is drawn for.
+  function fitScale() {
+    var fs = route.name === 'game' ? 16 : Math.min(18, Math.max(14, window.innerWidth / 60));
+    document.documentElement.style.fontSize = fs.toFixed(2) + 'px';
+  }
   function render() {
+    fitScale();
     if (gate) { showGate(gate.kind, gate.detail, gate.msg); return; }
     var fn = screens[route.name] || screens.home;
     app.innerHTML = route.name === 'game' ? fn() : '<div class="pg lx">' + fn() + '</div>';
@@ -391,6 +399,7 @@
     if (ui.teamSheet) app.insertAdjacentHTML('beforeend', teamSheet());
     if (testMode) app.insertAdjacentHTML('afterbegin', '<div id="testbar" class="no-print">TEST MODE · nothing is saved <button data-a="testExit">Exit</button></div>');
     document.documentElement.classList.toggle('testing', testMode);
+    document.body.classList.toggle('test-mode', testMode);   // the amber frame round the screen, as in basketball
     document.documentElement.classList.toggle('readonly', readOnlyNow());
     document.documentElement.classList.toggle('lx-live', route.name === 'game');
     if (readOnlyNow() && route.name === 'settings') lockFields();
@@ -464,7 +473,7 @@
   var PLAYER_WHAT = 'This is a player account: you can follow live games and see released games, stats and the schedule, but nothing can be changed from it.';
   function readOnlyNow() { return viewer && !testMode; }
   var LOOK = { go: 1, signIn: 1, signInOther: 1, gateSignOut: 1, signOut: 1, reload: 1, askNo: 1, switchSport: 1, closeTeams: 1, goTeam: 1, closeSheet: 1,
-    lockedGame: 1, sqGo: 1, sqOpen: 1, sqClose: 1, sqClear: 1, boxTab: 1, sortBy: 1, statSort: 1, statView: 1, printPage: 1, saveFile: 1, emailReport: 1, logTeam: 1, statTab: 1, showLog: 1, showBox: 1, checkUpdate: 1, testStart: 1, testExit: 1 };
+    lockedGame: 1, repNames: 1, printReportPick: 1, printReport: 1, shareReport: 1, sqGo: 1, sqOpen: 1, sqClose: 1, sqClear: 1, boxTab: 1, sortBy: 1, statSort: 1, statView: 1, printPage: 1, saveFile: 1, emailReport: 1, logTeam: 1, statTab: 1, showLog: 1, showBox: 1, checkUpdate: 1, testStart: 1, testExit: 1 };
   var VIEWER_OK = { rosterAdd: 1, rmPlayer: 1, rosterToggle: 1, schedToggle: 1, schedRead: 1, schedAdd: 1, schedCancel: 1, rmSched: 1, backupNow: 1 };
   function lockFields() {
     var els = app.querySelectorAll('input, select, textarea');
@@ -1199,7 +1208,7 @@
   var CARD_FOULS = ['Dangerous check', 'Dangerous shot', 'Obstruction', 'Charge', 'Misconduct', 'Delay of game'];
   function sheetHtml() {
     var g = route.name === 'game' && gameById(route.id), s = ui.sheet, b = [];
-    if (route.name === 'report' && s.k === 'log') g = gameById(route.id);
+    if (route.name === 'report' && (s.k === 'log' || s.k === 'print')) g = gameById(route.id);
     if (!g) return '';
     var c = X.computeGame(g), r = c.rules;
     if (s.k === 'period') {
@@ -1242,6 +1251,9 @@
       d += '<button class="btn big" data-a="kp" data-x="back">⌫</button><button class="btn big" data-a="kp" data-x="0">0</button><button class="btn big pri" data-a="kp" data-x="ok">OK</button>';
       return sheet('Their scorer: #' + esc(ui.kp || ''), '<div class="lx-kp">' + d + '</div>', '', 'sm');
     }
+    if (s.k === 'print') return sheet('Print this game', '<div class="stack">' +
+      '<button class="btn pri" data-a="printReport" data-x="full">Whole report<small>Charts, box score and every section</small></button>' +
+      '<button class="btn" data-a="printReport" data-x="box">Box score only<small>The score, box score, goalies and scoring order, without the charts</small></button></div>', '', 'sm');
     if (s.k === 'log') return sheet('Play log · ' + c.score.us + '–' + c.score.them, logHtml(g, c));
     if (s.k === 'box') return sheet('Box score · ' + esc(meta.team.name) + ' ' + c.score.us + ', ' + esc(g.opponent) + ' ' + c.score.them, gameStatsHtml(g, c, { live: true }), '', 'wide');
     return '';
@@ -1398,37 +1410,85 @@
   }
   function cardsOf(l) { return [l.gc ? l.gc + 'G' : '', l.yc ? l.yc + 'Y' : '', l.rc ? l.rc + 'R' : ''].filter(Boolean).join(' '); }
 
+  // The report's heading, laid out like basketball's: our logo, "Final · Home", the score with the winner in blue,
+  // their logo, and the date and place on the right.
   function reportHead(g, c, forFile) {
-    var r = c.rules, res = resultOf(g), live = g.status !== 'final';
+    var r = c.rules, live = g.status !== 'final', us = c.score.us, them = c.score.them;
     var logo = forFile ? L.logoData(LOGO) : LOGO, ol = L.oppLogo(g.opponent), olog = ol ? (forFile ? L.logoData(ol) : ol) : '';
-    return '<div class="lr-hero"><div class="side us"><span class="lg"><img src="' + (logo || LOGO) + '" alt=""></span><b>' + esc(meta.team.name) + '</b><span class="n num">' + c.score.us + '</span></div>' +
-      '<div class="mid">' + (live ? '<span class="live">LIVE · ' + X.periodLabel(g.quarter, r) + '</span>' : '<span class="res ' + res.cls + '">' + (res.wl === 'S' ? 'Scrimmage' : { W: 'Win', L: 'Loss', T: 'Tie' }[res.wl]) + '</span>') +
-      (!live && g.quarter > r.periods && !r.openEnded ? '<small>' + X.periodLabel(g.quarter, r) + '</small>' : '') + '</div>' +
-      '<div class="side them"><span class="n num">' + c.score.them + '</span><b>' + esc(g.opponent) + '</b><span class="lg">' + (olog ? '<img src="' + olog + '" alt="">' : '<i>' + esc(L.oppInitials(g.opponent)) + '</i>') + '</span></div></div>' +
-      '<p class="lr-meta">' + esc(fmtDate(g.date)) + ' · ' + (g.homeAway === 'away' ? 'Away' : 'Home') + (g.location ? ' · ' + esc(g.location) : '') + ' · ' + esc(TEAM.label) + '</p>';
+    var ot = !r.openEnded && g.quarter > r.periods ? g.quarter - r.periods : 0;
+    var status = (g.type === 'scrimmage' ? 'Scrimmage · ' : '') + (live ? 'In progress · ' + X.periodLabel(g.quarter, r) : 'Final' + (ot ? (ot === 1 ? ' / OT' : ' / ' + ot + 'OT') : ''));
+    return '<header class="lr-hd"><img class="lr-logo" src="' + (logo || LOGO) + '" alt=""><div class="lr-title"><div class="lr-eyebrow">' + esc(status) + ' · ' +
+      (g.homeAway === 'away' ? 'Away' : 'Home') + ' · ' + esc(TEAM.label) + '</div><h1><span class="' + (us > them ? 'win' : '') + '">' + esc(meta.team.name) + ' ' + us +
+      '</span><span class="vs">–</span><span class="' + (them > us ? 'win' : '') + '">' + them + ' ' + esc(g.opponent) + '</span></h1></div>' +
+      (olog ? '<img class="lr-ologo" src="' + olog + '" alt="">' : '<span class="lr-ologo ini">' + esc(L.oppInitials(g.opponent)) + '</span>') +
+      '<div class="lr-when"><b>' + esc(fmtDate(g.date)) + '</b>' + esc(g.location || '') + '</div></header>';
+  }
+  // The report's page works like basketball's: the score in the title, a bar with the names switch and the game's
+  // buttons, the lock note and the release bar, then the report itself.
+  function reportTitle(g) {
+    var sc = scoreOf(g);
+    return (g.type === 'scrimmage' ? 'Scrimmage: ' : '') + meta.team.name + ' ' + sc.us + ', ' + g.opponent + ' ' + sc.them + ' — ' + fmtDate(g.date);
+  }
+  function phoneNow() { return Math.min(window.innerWidth, window.innerHeight) < 520; }
+  function relWhen(t) {
+    var d = new Date(t), hr = d.getHours();
+    return R.fmtDate(d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2)).replace(/, \d{4}$/, '') + ', ' + ((hr % 12) || 12) + ':' + ('0' + d.getMinutes()).slice(-2) + (hr < 12 ? ' AM' : ' PM');
+  }
+  function releaseBar(g) {
+    var r = meta.released && meta.released[g.id], canEdit = !viewer;
+    if (r) return '<div class="rel-bar on no-print"><span class="dot"></span><span><b>Released to players</b> · ' + esc(relWhen(r.at || r)) + '</span>' +
+      (canEdit ? '<button class="btn sm ghost" data-a="release" data-x="off">Revoke</button>' : '') + '</div>';
+    return '<div class="rel-bar no-print"><span class="dot"></span><span><b>Hidden from players.</b> Player accounts can’t see this game or its stats' +
+      (g.status === 'final' ? '' : ' (including live)') + ' until it’s released.</span>' +
+      (canEdit ? '<button class="btn sm pri" data-a="release" data-x="on">Release to players</button>' : '') + '</div>';
   }
   screens.report = function () {
     var g = gameById(route.id);
     if (!g) { setTimeout(function () { go('#home'); }, 0); return ''; }
-    if (locked(g)) { setTimeout(function () { toast('This game’s stats aren’t out yet.'); go('#home'); }, 0); return ''; }
+    if (locked(g)) return pageHead('Not released yet', backBtn('#home', 'Home'), '') +
+      '<div class="pg-bd"><div class="empty-state">The stats for this game haven’t been released yet.<br>They’ll show up here once your coach releases them.</div></div>';
     var c = X.computeGame(g), live = g.status !== 'final', h = [];
-    h.push(pageHead((g.homeAway === 'away' ? '@ ' : 'vs ') + esc(g.opponent), backBtn('#home', 'Home'),
-      (live && canScore() && !viewOnly(g) ? '<button class="btn sm pri" data-a="go" data-x="#game/' + g.id + '">Score it</button>' : '') +
-      '<button class="btn sm" data-a="showLog">Play log</button>' + (live ? '' : '<button class="btn sm" data-a="printPage">Print</button><button class="btn sm" data-a="saveFile">Save file</button><button class="btn sm" data-a="emailReport">Email</button>')));
-    h.push('<div class="pg-bd lr-wrap">');
-    if (!live && !playerAcct) {
-      var rel = meta.released && meta.released[g.id];
-      h.push('<div class="rel-bar no-print ' + (rel ? 'on' : '') + '"><span>' + (rel ? 'Released to players · ' + esc(new Date(rel.at || rel).toLocaleDateString()) : 'Hidden from players') + '</span>' +
-        (viewer ? '' : rel ? '<button class="btn sm" data-a="release" data-x="off">Revoke</button>' : '<button class="btn sm pri" data-a="release" data-x="on">Release to players</button>') + '</div>');
-    }
-    h.push('<div class="lr-card">' + reportHead(g, c) + gameStatsHtml(g, c) + '</div>');
-    if (!live && canScore()) {
-      var lockIn = (g.ended || 0) + LOCK_AFTER - Date.now();
-      h.push('<div class="form no-print lr-actions">' + (lockIn > 0 && !testMode ? '<button class="btn" data-a="reopen">Reopen game</button><span class="note">Locks in ' + Math.max(1, Math.round(lockIn / 60000)) + ' min</span>' : testMode ? '<button class="btn" data-a="reopen">Reopen game</button>' : '<span class="note">Locked: finished games can’t be changed after an hour.</span>') +
-        (gameLocked(g) && !testMode ? '' : '<button class="btn danger' + (ui.tt === 'del' + g.id ? ' armed' : '') + '" data-a="deleteGame" data-x="' + g.id + '">' + (ui.tt === 'del' + g.id ? 'Confirm delete' : 'Delete game') + '</button>') + '</div>');
+    var names = ui.reportNames || meta.settings.names || 'first', watch = live && (playerAcct || phoneNow() || !canScore() || viewOnly(g));
+    h.push(pageHead(esc(reportTitle(g)), backBtn(live && !watch ? '#game/' + g.id : '#home', live && !watch ? 'Game' : 'Home'), ''));
+    if (watch) h.push('<p class="live-note no-print"><i></i>Live · updates by itself as the game is scored</p>');
+    h.push('<div class="rpt-bar no-print">');
+    h.push('<div class="seg" style="height:2.6rem;flex:0 0 18rem"><button data-a="repNames" data-x="jersey" class="' + (names === 'jersey' ? 'on' : '') + '">Jersey only</button>' +
+      '<button data-a="repNames" data-x="first" class="' + (names === 'first' ? 'on' : '') + '">First name</button>' +
+      '<button data-a="repNames" data-x="full" class="' + (names === 'full' ? 'on' : '') + '">Full name</button></div>');
+    h.push('<span class="sp"></span>');
+    var lockedNow = gameLocked(g) && !testMode;
+    if (playerAcct) {}
+    else if (lockedNow) h.push('<span class="lock-tag" title="Finished games can only be changed or deleted in the database">Locked</span>');
+    else if (canScore()) h.push('<button class="btn sm danger' + (ui.tt === 'del' + g.id ? ' armed' : '') + '" data-a="deleteGame" data-x="' + g.id + '">' + (ui.tt === 'del' + g.id ? 'Confirm delete' : 'Delete game') + '</button>');
+    if (playerAcct || watch) {}
+    else if (live) h.push('<button class="btn sm pri" data-a="go" data-x="#game/' + g.id + '">Back to game</button>');
+    else if (!lockedNow && canScore()) h.push('<button class="btn sm ghost" data-a="reopen">Reopen game</button>');
+    h.push('<button class="btn sm" data-a="showLog">Play log</button>');
+    h.push('<button class="btn sm" data-a="printReportPick">Print</button>');
+    h.push('<button class="btn sm" data-a="saveFile">Save file</button>');
+    if (SHARE_FILES) h.push('<button class="btn sm" data-a="shareReport">Share file</button>');
+    if (!playerAcct) {
+      h.push('<button class="btn sm" data-a="publish">' + (g.publishedUrl ? 'Update link' : 'Publish link') + '</button>');
+      h.push('<button class="btn sm pri" data-a="emailReport">Email</button>');
     }
     h.push('</div>');
+    if (!live && !playerAcct) {
+      var lt = new Date((g.ended || 0) + LOCK_AFTER), lh = lt.getHours();
+      h.push('<p class="pub no-print">' + (lockedNow ? 'This game is locked: finished games can’t be reopened, changed or deleted from any tablet, so nothing can wipe them by accident. A correction has to be made in the database.'
+        : testMode ? 'Test mode: nothing here is kept.' : 'You can still reopen or delete this game until ' + ((lh % 12) || 12) + ':' + ('0' + lt.getMinutes()).slice(-2) + (lh < 12 ? ' AM' : ' PM') + '. After that it locks for good.') + '</p>');
+    }
+    if (g.publishedUrl) h.push('<p class="pub no-print">Published: <b>' + esc(g.publishedUrl) + '</b></p>');
+    if (!playerAcct) h.push(releaseBar(g));
+    h.push('<div class="pg-bd lr-wrap"><div class="lr-card">' + reportHead(g, c) + gameStatsHtml(g, c, { names: names }) + '</div></div>');
     return h.join('');
+  };
+  actions.repNames = function (x) { ui.reportNames = x; render(); };
+  // Web Share with files (Chrome on Android, Safari on iPad; needs https), as in basketball.
+  var SHARE_FILES = (function () { try { return !!window.File && !!(navigator.canShare && navigator.canShare({ files: [new File(['x'], 'report.html', { type: 'text/html' })] })); } catch (e) { return false; } })();
+  actions.shareReport = function () {
+    var g = gameById(route.id); if (!g) return;
+    var f = new File([standalone(g)], reportFileName(g), { type: 'text/html' });
+    navigator.share({ files: [f], title: reportTitle(g) })['catch'](function () {});
   };
   actions.showLog = function () { ui.sheet = { k: 'log' }; render(); };
   actions.release = function (v) {
@@ -1451,17 +1511,60 @@
     (meta.schedule || []).forEach(function (x) { if (x.gameId === id) { delete x.gameId; saveMeta(); } });
     removeGame(id); ui.tt = null; toast('Game deleted.'); go('#home');
   };
-  actions.printPage = function () { window.print(); };
+  actions.printPage = function () { document.documentElement.classList.remove('print-stats'); window.print(); };
+  // Print: the whole report, or just the box score on one sheet (like basketball's Print picker).
+  actions.printReportPick = function () { ui.sheet = { k: 'print' }; render(); };
+  actions.printReport = function (x) {
+    var g = gameById(route.id); if (!g) return;
+    ui.sheet = null; render();
+    if (x !== 'box') return setTimeout(actions.printPage, 60);
+    var c = X.computeGame(g), root = document.getElementById('print-root');
+    if (!root) { root = document.createElement('div'); root.id = 'print-root'; document.body.appendChild(root); }
+    root.innerHTML = '<div class="lr-card">' + reportHead(g, c, true) + gameStatsHtml(g, c, { live: true, names: ui.reportNames }) + '</div>';
+    document.documentElement.classList.add('print-stats');
+    setTimeout(function () { window.print(); }, 60);
+  };
+  function randomId(n) {
+    var chars = 'abcdefghijkmnpqrstuvwxyz23456789', out = '', bytes = new Uint8Array(n);
+    (window.crypto || window.msCrypto).getRandomValues(bytes);
+    for (var i = 0; i < n; i++) out += chars.charAt(bytes[i] % chars.length);
+    return out;
+  }
+  // Publish link: the saved report file goes to the reports worker (the one basketball uses) under a long random id.
+  actions.publish = function () {
+    var g = gameById(route.id), s = meta.settings; if (!g) return;
+    var base = String(s.publishUrl || '').replace(/\/+$/, '');
+    if (testMode) { toast('Test mode: nothing is published.'); return; }
+    if (!base) { toast('Add a publish address in Settings first.'); return; }
+    if (!navigator.onLine) { toast('No connection. Publish when you’re back on Wi-Fi.'); return; }
+    if (!confirmed) return ask({ title: g.publishedUrl ? 'Update the published report?' : 'Publish this report?', ok: g.publishedUrl ? 'Update' : 'Publish', body: '<p class="note">Anyone with the link can open it. The link is long and random and isn’t listed or searchable.</p>' }, 'publish');
+    if (!g.publishId) g.publishId = randomId(22);
+    var xhr = new XMLHttpRequest();
+    xhr.open('PUT', base + '/r/' + g.publishId);
+    xhr.setRequestHeader('Content-Type', 'text/html; charset=utf-8');
+    if (s.publishKey) xhr.setRequestHeader('Authorization', 'Bearer ' + s.publishKey);
+    xhr.timeout = 20000;
+    xhr.onload = function () {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        g.publishedUrl = base + '/r/' + g.publishId;
+        saveGame(g); toast('Published. Tap Email to send the link.'); render();
+      } else toast('Publish failed (' + xhr.status + '). Check the address and key in Settings.');
+    };
+    xhr.onerror = xhr.ontimeout = function () { toast('Publish failed: no response from the server.'); };
+    toast('Publishing…');
+    xhr.send(standalone(g));
+  };
   function standalone(g) {
     var c = X.computeGame(g);
     return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + esc(meta.team.name + ' vs ' + g.opponent + ' · ' + fmtDate(g.date)) + '</title>' +
-      '<style>' + FILE_CSS + '</style></head><body class="lr-file"><div class="lr-card">' + reportHead(g, c, true) + gameStatsHtml(g, c, { file: true }) + '</div>' +
+      '<style>' + FILE_CSS + '</style></head><body class="lr-file"><div class="lr-card">' + reportHead(g, c, true) + gameStatsHtml(g, c, { file: true, names: ui.reportNames }) + '</div>' +
       '<p class="lr-foot">' + esc(meta.team.name + ' ' + TEAM.label) + ' scorebook</p></body></html>';
   }
   actions.saveFile = function () {
     var g = gameById(route.id); if (!g) return;
-    download(slug(meta.team.short || meta.team.name) + '-lax-vs-' + slug(g.opponent) + '-' + g.date + '.html', standalone(g));
+    download(reportFileName(g), standalone(g));
   };
+  function reportFileName(g) { return slug(meta.team.short || meta.team.name) + '-lax-vs-' + slug(g.opponent) + '-' + g.date + '.html'; }
   actions.emailReport = function () {
     var g = gameById(route.id), c = X.computeGame(g), t = c.team, lines = [];
     lines.push(meta.team.name + ' ' + c.score.us + ', ' + g.opponent + ' ' + c.score.them + ' (' + fmtDate(g.date) + ')');
@@ -1472,6 +1575,7 @@
     Object.keys(c.goalies).forEach(function (id) { var x = c.goalies[id]; lines.push('In goal: ' + nameFor(gp(g, id)) + ' ' + x.sv + ' saves, ' + x.ga + ' GA (' + X.fmtSv(x.sv, x.ga) + ')'); });
     lines.push('Shots ' + t.sh + ' (' + t.sog + ' on goal) · GB ' + t.gb + ' · CT ' + t.ct + ' · TO ' + t.to + (girls(g) ? ' · Draws ' + c.draws.w + '-' + c.draws.l : ' · Faceoffs ' + c.fo.w + '-' + c.fo.l) +
       ' · Clears ' + c.clears.y + '/' + (c.clears.y + c.clears.n));
+    if (g.publishedUrl) lines.push('', 'Full report: ' + g.publishedUrl);
     location.href = 'mailto:?subject=' + encodeURIComponent(meta.team.name + ' ' + TEAM.short + ' vs ' + g.opponent + ' ' + c.score.us + '-' + c.score.them) + '&body=' + encodeURIComponent(lines.join('\n'));
   };
 
@@ -1808,8 +1912,11 @@
       meta.seasons.map(function (x) { return '<option value="' + x.id + '"' + (x.id === meta.currentSeasonId ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join('') + '</select></div>' +
       '<div class="fld xs" style="flex-basis:12rem"><span class="lab">&nbsp;</span><button class="btn" data-a="newSeason">Start Spring ' + (Math.max.apply(null, meta.seasons.map(function (x) { return x.year || 0; })) + 1) + '</button></div></div>');
     h.push('<h2>Rules for new games</h2><p class="note">' + esc(rulesSummary(s.rules)) + '. Each game keeps the rules it started with (change them for one game on New game).</p>' + rulesForm(s.rules, 'data-rule'));
-    h.push('<h2>Names on reports</h2><div class="form"><div class="fld"><label for="s-names">Players are shown as</label><select id="s-names" data-setting="names">' +
-      [['jersey', 'Jersey numbers only'], ['first', 'First name + last initial'], ['full', 'Full names']].map(function (o) { return '<option value="' + o[0] + '"' + (s.names === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div></div>');
+    h.push('<h2>Sharing</h2><div class="form"><div class="fld"><label for="s-names">Names on reports</label><select id="s-names" data-setting="names">' +
+      [['jersey', 'Jersey numbers only'], ['first', 'First name + last initial'], ['full', 'Full names']].map(function (o) { return '<option value="' + o[0] + '"' + (s.names === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div>' +
+      '<div class="fld"><label for="s-pub">Publish address</label><input id="s-pub" data-setting="publishUrl" placeholder="https://scorebook-reports.example.workers.dev" value="' + esc(s.publishUrl || '') + '" autocomplete="off"></div>' +
+      '<div class="fld"><label for="s-key">Publish key</label><input id="s-key" type="password" data-setting="publishKey" value="' + esc(s.publishKey || '') + '" autocomplete="off"></div>' +
+      '</div><p class="note">The same address and key as basketball’s Settings. Published reports get a long random link that isn’t listed or searchable. Leave the address blank to share by email text and saved files only.</p>');
     h.push(accountSection() + accessSection());
     if (syncing && !playerAcct) h.push('<h2>Automatic backups</h2><p class="note">The cloud keeps an hourly copy of the roster, schedule and settings while they change, plus one each day.</p><div class="form"><button class="btn" data-a="backupNow">Back up now</button></div>');
     h.push('<h2>Backup file</h2><p class="note">Everything (games included) as one file, to keep or move to another address.</p><div class="form"><button class="btn" data-a="exportAll">Save backup file</button>' +
