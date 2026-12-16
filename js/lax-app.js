@@ -209,6 +209,7 @@
     if (appOpen) { onRoute(); return; }
     appOpen = true;
     applyTheme();
+    setTimeout(homeScreenTip, 2500);   // after the launch animation
     window.addEventListener('hashchange', onRoute);
     window.addEventListener('resize', function () { if (route.name === 'game') render(); else fitScale(); });
     hideSplash();
@@ -467,8 +468,72 @@
   actions.go = function (x) {
     if (!x) return;
     if (x === '#new') draft = null;
+    if (x.indexOf('#game/') === 0 && autoFullscreen()) enterFullscreen();
     go(x);
   };
+  // Full screen, as in basketball: from a tap only (browsers require it), for full-access accounts, and not where
+  // unsupported (iPhone) or already running from the home screen. Settings can turn off going full screen with a game.
+  function fsActive() { return !!(document.fullscreenElement || document.webkitFullscreenElement); }
+  function fsAvailable() {
+    var d = document.documentElement;
+    if (viewer || !(d.requestFullscreen || d.webkitRequestFullscreen) || window.navigator.standalone) return false;
+    return !(window.matchMedia && window.matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches);
+  }
+  function quiet(pr) { if (pr && pr['catch']) pr['catch'](function () {}); }
+  function enterFullscreen() {
+    var d = document.documentElement;
+    if (fsActive() || !fsAvailable()) return;
+    try { quiet(d.requestFullscreen ? d.requestFullscreen() : d.webkitRequestFullscreen()); } catch (e) {}
+  }
+  function exitFullscreen() { try { quiet(document.exitFullscreen ? document.exitFullscreen() : document.webkitExitFullscreen()); } catch (e) {} }
+  function autoFullscreen() { return meta.settings.autoFull !== '0'; }
+  actions.fullscreen = function () { if (fsActive()) exitFullscreen(); else enterFullscreen(); };
+  document.addEventListener('fullscreenchange', function () { if (appOpen && !gate) render(); });
+  document.addEventListener('webkitfullscreenchange', function () { if (appOpen && !gate) render(); });
+
+  // "Add to Home Screen" tip, as in basketball: on a phone from the second open on, unless the app already runs from
+  // the home screen. Lacrosse counts its own opens (basketball's count and "Later" are left alone); "Got it" or
+  // installing marks it done for both, since it's the same app on the home screen.
+  var installEvt = null;
+  window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); installEvt = e; });
+  function homeScreenTip() {
+    if (Teams.arrivedBySwitch) return;   // switching sport isn't opening the app
+    var standalone = window.navigator.standalone === true || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+    var opens = (parseInt(lsGet('sb-lax-opens'), 10) || 0) + 1;
+    lsSet('sb-lax-opens', String(opens));
+    if (standalone || testMode || gate || !phoneNow() || lsGet('sb-a2hs') === 'done' || opens < 2 || opens < (parseInt(lsGet('sb-lax-a2hs-after'), 10) || 0)) return;
+    var ua = navigator.userAgent || '', ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && 'ontouchend' in document);
+    var share = '<svg class="a2hs-ic" viewBox="0 0 24 24" aria-label="Share"><path d="M12 3v12M8 7l4-4 4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>' +
+      '<path d="M7 10H5.5A1.5 1.5 0 0 0 4 11.5v8A1.5 1.5 0 0 0 5.5 21h13a1.5 1.5 0 0 0 1.5-1.5v-8A1.5 1.5 0 0 0 18.5 10H17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+    var plus = '<svg class="a2hs-ic" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 8v8M8 12h8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+    var dots = '<b>⋮</b>', inApp = /FBAN|FBAV|Instagram|GSA\/|Line\/|Snapchat|Twitter|LinkedInApp|; wv\)/.test(ua);
+    var li = function (a) { return '<ol class="a2hs-steps">' + a.map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ol>'; };
+    var steps;
+    if (inApp) steps = li(['This page is open inside another app. Open it in <b>' + (ios ? 'Safari' : 'Chrome') + '</b> first (the app’s menu → <b>Open in browser</b>).', 'Then come back to this tip there.']);
+    else if (ios && /CriOS/.test(ua)) steps = li(['Tap <b>Share</b> ' + share + ' in Chrome’s address bar (top right).', 'Tap <b>Add to Home Screen</b> ' + plus + ' (scroll down if you don’t see it).', 'Tap <b>Add</b>.']);
+    else if (ios && /FxiOS/.test(ua)) steps = li(['Tap the <b>☰</b> menu (bottom right).', 'Tap <b>Share</b> ' + share + ', then <b>Add to Home Screen</b> ' + plus + '.', 'Tap <b>Add</b>.']);
+    else if (ios && /EdgiOS/.test(ua)) steps = li(['Tap the <b>⋯</b> menu (bottom).', 'Tap <b>Share</b> ' + share + ', then <b>Add to Home Screen</b> ' + plus + '.', 'Tap <b>Add</b>.']);
+    else if (ios) steps = li(['Tap <b>Share</b> ' + share + ' at the bottom of Safari (top right on iPad).', 'Scroll down and tap <b>Add to Home Screen</b> ' + plus + '.', 'Tap <b>Add</b>.']);
+    else if (/SamsungBrowser/.test(ua)) steps = li(['Tap the <b>☰</b> menu (bottom right).', 'Tap <b>Add page to</b>, then <b>Home screen</b>.', 'Tap <b>Add</b>.']);
+    else if (/Firefox/.test(ua)) steps = li(['Tap the ' + dots + ' menu.', 'Tap <b>Add to Home screen</b> (or <b>Install</b>).', 'Tap <b>Add</b>.']);
+    else if (/EdgA/.test(ua)) steps = li(['Tap the <b>⋯</b> menu (bottom).', 'Tap <b>Add to phone</b>.', 'Tap <b>Install</b> / <b>Add</b>.']);
+    else steps = li(['Tap the ' + dots + ' menu at the top right of Chrome.', 'Tap <b>Add to Home screen</b> (or <b>Install app</b>).', 'Tap <b>Add</b> / <b>Install</b>.']);
+    var el = document.createElement('div');
+    el.className = 'a2hs-wrap';
+    el.innerHTML = '<div class="a2hs" role="dialog" aria-labelledby="a2hs-t"><img src="icons/icon-192.png" alt="" class="a2hs-logo"><h3 id="a2hs-t">Add Scorebook to your Home Screen</h3>' +
+      '<p>It opens like an app: full screen, one tap away, and quicker to load. Basketball and lacrosse are both in it.</p>' + steps +
+      '<div class="a2hs-ft">' + (installEvt ? '<button class="btn pri" data-k="install">Install now</button>' : '') +
+      '<button class="btn" data-k="later">Later</button><button class="btn' + (installEvt ? '' : ' pri') + '" data-k="done">Got it</button></div></div>';
+    document.body.appendChild(el);
+    el.addEventListener('click', function (ev) {
+      var k = ev.target.closest && ev.target.closest('[data-k]') && ev.target.closest('[data-k]').getAttribute('data-k');
+      if (!k && ev.target !== el) return;
+      if (k === 'install' && installEvt) { installEvt.prompt(); installEvt = null; lsSet('sb-a2hs', 'done'); }
+      else if (k === 'done') lsSet('sb-a2hs', 'done');
+      else lsSet('sb-lax-a2hs-after', String(opens + 3));   // Later, or a tap outside
+      el.remove();
+    });
+  }
   actions.goTeam = function (k) {
     if (k === Teams.here) { ui.teamSheet = false; Teams.setLastTeam(k); if (gate) location.reload(); else render(); return; }
     if (route.name === 'game') releaseGame(route.id);
@@ -488,7 +553,7 @@
   var PLAYER_WHAT = 'This is a player account: you can follow live games and see released games, stats and the schedule, but nothing can be changed from it.';
   function readOnlyNow() { return viewer && !testMode; }
   var LOOK = { go: 1, signIn: 1, signInOther: 1, gateSignOut: 1, signOut: 1, reload: 1, askNo: 1, switchSport: 1, closeTeams: 1, goTeam: 1, closeSheet: 1,
-    lockedGame: 1, viewAsOff: 1, tourSkip: 1, tourEnd: 1, repNames: 1, printReportPick: 1, printReport: 1, shareReport: 1, sqGo: 1, sqOpen: 1, sqClose: 1, sqClear: 1, boxTab: 1, sortBy: 1, statSort: 1, statView: 1, printPage: 1, saveFile: 1, emailReport: 1, logTeam: 1, statTab: 1, showLog: 1, showBox: 1, checkUpdate: 1, testStart: 1, testExit: 1 };
+    lockedGame: 1, viewAsOff: 1, fullscreen: 1, tourSkip: 1, tourEnd: 1, repNames: 1, printReportPick: 1, printReport: 1, shareReport: 1, sqGo: 1, sqOpen: 1, sqClose: 1, sqClear: 1, boxTab: 1, sortBy: 1, statSort: 1, statView: 1, printPage: 1, saveFile: 1, emailReport: 1, logTeam: 1, statTab: 1, showLog: 1, showBox: 1, checkUpdate: 1, testStart: 1, testExit: 1 };
   var VIEWER_OK = { rosterAdd: 1, rmPlayer: 1, rosterToggle: 1, copyRoster: 1, practiceTour: 1, battStart: 1, schedToggle: 1, schedEdit: 1, schedSave: 1, closeSheet: 1, schedRead: 1, schedAdd: 1, schedCancel: 1, rmSched: 1, backupNow: 1 };
   function lockFields() {
     var els = app.querySelectorAll('input, select, textarea');
@@ -676,6 +741,7 @@
     var S = X.computeSeason(finals, seasonPlayers()), t = S.team, me = myPlayer(), h = [];
     h.push(pageHead(esc(meta.team.name) + ' · ' + esc(season().name), '<span class="hd-logo"><img src="' + LOGO + '" alt=""></span>',
       (me ? '<button class="btn sm mine" data-a="go" data-x="#player/' + me.id + '">My stats</button>' : '') +
+      (fsAvailable() ? '<button class="btn sm" data-a="fullscreen">' + (fsActive() ? 'Exit full screen' : 'Full screen') + '</button>' : '') +
       '<button class="btn sm" data-a="go" data-x="#stats">Stats</button>' +
       '<button class="btn sm" data-a="go" data-x="#schedule">Schedule</button>' +
       '<button class="btn sm" data-a="go" data-x="#roster">Roster</button>' +
@@ -1031,6 +1097,7 @@
       roster: seasonPlayers().map(function (p) { return { id: p.id, num: p.num, first: p.first, last: p.last }; })
     };
     games.push(g);
+    if (autoFullscreen()) enterFullscreen();
     var sch = d.schedId && find(meta.schedule, d.schedId);
     if (sch) { sch.gameId = g.id; if (/^tbd$/i.test(String(sch.opponent || ''))) sch.opponent = name; }
     saveMeta();
@@ -2410,12 +2477,31 @@
       '<div class="fld"><label for="s-pub">Publish address</label><input id="s-pub" data-setting="publishUrl" placeholder="https://scorebook-reports.example.workers.dev" value="' + esc(s.publishUrl || '') + '" autocomplete="off"></div>' +
       '<div class="fld"><label for="s-key">Publish key</label><input id="s-key" type="password" data-setting="publishKey" value="' + esc(s.publishKey || '') + '" autocomplete="off"></div>' +
       '</div><p class="note">The same address and key as basketball’s Settings. Published reports get a long random link that isn’t listed or searchable. Leave the address blank to share by email text and saved files only.</p>');
-    h.push('<h2>Screen</h2><div class="form"><div class="fld"><label for="s-awake">Keep screen on</label><select id="s-awake" data-setting="keepAwake">' +
+    h.push('<h2>Screen</h2><div class="form">' + (viewer ? '' : '<div class="fld"><label for="s-full">Full screen</label><select id="s-full" data-setting="autoFull">' +
+      '<option value="1"' + (autoFullscreen() ? ' selected' : '') + '>Go full screen when a game opens</option>' +
+      '<option value="0"' + (autoFullscreen() ? '' : ' selected') + '>Only with the Full screen button</option></select></div>') +
+      '<div class="fld"><label for="s-awake">Keep screen on</label><select id="s-awake" data-setting="keepAwake">' +
       '<option value="always"' + (s.keepAwake !== 'games' ? ' selected' : '') + '>Whenever the app is open</option>' +
-      '<option value="games"' + (s.keepAwake === 'games' ? ' selected' : '') + '>Only during games</option></select></div></div><p class="note"><b>' + wakeStatus() + '</b></p>');
+      '<option value="games"' + (s.keepAwake === 'games' ? ' selected' : '') + '>Only during games</option></select></div></div><p class="note">' + (fsAvailable() ? 'Swipe down from the top or tap Exit to leave full screen. '
+        : 'This browser is already full screen or doesn’t support it. On iPad, use Share → Add to Home Screen for a full-screen app. ') + '<b>' + wakeStatus() + '</b></p>');
     h.push('<h2>Notifications</h2><p class="note">Basketball can notify players when a game’s stats are released. Lacrosse doesn’t send notifications yet: the notification server sends to every signed-up phone, basketball’s included, so it waits for the shared update after the basketball season.</p>');
     h.push(accountSection() + accessSection());
-    if (syncing && !playerAcct) h.push('<h2>Automatic backups</h2><p class="note">The cloud keeps an hourly copy of the roster, schedule and settings while they change, plus one each day.</p><div class="form"><button class="btn" data-a="backupNow">Back up now</button></div>');
+    if (syncing && !playerAcct) {
+      var hs = ui.history;
+      h.push('<h2>Automatic backups</h2><p class="note">The cloud keeps a copy of the roster, schedule, seasons and settings every hour there are changes, plus one from the start of each day. ' +
+        'Restoring one puts it back on every device; games aren’t affected.</p><div class="form"><button class="btn pri" data-a="backupNow">Back up now</button>' +
+        (!hs ? '<button class="btn" data-a="loadHistory">Show automatic backups</button>' : '') + '</div>');
+      if (hs === 'loading') h.push('<p class="note">Loading…</p>');
+      else if (hs && hs.error) h.push('<p class="note">Couldn’t load them: ' + esc(hs.error) + ' Is this device online?</p>');
+      else if (hs && !hs.length) h.push('<p class="note">None yet. The first one is made the next time something changes.</p>');
+      else if (hs) h.push('<ul class="games hist">' + hs.map(function (x, i) {
+        var m = x.meta || {}, sid = m.currentSeasonId, armed = ui.tt === 'hist' + i;
+        var np = (m.players || []).filter(function (p) { return p.seasonId === sid; }).length, ns = (m.schedule || []).filter(function (q) { return q.seasonId === sid; }).length;
+        return '<li class="sch-row"><span class="sch-when"><b>' + esc(histWhen(x)) + '</b><small>' + (x.id.indexOf('day-') === 0 ? 'Start of day' : 'Hourly') + '</small></span>' +
+          '<span class="op">' + plural(np, 'player') + ' · ' + plural(ns, 'scheduled game') + '</span>' +
+          '<button class="btn sm' + (armed ? ' danger armed' : '') + '" data-a="restoreHistory" data-x="' + i + '">' + (armed ? 'Confirm restore' : 'Restore') + '</button></li>';
+      }).join('') + '</ul>');
+    }
     h.push('<h2>Backup file</h2><p class="note">Everything (games included) as one file, to keep or move to another address.</p><div class="form"><button class="btn" data-a="exportAll">Save backup file</button>' +
       '<label class="btn">Restore from backup<input type="file" accept=".json,application/json" data-restore="1" hidden></label></div>');
     h.push('<h2>Practice scoring</h2><p class="note">A practice game with a guide that walks through the basics one step at a time: goals and assists, faceoffs, shots, saves, their goals, Undo and the Play log. It runs in test mode, so nothing is saved.</p>' +
@@ -2442,7 +2528,40 @@
   actions.signInOther = function () { Cloud.signOut().then(function () { actions.signIn(); }); };
   actions.gateSignOut = function () { Cloud.signOut().then(function () { showGate('signin'); }); };
   actions.reload = function () { reloadNow(); };
-  actions.backupNow = function () { Cloud.backupNow(meta, function (err) { toast(err ? 'Couldn’t back up: ' + (err.message || err) : 'Backed up.'); }); };
+  actions.backupNow = function () {
+    if (!syncing || !navigator.onLine) { toast('Connect to the internet to save a backup to the cloud.'); return; }
+    toast('Saving a backup…');
+    Cloud.backupNow(meta, function (err) {
+      if (err) { toast('Couldn’t save the backup: ' + (err.message || err), 5000); return; }
+      toast('Backup saved.');
+      actions.loadHistory();
+    });
+  };
+  // Automatic backups (cloud snapshots of the record), as in basketball.
+  function histWhen(x) {
+    var d = new Date(x.at || 0), hr = d.getHours(), mn = d.getMinutes();
+    return ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d.getDay()] + ' ' + shortDate(d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2)) + ', ' +
+      ((hr % 12) || 12) + ':' + ('0' + mn).slice(-2) + (hr < 12 ? ' AM' : ' PM');
+  }
+  actions.loadHistory = function () {
+    ui.history = 'loading'; render();
+    Cloud.listHistory(function (err, list) { ui.history = err ? { error: err.message || String(err) } : list; render(); });
+  };
+  actions.restoreHistory = function (x) {
+    var snap = ui.history && ui.history[+x];
+    if (!snap || !snap.meta || viewer) return;
+    if (ui.tt !== 'hist' + x) { ui.tt = 'hist' + x; return render(); }
+    ui.tt = null;
+    if (!navigator.onLine || !pulledNow) { toast('Connect to the internet first, then try again.'); return render(); }
+    meta = JSON.parse(JSON.stringify(snap.meta));
+    meta.schedule = meta.schedule || [];
+    meta.gen = Date.now();   // replaces (not merges) on every device
+    saveMeta();
+    applyTheme();
+    ui.history = null;
+    toast('Restored the roster, schedule and settings from ' + histWhen(snap) + '.', 5000);
+    render();
+  };
   actions.exportAll = function () {
     download(slug(meta.team.short || meta.team.name) + '-lacrosse-backup-' + today() + '.json', JSON.stringify({ app: 'scorebook-lacrosse', team: TEAM.key, at: Date.now(), meta: meta, games: games }), 'application/json');
   };
@@ -2556,7 +2675,7 @@
   L.logoData(LOGO);
 
   // ---------- event wiring ----------
-  var TWO_TAP = { rmPlayer: 1, rmSched: 1, rmEvent: 1, deleteGame: 1, signOut: 1, takeOver: 1 };
+  var TWO_TAP = { restoreHistory: 1, rmPlayer: 1, rmSched: 1, rmEvent: 1, deleteGame: 1, signOut: 1, takeOver: 1 };
   // A view-only device on a live game can still look.
   var VIEW_OK = { go: 1, sheet: 1, closeSheet: 1, takeOver: 1, askNo: 1, tourSkip: 1, tourEnd: 1 };
   function closest(el, attr) { while (el && el !== document) { if (el.getAttribute && el.getAttribute(attr) !== null) return el; el = el.parentNode; } return null; }

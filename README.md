@@ -649,6 +649,19 @@ scoring order. The numbers come from `gameStory` in `js/lax-core.js` (tested). T
 0.35, faceoff wins 0.25 (losses −0.2), draw controls 0.4; minus 0.15 a missed shot, 0.6 a turnover, 0.3 a goal
 against (goalies), 0.4 a penalty minute, 1 a yellow card and 3 a red.
 
+**Same as basketball** (so both sports work alike on one platform): the report page has basketball's bar (names
+switch, Delete or Reopen, Play log, **Print** with a choice of the whole report or the box score only, Save file,
+**Publish link** through the same reports worker, Email) and heading; text scales with the screen (14px on a phone to
+18px on a tablet); test mode has the amber frame. **Home** shows Today / Tomorrow / Practice schedule cards, or the
+game-day box (opponent, time, note, jersey) on a game day, and **Scout** on upcoming games against a team already
+played. The **practice schedule** (`#practice`; practice, lift, film, off, game day) syncs like basketball's.
+Scheduled games can be **edited**, and a new season can **copy last season's roster**. Settings has **View as**
+(coach or player, this tab only, its own key), **keep the screen on**, **full screen** when a game opens,
+**automatic backups** with Restore, **Practice scoring** (a 9-step guide) and a **battery test** (lacrosse's clock,
+its own results list). Phones get the **Add to Home Screen** tip (its own open count; "Got it" counts for both).
+**Notifications are not offered for lacrosse yet**: the worker sends to every subscriber, basketball's included, so
+lacrosse notifications wait for the shared update after the basketball season.
+
 **Trying it without touching the real site**: a *sandbox* copy has cloud sync off (no sign-in; it can't read or
 change the real database; data stays in that browser), every sport open so Switch sport can be tried, and a purple
 SANDBOX badge. On a computer: `node tools/serve.js 8080 --sandbox`, then open http://localhost:8080 (or the
