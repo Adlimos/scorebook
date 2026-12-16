@@ -225,6 +225,14 @@
     document.documentElement.classList.toggle('viewer', viewer);
     document.documentElement.classList.toggle('player', playerAcct);
   }
+  // View as (Settings): a full or manager account sees the app the way a coach or a player does, in this tab until
+  // switched back, with the limits real while it's on. Its own key, so basketball's View as isn't touched.
+  var realRole = '', VIEW_AS_KEY = 'sb-view-as-' + Teams.here, viewAs = null;
+  try { viewAs = JSON.parse(sessionStorage.getItem(VIEW_AS_KEY) || 'null'); } catch (e) { viewAs = null; }
+  function canViewAs(role) { return role === '' || role === 'manager'; }
+  function viewingAs() { return canViewAs(realRole) && viewAs ? viewAs : null; }
+  function setViewer(role) { realRole = role || ''; applyRole(viewingAs() ? viewAs.role : realRole); }
+  if (viewAs) applyRole(viewAs.role);
   function startCloud() {
     Cloud.load(function (err) {
       if (err) { showGate('error', err.message + ' Check the internet connection.'); return; }
@@ -239,7 +247,7 @@
           myTeams = teams || {};
           var dest = ok === null ? '' : Teams.destination(myTeams, Teams.here, Teams.lastTeam());
           if (dest) { showGate('loading', 'Opening ' + Teams.TEAMS[dest].label.toLowerCase() + '…'); Teams.go(dest); return; }
-          applyRole(role);
+          setViewer(role);
           if (ok === null) { syncing = false; showGate('error', 'Couldn’t check access for ' + user.email + '. Connect to the internet the first time you sign in.'); return; }
           if (!ok) { syncing = false; showGate('denied', user.email); return; }
           Teams.setLastTeam(Teams.here);
@@ -248,7 +256,7 @@
         }, function (role, teams) {
           myTeams = teams || {};
           if (role === 'removed') { syncing = false; showGate('denied', user.email, 'removed'); return; }
-          applyRole(role); if (!gate) onRoute();
+          setViewer(role); if (!gate) onRoute();
         });
       });
     });
@@ -397,7 +405,12 @@
     if (ui.sheet) app.insertAdjacentHTML('beforeend', sheetHtml());
     if (ui.ask) app.insertAdjacentHTML('beforeend', askSheet());
     if (ui.teamSheet) app.insertAdjacentHTML('beforeend', teamSheet());
-    if (testMode) app.insertAdjacentHTML('afterbegin', '<div id="testbar" class="no-print">TEST MODE · nothing is saved <button data-a="testExit">Exit</button></div>');
+    if (testMode && !ui.tour) app.insertAdjacentHTML('afterbegin', '<div id="testbar" class="no-print">TEST MODE · nothing is saved <button data-a="testExit">Exit</button></div>');
+    var va = viewingAs();
+    if (va) app.insertAdjacentHTML('beforeend', '<div class="viewas-bar no-print"><span>Viewing as <b>' + (va.role === 'player' ? 'a player' : 'a coach') + '</b>' +
+      (va.role === 'player' && player(va.id) ? ' · ' + esc(pTag(player(va.id))) : '') + '</span><button data-a="viewAsOff">Back to my view</button></div>');
+    if (ui.tour) tourCheck();
+    syncWake();
     document.documentElement.classList.toggle('testing', testMode);
     document.body.classList.toggle('test-mode', testMode);   // the amber frame round the screen, as in basketball
     document.documentElement.classList.toggle('readonly', readOnlyNow());
@@ -412,6 +425,8 @@
   }
   function backBtn(hash, label) { return '<button class="back" data-a="go" data-x="' + hash + '">‹ ' + esc(label || 'Back') + '</button>'; }
   function myPlayer() {
+    var va = viewingAs();
+    if (va && va.role === 'player') return va.id ? player(va.id) : null;
     var u = syncing && Cloud.currentUser(), email = u && (u.email || '').toLowerCase();
     if (!email) return null;
     return seasonPlayers().filter(function (p) { return (p.email || '').toLowerCase() === email; })[0] || null;
@@ -473,8 +488,8 @@
   var PLAYER_WHAT = 'This is a player account: you can follow live games and see released games, stats and the schedule, but nothing can be changed from it.';
   function readOnlyNow() { return viewer && !testMode; }
   var LOOK = { go: 1, signIn: 1, signInOther: 1, gateSignOut: 1, signOut: 1, reload: 1, askNo: 1, switchSport: 1, closeTeams: 1, goTeam: 1, closeSheet: 1,
-    lockedGame: 1, repNames: 1, printReportPick: 1, printReport: 1, shareReport: 1, sqGo: 1, sqOpen: 1, sqClose: 1, sqClear: 1, boxTab: 1, sortBy: 1, statSort: 1, statView: 1, printPage: 1, saveFile: 1, emailReport: 1, logTeam: 1, statTab: 1, showLog: 1, showBox: 1, checkUpdate: 1, testStart: 1, testExit: 1 };
-  var VIEWER_OK = { rosterAdd: 1, rmPlayer: 1, rosterToggle: 1, copyRoster: 1, schedToggle: 1, schedEdit: 1, schedSave: 1, closeSheet: 1, schedRead: 1, schedAdd: 1, schedCancel: 1, rmSched: 1, backupNow: 1 };
+    lockedGame: 1, viewAsOff: 1, tourSkip: 1, tourEnd: 1, repNames: 1, printReportPick: 1, printReport: 1, shareReport: 1, sqGo: 1, sqOpen: 1, sqClose: 1, sqClear: 1, boxTab: 1, sortBy: 1, statSort: 1, statView: 1, printPage: 1, saveFile: 1, emailReport: 1, logTeam: 1, statTab: 1, showLog: 1, showBox: 1, checkUpdate: 1, testStart: 1, testExit: 1 };
+  var VIEWER_OK = { rosterAdd: 1, rmPlayer: 1, rosterToggle: 1, copyRoster: 1, practiceTour: 1, battStart: 1, schedToggle: 1, schedEdit: 1, schedSave: 1, closeSheet: 1, schedRead: 1, schedAdd: 1, schedCancel: 1, rmSched: 1, backupNow: 1 };
   function lockFields() {
     var els = app.querySelectorAll('input, select, textarea');
     for (var i = 0; i < els.length; i++) if (!els[i].getAttribute('data-devname')) els[i].disabled = true;
@@ -1250,7 +1265,7 @@
       feed = '<span class="now"><i class="q num">' + X.periodLabel(le.q, c.rules) + '</i>' + esc(describe(le, g)) + (rep > 1 ? ' (' + rep + ')' : '') + '</span>' +
         (prev ? '<span class="prev">' + esc(describe(prev, g)) + '</span>' : '');
     } else feed = '<span class="prev">No plays yet.</span>';
-    return '<footer class="lx-ft"><button class="btn" data-a="sheet" data-x="log">Play log</button><button class="btn" data-a="sheet" data-x="box">Box score</button>' +
+    return '<footer class="lx-ft' + (ui.tour ? ' touring' : '') + '"><button class="btn" data-a="sheet" data-x="log">Play log</button>' + (ui.tour ? tourBox(g) : '<button class="btn" data-a="sheet" data-x="box">Box score</button>') +
       '<div class="lx-feed' + (fresh ? ' fresh' : '') + '">' + feed + '</div>' +
       (fresh && !vo ? '<button class="btn" data-a="undo">Undo</button>' : '') + '</footer>';
   }
@@ -2077,6 +2092,294 @@
       '<div class="form"><button class="btn danger' + (ui.tt === 'signout' ? ' armed' : '') + '" data-a="signOut">' + (ui.tt === 'signout' ? 'Confirm sign out' : 'Sign out') + '</button></div>' +
       (multiTeam() ? '<h2>Sports</h2><p class="note">This account can open ' + Teams.keys(myTeams).map(function (k) { return '<b>' + esc(Teams.TEAMS[k].label) + '</b>'; }).join(' and ') + '. The app opens on the one used last.</p><div class="form"><button class="btn" data-a="switchSport">Switch sport</button></div>' : '');
   }
+  // ---------- View as ----------
+  actions.viewAs = function (x) {
+    if (!canViewAs(realRole) || viewingAs()) return;
+    var sel = document.getElementById('va-player');
+    viewAs = x === 'player' ? { role: 'player', id: (sel && sel.value) || '' } : { role: 'view' };
+    try { sessionStorage.setItem(VIEW_AS_KEY, JSON.stringify(viewAs)); } catch (e) {}
+    setViewer(realRole);
+    toast('Now viewing as ' + (x === 'player' ? 'a player' : 'a coach') + '. Tap Back to my view to switch back.', 4000);
+    go('#home');
+  };
+  actions.viewAsOff = function () {
+    viewAs = null;
+    try { sessionStorage.removeItem(VIEW_AS_KEY); } catch (e) {}
+    setViewer(realRole);
+    toast('Back to your own view.');
+    go('#settings');
+  };
+
+  // ---------- Keep the screen on (Screen Wake Lock), as in basketball ----------
+  // By default the whole time the app is open; Settings can limit it to games. The browser drops the lock when the
+  // app is hidden, so it's asked for again on return and on any tap (some browsers only grant it right after a tap).
+  var wakeLock = null, wakeRefused = false;
+  function wantWake() {
+    if (meta && meta.settings && meta.settings.keepAwake !== 'games') return true;
+    if (route.name === 'game' || batt) return true;
+    var g = route.name === 'report' && gameById(route.id);
+    return !!(g && g.status !== 'final');
+  }
+  function wakeStatus() {
+    if (!navigator.wakeLock) return 'This browser can’t keep the screen on' + (location.protocol === 'https:' ? '' : ' at this address — use the https one') +
+      '. On iPad it needs iPadOS 16.4 or later (18.4 or later for the home-screen app).';
+    if (wakeLock && wakeLock !== 'pending') return 'Screen is being kept on now.';
+    if (!wantWake()) return 'Screen will stay on during games.';
+    return wakeRefused ? 'This browser refused to keep the screen on. Tap anywhere to try again; if it still won’t, check that Low Power Mode is off.'
+      : 'Screen isn’t being kept on yet — tap anywhere to turn it on.';
+  }
+  function syncWake() {
+    if (!navigator.wakeLock) return;
+    if (wantWake() && !wakeLock && document.visibilityState === 'visible') {
+      wakeLock = 'pending';
+      navigator.wakeLock.request('screen').then(function (l) {
+        wakeLock = l; wakeRefused = false;
+        l.addEventListener('release', function () { if (wakeLock === l) { wakeLock = null; if (route.name === 'settings') render(); } });
+        if (!wantWake()) syncWake();
+        if (route.name === 'settings') render();
+      })['catch'](function () {
+        wakeLock = null;
+        if (!wakeRefused) { wakeRefused = true; if (route.name === 'settings') render(); }
+      });
+    } else if (!wantWake() && wakeLock && wakeLock !== 'pending') {
+      var l = wakeLock; wakeLock = null; l.release()['catch'](function () {});
+    }
+  }
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') syncWake(); });
+  document.addEventListener('click', function () { if (!wakeLock) syncWake(); }, true);
+
+  // ---------- Practice scoring: a guided practice game (test mode) ----------
+  // Each step is done when the game (or the screen) shows it happened; Skip moves on anyway. End leaves test mode.
+  function practiceGame(name) {
+    var ps = seasonPlayers().filter(function (p) { return p.num; });
+    if (ps.length < 6) {
+      ps = ['Avery', 'Blake', 'Casey', 'Drew', 'Emery', 'Finley', 'Gray', 'Hayden', 'Jordan', 'Kai'].map(function (n, i) { return { id: uid(), seasonId: meta.currentSeasonId, num: String(i * 3 + 1), first: n, last: name }; });
+      ps.forEach(function (p) { meta.players.push(p); });
+    }
+    var gk = byRole(ps, 'goalie')[0] || ps[0];
+    var g = { id: uid(), seasonId: meta.currentSeasonId, opponent: name, date: today(), location: '', homeAway: 'home', type: 'game', rules: X.copyRules(meta.settings.rules),
+      quarter: 1, status: 'live', events: [], seq: 0, goalie: gk.id, emo: 'even', created: Date.now(), sport: 'lacrosse',
+      roster: ps.map(function (p) { return { id: p.id, num: p.num, first: p.first, last: p.last }; }), oppNums: ['2', '5', '7', '11', '14', '22', '23', '31'] };
+    games.push(g);
+    return g;
+  }
+  function tourSteps() {
+    var gl = girls();
+    function has(n, f) { return n.some(f); }
+    return [
+      { say: 'Tap a player card, then <b>GOAL</b>.', hi: '[data-a="act"][data-x="goal"]',
+        done: function (g, n) { return has(n, function (e) { return e.tm === 'us' && e.t === 'goal'; }); } },
+      { say: 'It asks <b>Assist?</b> Tap who passed it on the left, or <b>No assist</b>.', hi: '.lx-panel.ast .pn-big',
+        done: function () { return !ui.prompt || ui.prompt.k !== 'ast'; } },
+      { say: (gl ? 'Then the <b>draw</b>: <b>OURS</b> or <b>THEIRS</b>' : 'Then the <b>faceoff</b>: <b>WON</b> or <b>LOST</b>') + ' (who took it is optional), or Skip.', hi: '.lx-panel.fo .pn-big',
+        done: function () { return !ui.prompt; } },
+      { say: 'Now the other way round: tap <b>SAVED</b> first, then the player who shot.', hi: '[data-a="act"][data-x="saved"]',
+        done: function (g, n) { return has(n, function (e) { return e.t === 'shot' && e.v === 'saved'; }); } },
+      { say: 'Your goalie stopped one: tap <b>SAVE</b>. It goes to whoever is in goal.', hi: '[data-a="save"]',
+        done: function (g, n) { return has(n, function (e) { return e.t === 'save'; }); } },
+      { say: 'Their goal: tap <b>THEIR GOAL</b>, then their number (or skip), then the ' + (gl ? 'draw' : 'faceoff') + '.', hi: '[data-a="theirGoal"]',
+        done: function (g, n) { return !ui.prompt && has(n, function (e) { return e.tm === 'them' && e.t === 'goal'; }); } },
+      { say: 'Tap a player, then <b>GB</b> twice. After a ground ball the player stays picked (they have the ball), so the line at the bottom shows <b>(2)</b>.', hi: '[data-a="act"][data-x="gb"]',
+        done: function (g, n) { return n.filter(function (e) { return e.t === 'gb'; }).length >= 2; } },
+      { say: 'Tapped the wrong thing? Tap <b>Undo</b> (top right, or next to the last play).', hi: '[data-a="undo"]',
+        done: function (g, n, t) { return g.events.length < t.base; } },
+      { say: 'Open the <b>Play log</b> (bottom), look, then <b>Close</b> it. Any play can be removed there.', hi: '[data-a="sheet"][data-x="log"]',
+        done: function (g, n, t) { if (ui.sheet && ui.sheet.k === 'log') t.seen = true; return t.seen && !ui.sheet; } }
+    ];
+  }
+  actions.practiceTour = function () {
+    if (!testMode) actions.testStart();
+    var g = practiceGame('Practice');
+    ui.tour = { gid: g.id, i: 0, base: 0, seen: false, steps: tourSteps() };
+    go('#game/' + g.id);
+  };
+  // After each redraw: is the current step done? Then on to the next (one step per redraw).
+  function tourCheck() {
+    var t = ui.tour, g = gameById(t.gid);
+    if (!g || route.name !== 'game' || route.id !== t.gid) return;
+    var step = t.steps[t.i];
+    if (step && step.done(g, g.events.slice(t.base), t)) {
+      t.i++; t.base = g.events.length; t.seen = false;
+      var f = app.querySelector('.tour');
+      if (f) f.outerHTML = tourBox(g);
+    }
+    var hi = t.steps[t.i] && t.steps[t.i].hi;
+    if (hi) Array.prototype.forEach.call(app.querySelectorAll(hi), function (el) { el.classList.add('tour-hi'); });
+  }
+  function tourBox() {
+    var t = ui.tour, step = t.steps[t.i];
+    if (!step) return '<div class="tour done"><span class="txt"><b>That’s it!</b> Player then stat, or stat then player; Undo and the Play log fix mistakes. Keep trying things, or end practice.</span>' +
+      '<button class="btn sm pri" data-a="tourEnd">End practice</button></div>';
+    return '<div class="tour"><span class="step">' + (t.i + 1) + ' / ' + t.steps.length + '</span><span class="txt">' + step.say + '</span>' +
+      '<button class="btn sm ghost" data-a="tourSkip">Skip</button><button class="btn sm ghost" data-a="tourEnd">End</button></div>';
+  }
+  actions.tourSkip = function () { var g = gameById(ui.tour.gid); ui.tour.i++; ui.tour.base = g ? g.events.length : 0; ui.tour.seen = false; render(); };
+  actions.tourEnd = function () { ui.tour = null; location.hash = '#settings'; reloadNow(); };
+
+  // ---------- Battery test (as in basketball) ----------
+  // Plays a pretend game in test mode for as long as a real one with an overtime takes: each period at about 1.5 ×
+  // its clock minutes (stoppages), short breaks, a 10-minute halftime and an overtime, a play every 8 seconds while
+  // the ball is live and the screen kept on. Where the browser reports the battery it's read by itself; on an iPad
+  // you type the % at the start and the end. Results stay on this device (their own list, apart from basketball's).
+  var BATT_LOG = 'sb-lax-battery-log', batt = null, BATT_CLOCK = 1.5, BATT_EVERY = 8;
+  function battLog() { try { return JSON.parse(localStorage.getItem(BATT_LOG) || '[]') || []; } catch (e) { return []; } }
+  function battKeep(r) { var l = battLog(); l.push(r); try { localStorage.setItem(BATT_LOG, JSON.stringify(l.slice(-20))); } catch (e) {} }
+  function battRead(cb) {
+    if (!navigator.getBattery) return cb(null);
+    navigator.getBattery().then(function (b) { cb({ level: Math.round(b.level * 100), charging: !!b.charging }); }, function () { cb(null); });
+  }
+  function battClock(ms) {
+    var sec = Math.floor(ms / 1000), hh = Math.floor(sec / 3600), mm = Math.floor(sec / 60) % 60;
+    sec = sec % 60;
+    return (hh ? hh + ':' + (mm < 10 ? '0' : '') : '') + mm + ':' + (sec < 10 ? '0' : '') + sec;
+  }
+  function battDur(ms) { var m = Math.round(ms / 60000), hh = Math.floor(m / 60), r = m % 60; return hh ? hh + ' h' + (r ? ' ' + r + ' min' : '') : r + ' min'; }
+  function battActive() { return batt ? Date.now() - batt.start - batt.hidden - (batt.hiddenAt ? Date.now() - batt.hiddenAt : 0) : 0; }
+  function battPlan(r) {
+    r = X.copyRules(r);
+    var per = r.periods || 4, pm = r.periodMinutes || 12, ot = r.otMinutes || 4, segs = [], t = 0;
+    function add(q, mins, live, label) { t += Math.round(mins * 60000); segs.push({ q: q, end: t, live: live, label: label }); }
+    for (var q = 1; q <= per; q++) {
+      add(q, pm * BATT_CLOCK, true, X.periodLabel(q, r));
+      if (q < per) add(q, q * 2 === per ? 10 : 2, false, q * 2 === per ? 'Halftime' : 'Break');
+    }
+    add(per, 2, false, 'Break');
+    add(per + 1, ot * BATT_CLOCK, true, 'OT');
+    return { segs: segs, total: t, per: per, pm: pm, ot: ot };
+  }
+  function battPlanText(p) { return battDur(p.total) + ' (' + p.per + ' × ' + p.pm + '-minute ' + (p.per === 2 ? 'halves' : 'quarters') + ' with breaks and halftime, then a ' + p.ot + '-minute overtime)'; }
+  function battSummary(r) {
+    var used = r.startPct - r.endPct, hrs = r.ms / 3600000, rate = hrs > 0 ? used / hrs : 0;
+    return { used: used, rate: rate, full: rate > 0 ? 100 / rate : 0, game: rate * (r.planMs || 5400000) / 3600000 };
+  }
+  function battLine(r) {
+    var x = battSummary(r);
+    if (x.rate <= 0) return battDur(r.ms) + ' · ' + r.startPct + '% → ' + r.endPct + '% · no drop measured';
+    return (r.complete ? 'Full game + OT · ' : 'Stopped after ' + battDur(r.ms) + ' · ') + r.startPct + '% → ' + r.endPct + '% · ' +
+      (r.complete ? '<b>' + x.used + '% used</b> · ' + x.rate.toFixed(1) + '% an hour' : '<b>' + x.rate.toFixed(1) + '% an hour</b> · about ' + Math.round(x.game) + '% for a full game + OT') +
+      ' · ' + x.full.toFixed(1) + ' h on a full charge';
+  }
+  function battSettings() {
+    var auto = !!navigator.getBattery, log = battLog(), p = battPlan(meta.settings.rules);
+    return '<h2>Battery test</h2><p class="note">Plays a pretend game (in test mode, so nothing is saved) as long as a real one with an overtime: ' +
+      esc(battPlanText(p)) + ', with a play every ' + BATT_EVERY + ' seconds while the ball is live and the screen kept on. It stops by itself at the end ' +
+      'and shows how much battery the game took. Run it unplugged, at the brightness you use at games.</p>' +
+      (auto ? '<p class="note">This device reports its battery, so the test reads it by itself.</p><div class="form">'
+        : '<p class="note">This browser doesn’t report the battery (iPads don’t), so type the % shown at the top of the screen now, and again at the end.</p>' +
+          '<div class="form"><div class="fld xs"><label for="bt-start">Battery now (%)</label><input id="bt-start" type="number" min="1" max="100" inputmode="numeric"></div>' +
+          '<div class="fld xs"><span class="lab">&nbsp;</span>') +
+      '<button class="btn" data-a="battStart">Start battery test</button>' + (auto ? '' : '</div>') + '</div>' +
+      (log.length ? '<ul class="games batt-log">' + log.slice().reverse().map(function (r) {
+        return '<li class="sch-row"><span class="sch-when"><b>' + esc(shortDate(r.date)) + '</b><small>' + esc(r.device || 'This device') + '</small></span>' +
+          '<span class="op">' + battLine(r) + (r.hidden > 60000 ? ' <small>(app was in the background ' + Math.round(r.hidden / 60000) + ' min, not counted)</small>' : '') + '</span></li>';
+      }).join('') + '</ul>' : '');
+  }
+  actions.battStart = function (x) {
+    var auto = !!navigator.getBattery, el = document.getElementById('bt-start'), typed = parseInt(x || (el && el.value), 10);
+    if (!auto && !(typed >= 1 && typed <= 100)) { toast('Type the battery % shown at the top of the screen first.'); if (el) el.focus(); return; }
+    var plan = battPlan(meta.settings.rules);
+    if (!confirmed) {
+      return ask({ title: 'Start the battery test?', ok: 'Start test', body: '<p>It runs for <b>' + esc(battDur(plan.total)) + '</b>, as long as a full game with one overtime, then stops by itself.</p>' +
+        '<ol class="ask-steps"><li>Charge it first if you want the whole game on one battery, then unplug the charger.</li><li>Set the brightness to what you use at games.</li>' +
+        '<li>Leave the app open on this screen. Switching apps or locking the screen pauses the test.</li>' +
+        (auto ? '' : '<li>On an iPad, set Settings → Display &amp; Brightness → Auto-Lock to Never for the test.</li>') +
+        '<li>You can tap <b>Stop</b> at the top early; it then works out the rest.</li></ol><p class="note">It runs in test mode: nothing is saved or synced, and your real games aren’t touched.</p>' }, 'battStart', auto ? '' : String(typed));
+    }
+    if (!testMode) actions.testStart();
+    var g = practiceGame('Battery test');
+    batt = { start: Date.now(), startPct: auto ? null : typed, plays: 0, hidden: 0, hiddenAt: null, game: g.id, auto: auto, level: null, charging: false, tick: 0, plan: plan, seg: plan.segs[0] };
+    battBar();
+    battRead(function (b) { if (b && batt) { batt.startPct = b.level; batt.level = b.level; batt.charging = b.charging; battDraw(); } });
+    batt.timer = setInterval(battTick, 1000);
+    go('#game/' + g.id);
+  };
+  document.addEventListener('visibilitychange', function () {
+    if (!batt || batt.done) return;
+    if (document.visibilityState === 'hidden') batt.hiddenAt = batt.hiddenAt || Date.now();
+    else if (batt.hiddenAt) { batt.hidden += Date.now() - batt.hiddenAt; batt.hiddenAt = null; }
+  });
+  function battBar() {
+    var bar = document.getElementById('battbar');
+    if (!bar) { bar = document.createElement('div'); bar.id = 'battbar'; document.body.appendChild(bar); }
+    bar.innerHTML = '<span class="bt-dot"></span><span class="bt-txt"></span><button type="button">Stop</button>';
+    bar.querySelector('button').onclick = function () { battStop(false); };
+    battDraw();
+  }
+  function battDraw() {
+    var t = document.querySelector('#battbar .bt-txt');
+    if (!t || !batt) return;
+    t.textContent = 'BATTERY TEST · ' + batt.seg.label.toUpperCase() + ' · ' + battClock(battActive()) + ' of ' + battClock(batt.plan.total) +
+      (batt.level !== null ? ' · ' + batt.level + '%' + (batt.charging ? ' · UNPLUG THE CHARGER' : '') : batt.startPct ? ' · started at ' + batt.startPct + '%' : '');
+  }
+  function battTick() {
+    if (!batt || batt.done || document.visibilityState === 'hidden') return;
+    var t = battActive();
+    if (t >= batt.plan.total) return battStop(true);
+    var segs = batt.plan.segs, i = 0;
+    while (i < segs.length - 1 && t >= segs[i].end) i++;
+    batt.seg = segs[i];
+    batt.tick++;
+    var g = gameById(batt.game);
+    if (g && g.quarter !== batt.seg.q) { g.quarter = batt.seg.q; battRender(g); }
+    if (batt.seg.live && batt.tick % BATT_EVERY === 0) battPlay();
+    if (batt.auto && batt.tick % 30 === 0) battRead(function (b) { if (b && batt) { batt.level = b.level; batt.charging = b.charging; } });
+    battDraw();
+  }
+  function battRender(g) { if (route.name === 'game' && route.id === g.id && !ui.sheet && !ui.ask && !ui.prompt) render(); }
+  // One play, roughly as often as each kind happens in a lacrosse game.
+  function battPlay() {
+    var g = gameById(batt.game);
+    if (!g) return;
+    function one(a) { return a[Math.floor(Math.random() * a.length)]; }
+    var ids = (g.roster || []).map(function (p) { return p.id; }).filter(function (id) { return id !== g.goalie; }), r = Math.random(), gl = girls(g);
+    if (r < 0.12) { addEvent(g, 'us', one(ids), 'goal'); addEvent(g, 'us', one(ids.slice(0, 3)), gl ? 'draw' : 'fo', Math.random() < 0.55 ? 'w' : 'l'); }
+    else if (r < 0.2) { addEvent(g, 'them', one(g.oppNums), 'goal'); addEvent(g, 'us', one(ids.slice(0, 3)), gl ? 'draw' : 'fo', Math.random() < 0.55 ? 'w' : 'l'); }
+    else if (r < 0.42) addEvent(g, 'us', one(ids), 'shot', one(['saved', 'saved', 'wide', 'wide', 'post', 'blocked']));
+    else if (r < 0.52) addEvent(g, 'us', g.goalie, 'save');
+    else if (r < 0.88) addEvent(g, 'us', one(ids), one(['gb', 'gb', 'gb', 'ct', 'to']));
+    else addEvent(g, 'us', '', 'clear', Math.random() < 0.8 ? 'y' : 'n');
+    batt.plays++;
+    battRender(g);
+  }
+  // finished: true when the whole game ran (it stops by itself), false when Stop was tapped.
+  function battStop(finished) {
+    if (!batt || batt.done) return;
+    clearInterval(batt.timer);
+    if (batt.hiddenAt) { batt.hidden += Date.now() - batt.hiddenAt; batt.hiddenAt = null; }
+    batt.done = true; batt.ms = Math.min(battActive(), batt.plan.total); batt.complete = !!finished;
+    var bar = document.getElementById('battbar');
+    if (bar) bar.parentNode.removeChild(bar);
+    var box = document.createElement('div');
+    box.id = 'battres'; box.className = 'scrim ask';
+    document.body.appendChild(box);
+    function show(endPct) {
+      var r = endPct === undefined ? null : { date: today(), device: deviceName(), ms: batt.ms, planMs: batt.plan.total, complete: batt.complete,
+        startPct: batt.startPct, endPct: endPct, hidden: batt.hidden, auto: batt.auto, plays: batt.plays };
+      var x = r && battSummary(r), tooShort = batt.ms < 10 * 60000, rough = !batt.complete && batt.ms < 30 * 60000;
+      var head = batt.complete ? 'Battery test · full game + OT' : 'Battery test · stopped after ' + battDur(batt.ms), body;
+      if (!r) {
+        body = (batt.complete ? '<p>The game is over (' + esc(battDur(batt.ms)) + ').</p>' : '') + '<p>Started at <b>' + batt.startPct + '%</b>. What does the battery show now?</p>' +
+          '<div class="form"><div class="fld xs"><label for="bt-end">Battery now (%)</label><input id="bt-end" type="number" min="0" max="100" inputmode="numeric"></div></div>';
+      } else if (tooShort) body = '<p>That was too short to measure. Let it run the whole game, or at least 30 minutes.</p>';
+      else if (x.used <= 0) body = '<p>No drop measured in ' + esc(battDur(batt.ms)) + '. Let it run the whole game for a number you can trust.</p>';
+      else if (batt.complete) body = '<p class="bt-big"><b>' + x.used + '%</b> for a full game with one overtime</p><p>' + r.startPct + '% → ' + endPct + '% in ' + esc(battDur(batt.ms)) + ', about ' +
+        batt.plays + ' plays. That’s ' + x.rate.toFixed(1) + '% an hour, so a full charge lasts about <b>' + x.full.toFixed(1) + ' hours</b> of scoring.</p>';
+      else body = '<p class="bt-big"><b>' + x.rate.toFixed(1) + '%</b> an hour</p><p>Used ' + x.used + '% (' + r.startPct + '% → ' + endPct + '%) in ' + esc(battDur(batt.ms)) + '. ' +
+        'A full game with one overtime (' + esc(battDur(batt.plan.total)) + ') would take about <b>' + Math.round(x.game) + '%</b>, and a full charge lasts about <b>' + x.full.toFixed(1) + ' hours</b> of scoring.</p>' +
+        (rough || x.used < 3 ? '<p class="note">A short run or a small drop is rough: let it run the whole game for a steadier number.</p>' : '');
+      if (r && batt.hidden > 60000) body += '<p class="note">The app was in the background for ' + Math.round(batt.hidden / 60000) + ' minutes; that time isn’t counted.</p>';
+      var keep = r && !tooShort && x.used > 0;
+      box.innerHTML = '<div class="sheet sm ask-sheet"><div class="sheet-bd"><h3>' + head + '</h3>' + body + '</div><div class="sheet-ft">' +
+        (r ? '<button class="btn pri" type="button" data-bt="done">Done</button>' : '<button class="btn" type="button" data-bt="skip">Skip</button><button class="btn pri" type="button" data-bt="ok">See result</button>') + '</div></div>';
+      box.onclick = function (ev) {
+        var b = ev.target.getAttribute && ev.target.getAttribute('data-bt');
+        if (b === 'ok') { var v = parseInt((document.getElementById('bt-end') || {}).value, 10); if (v >= 0 && v <= 100) show(v); else toast('Type the battery % shown now.'); }
+        else if (b === 'skip' || b === 'done') { if (keep) battKeep(r); batt = null; location.hash = '#settings'; reloadNow(); }
+      };
+    }
+    if (batt.auto) battRead(function (b) { show(b ? b.level : batt.level); }); else show();
+  }
+
   screens.settings = function () {
     var h = [pageHead(playerAcct ? 'Account' : 'Settings', backBtn('#home', 'Home'), '')];
     h.push('<div class="pg-bd">');
@@ -2087,6 +2390,14 @@
       return h.join('') + versionSection() + '</div>';
     }
     var s = meta.settings;
+    if (canViewAs(realRole) && !viewingAs()) {
+      var vme = myPlayer();
+      h.push('<h2>View as</h2><p class="note">See the app the way a coach or a player sees it, in this tab until you switch back. The limits are real while it’s on: a player view can’t change anything, and a coach view can only edit the roster and schedule.</p>' +
+        '<div class="form"><div class="fld xs" style="flex-basis:12rem"><span class="lab">&nbsp;</span><button class="btn" data-a="viewAs" data-x="view">Coach view</button></div>' +
+        '<div class="fld"><label for="va-player">Player (for their My stats button)</label><select id="va-player"><option value="">No player (My stats hidden)</option>' +
+        seasonPlayers().map(function (p) { return '<option value="' + p.id + '"' + (vme && vme.id === p.id ? ' selected' : '') + '>' + esc(pTag(p)) + '</option>'; }).join('') + '</select></div>' +
+        '<div class="fld xs" style="flex-basis:12rem"><span class="lab">&nbsp;</span><button class="btn" data-a="viewAs" data-x="player">Player view</button></div></div>');
+    }
     h.push('<h2>Team</h2><div class="form"><div class="fld"><label for="t-name">Team name</label><input id="t-name" data-team="name" value="' + esc(meta.team.name) + '"></div>' +
       '<div class="fld xs" style="flex-basis:8rem"><label for="t-short">Short</label><input id="t-short" data-team="short" maxlength="4" value="' + esc(meta.team.short) + '"></div>' +
       '<div class="fld xs" style="flex-basis:8rem"><label for="t-color">Color</label><input id="t-color" type="color" data-team="color" value="' + esc(meta.team.color) + '"></div></div>');
@@ -2099,10 +2410,17 @@
       '<div class="fld"><label for="s-pub">Publish address</label><input id="s-pub" data-setting="publishUrl" placeholder="https://scorebook-reports.example.workers.dev" value="' + esc(s.publishUrl || '') + '" autocomplete="off"></div>' +
       '<div class="fld"><label for="s-key">Publish key</label><input id="s-key" type="password" data-setting="publishKey" value="' + esc(s.publishKey || '') + '" autocomplete="off"></div>' +
       '</div><p class="note">The same address and key as basketball’s Settings. Published reports get a long random link that isn’t listed or searchable. Leave the address blank to share by email text and saved files only.</p>');
+    h.push('<h2>Screen</h2><div class="form"><div class="fld"><label for="s-awake">Keep screen on</label><select id="s-awake" data-setting="keepAwake">' +
+      '<option value="always"' + (s.keepAwake !== 'games' ? ' selected' : '') + '>Whenever the app is open</option>' +
+      '<option value="games"' + (s.keepAwake === 'games' ? ' selected' : '') + '>Only during games</option></select></div></div><p class="note"><b>' + wakeStatus() + '</b></p>');
+    h.push('<h2>Notifications</h2><p class="note">Basketball can notify players when a game’s stats are released. Lacrosse doesn’t send notifications yet: the notification server sends to every signed-up phone, basketball’s included, so it waits for the shared update after the basketball season.</p>');
     h.push(accountSection() + accessSection());
     if (syncing && !playerAcct) h.push('<h2>Automatic backups</h2><p class="note">The cloud keeps an hourly copy of the roster, schedule and settings while they change, plus one each day.</p><div class="form"><button class="btn" data-a="backupNow">Back up now</button></div>');
     h.push('<h2>Backup file</h2><p class="note">Everything (games included) as one file, to keep or move to another address.</p><div class="form"><button class="btn" data-a="exportAll">Save backup file</button>' +
       '<label class="btn">Restore from backup<input type="file" accept=".json,application/json" data-restore="1" hidden></label></div>');
+    h.push('<h2>Practice scoring</h2><p class="note">A practice game with a guide that walks through the basics one step at a time: goals and assists, faceoffs, shots, saves, their goals, Undo and the Play log. It runs in test mode, so nothing is saved.</p>' +
+      '<div class="form"><button class="btn pri" data-a="practiceTour">Practice scoring (about 2 min)</button></div>');
+    h.push(battSettings());
     h.push('<h2>Test mode</h2><p class="note">Practice scoring without keeping anything: nothing is saved or synced, and Exit (or a reload) puts everything back.</p><div class="form">' +
       (testMode ? '<button class="btn pri" data-a="testExit">Exit test mode</button>' : '<button class="btn" data-a="testStart">Start test mode</button><button class="btn" data-a="testStart" data-x="sample">Start with sample games</button>') + '</div>');
     h.push(versionSection() + '</div>');
@@ -2240,7 +2558,7 @@
   // ---------- event wiring ----------
   var TWO_TAP = { rmPlayer: 1, rmSched: 1, rmEvent: 1, deleteGame: 1, signOut: 1, takeOver: 1 };
   // A view-only device on a live game can still look.
-  var VIEW_OK = { go: 1, sheet: 1, closeSheet: 1, takeOver: 1, askNo: 1 };
+  var VIEW_OK = { go: 1, sheet: 1, closeSheet: 1, takeOver: 1, askNo: 1, tourSkip: 1, tourEnd: 1 };
   function closest(el, attr) { while (el && el !== document) { if (el.getAttribute && el.getAttribute(attr) !== null) return el; el = el.parentNode; } return null; }
   app.addEventListener('click', function (ev) {
     var el = closest(ev.target, 'data-a');
@@ -2279,7 +2597,7 @@
       if (k === 'variant') { nr = X.defaultRules(el.value); }   // girls' and boys' rules come with their own periods and minutes
       else nr[k] = ruleValue(k, el.value);
       meta.settings.rules = nr; saveMeta(); render();
-    } else if ((k = el.getAttribute('data-setting'))) { meta.settings[k] = el.value; saveMeta(); }
+    } else if ((k = el.getAttribute('data-setting'))) { meta.settings[k] = el.value; saveMeta(); if (k === 'keepAwake') { syncWake(); render(); } }
     else if ((k = el.getAttribute('data-prac'))) {
       if (viewer || playerAcct) return;
       var pd = el.getAttribute('data-pracnew'), pe = pd ? null : (meta.practice || []).filter(function (x) { return x.id === el.getAttribute('data-x'); })[0];
