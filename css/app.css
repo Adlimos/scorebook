@@ -453,6 +453,15 @@ body.test-mode::after {
 .games .op { flex: 1; min-width: 0; font-weight: 700; }
 .games .op small { display: block; font-weight: 400; color: var(--ink2); font-size: 0.8rem; }
 .games .sc { font-family: var(--f-num); font-size: 1.25rem; font-weight: 700; }
+.games-more {
+  display: flex; align-items: center; justify-content: center; gap: 0.5rem; width: 100%; min-height: 2.9rem; margin-top: 0.6rem;
+  border: 2px solid var(--rule); border-radius: 0.5rem; background: var(--card); color: var(--ledger);
+  font-weight: 700; font-size: 0.9rem; letter-spacing: 0.02em; cursor: pointer;
+}
+.games-more:active { background: var(--accent-soft); }
+.games-more .gm-sub { font-weight: 400; color: var(--ink2); font-size: 0.8rem; }
+.games-more .gm-chev { font-size: 1.1rem; line-height: 1; transform: translateY(-0.15rem); }
+.games-more .gm-chev.up { transform: rotate(180deg) translateY(-0.15rem); }
 
 .tw { overflow-x: auto; -webkit-overflow-scrolling: touch; }
 table.st { border-collapse: collapse; width: 100%; font-family: var(--f-num); font-variant-numeric: tabular-nums; }

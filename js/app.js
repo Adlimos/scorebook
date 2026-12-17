@@ -800,6 +800,7 @@
   }
 
   // ----- Home -----
+  var HOME_GAMES = 5;
   screens.home = function () {
     var season = find(meta.seasons, meta.currentSeasonId) || meta.seasons[0];
     var gs = seasonGames(), live = gs.filter(function (g) { return g.status !== 'final'; });
@@ -847,8 +848,12 @@
         (seasonPlayers().length ? '<button class="btn pri" data-a="go" data-x="#new">Start a game</button>'
           : 'Add your roster first, then start a game.<br><button class="btn pri" data-a="go" data-x="#roster">Add players</button>') + '</div>');
     } else {
+      // Games still going always show; past that, the 5 newest finished games, with the rest behind Show all.
+      var done = gs.filter(function (g) { return g.status === 'final'; });
+      var hiddenN = ui.allGames ? 0 : Math.max(0, done.length - HOME_GAMES);
+      var shown = hiddenN ? gs.filter(function (g) { return g.status !== 'final' || done.indexOf(g) < HOME_GAMES; }) : gs;
       h.push('<ul class="games">');
-      gs.forEach(function (g) {
+      shown.forEach(function (g) {
         var c = C.computeGame(g), wl, cls;
         if (g.status !== 'final') { wl = '●'; cls = 'live'; }
         else if (g.type === 'scrimmage') { wl = 'S'; cls = 'scr'; }
@@ -863,6 +868,11 @@
           '<span class="sc">' + c.score.us + '–' + c.score.them + (locked(g) ? '<small class="lk">Stats soon</small>' : '') + '</span></button></li>');
       });
       h.push('</ul>');
+      if (done.length > HOME_GAMES) {
+        h.push('<button class="games-more" data-a="allGames" aria-expanded="' + (hiddenN ? 'false' : 'true') + '">' +
+          (hiddenN ? 'Show all ' + gs.length + ' games <span class="gm-sub">' + hiddenN + ' older</span><span class="gm-chev" aria-hidden="true">⌄</span>'
+            : 'Show fewer games<span class="gm-chev up" aria-hidden="true">⌄</span>') + '</button>');
+      }
     }
 
     // Leaders are player stats: a player account counts released games only (the record above counts them all).
@@ -2706,6 +2716,12 @@
 
   // ---------- actions ----------
   var actions = {};
+  actions.allGames = function () {
+    ui.allGames = !ui.allGames; render();
+    // After hiding the older games, keep the button where the eye is instead of leaving the page scrolled past it.
+    var b = !ui.allGames && app.querySelector('.games-more');
+    if (b && b.getBoundingClientRect().top < 0) try { b.scrollIntoView({ block: 'center' }); } catch (e) {}
+  };
   // Practice schedule (see screens.practice).
   actions.practiceAdd = function () {
     var d = document.getElementById('pr-date'), k = document.getElementById('pr-kind'), det = document.getElementById('pr-det');
@@ -4273,7 +4289,7 @@
   function viewerNoteHidden() { try { return localStorage.getItem('sb-viewer-note') === 'hidden'; } catch (e) { return false; } }
   actions.hideViewerNote = function () { try { localStorage.setItem('sb-viewer-note', 'hidden'); } catch (e) {} render(); };
   actions.hideVoBar = function (x) { ui.voHidden = x; render(); };
-  var VIEWER_OK = { gateSignOut: 1, go: 1, goBack: 1, fullscreen: 1, drawer: 1, closeDrawer: 1, side: 1, pick: 1, oppPick: 1, boxTab: 1, reportSide: 1, reportFull: 1, playerFull: 1, printReportPick: 1,
+  var VIEWER_OK = { allGames: 1, gateSignOut: 1, go: 1, goBack: 1, fullscreen: 1, drawer: 1, closeDrawer: 1, side: 1, pick: 1, oppPick: 1, boxTab: 1, reportSide: 1, reportFull: 1, playerFull: 1, printReportPick: 1,
     printReport: 1, repNames: 1, print: 1, statView: 1, statSort: 1, sqGo: 1, sqOpen: 1, sqClose: 1, sqClear: 1, printStats: 1, printToggle: 1, printGo: 1,
     dlReport: 1, shareReport: 1, email: 1, checkUpdate: 1, reload: 1, signIn: 1, signInOther: 1, signOut: 1, exportAll: 1, testStart: 1, testExit: 1,
     loadHistory: 1, backupNow: 1, pushOn: 1, pushOff: 1, practice: 1, tourSkip: 1, tourEnd: 1, askYes: 1, askNo: 1, battStart: 1, hideViewerNote: 1, hideVoBar: 1, logTeam: 1, logType: 1, statIds: 1,
@@ -4282,7 +4298,7 @@
   // on a view-only account shows the app as that account sees it, with a sample game scored live.
   function readOnlyNow() { return viewer && (!testMode || voPreview); }
   var PLAYER_WHAT = 'This is a player account: you can follow live games and see every game, stat and the schedule, but nothing can be changed from it.';
-  var PLAYER_OK = { go: 1, goBack: 1, lockedGame: 1, gateSignOut: 1, pushOn: 1, pushOff: 1, fullscreen: 1, closeDrawer: 1, reportSide: 1, reportFull: 1, playerFull: 1, printReportPick: 1, printReport: 1,
+  var PLAYER_OK = { allGames: 1, go: 1, goBack: 1, lockedGame: 1, gateSignOut: 1, pushOn: 1, pushOff: 1, fullscreen: 1, closeDrawer: 1, reportSide: 1, reportFull: 1, playerFull: 1, printReportPick: 1, printReport: 1,
     repNames: 1, print: 1, statView: 1, statSort: 1, sqGo: 1, sqOpen: 1, sqClose: 1, sqClear: 1, printStats: 1, printToggle: 1, printGo: 1,
     dlReport: 1, shareReport: 1, checkUpdate: 1, reload: 1, signIn: 1, signInOther: 1, signOut: 1, askNo: 1, statIds: 1, boxTab: 1, viewAsOff: 1 };
   // A phone (either way up): the scoring screen doesn't fit, so live games open as the live overview.

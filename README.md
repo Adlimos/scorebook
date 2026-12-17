@@ -107,6 +107,10 @@ days after the game, linking to their page. (Only with *All games* shown, so a "
 **What a stat means:** tap any column heading in the stats, a player page or a game report (the dotted-underlined
 ones: PTS, OR, eFG%, USG%, +/−, …) for a one-line explanation; a heading that sorts still sorts.
 
+**Games list:** Home lists games newest first. Games still going always show, then the 5 most recent finished
+games; once there are more, a **Show all N games** button under the list opens the older ones (and **Show fewer
+games** closes them again).
+
 **Practice schedule:** Home shows **Today** and **Tomorrow** at the top for every account (players and coaches
 too): a practice, open gym, day off or game day, with its time and place. On a game day the game comes from the game
 schedule as it is (nothing is added to or changed there), and the day's entry only adds its note, e.g. *Meet at 4:30 in
